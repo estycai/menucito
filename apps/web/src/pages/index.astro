@@ -25,7 +25,7 @@ const basicFeatures = [
 ];
 
 const proFeatures = [
-  "Todo lo del Básico",
+  "Todo lo del plan Free",
   "Productos ilimitados",
   "Ingredientes a elección, con precio extra",
   "Colores propios en tu carta",
@@ -83,7 +83,7 @@ const features = [
 const faqs = [
   {
     q: "¿Me cobran comisión por pedido?",
-    a: "No. Pagás el plan y nada más. El Básico es gratis.",
+    a: "No. Pagás el plan y nada más. El plan Free es gratis.",
   },
   {
     q: "¿Tengo que instalar algo?",
@@ -102,7 +102,7 @@ const faqs = [
     a: "Sí. Activás uno o los dos, y el delivery puede tener costo fijo o por zonas en el mapa.",
   },
   {
-    q: "¿Qué pasa si después bajo al Básico?",
+    q: "¿Qué pasa si después vuelvo al plan Free?",
     a: "No se borra nada. Tus productos quedan como están; solo no podés sumar nuevos por encima del límite.",
   },
 ];
@@ -150,7 +150,7 @@ const band = "Empanadas · Milanesas · Pizza al molde · Minutas · Pastas case
           </div>
           <ul class="facts">
             <li>Sin comisión por pedido</li>
-            <li>Plan Básico gratis</li>
+            <li>Plan Free sin vencimiento</li>
             <li>Sin app para descargar</li>
           </ul>
         </div>
@@ -276,12 +276,12 @@ const band = "Empanadas · Milanesas · Pizza al molde · Minutas · Pastas case
       <div class="wrap">
         <div class="sec-head center">
           <p class="eyebrow">Precios</p>
-          <h2>Empezá gratis. Pasá a Pro cuando el local lo pida.</h2>
-          <p class="lead">Sin comisión por pedido, sin permanencia. Pagando el año, Pro tiene {ANNUAL_DISCOUNT_PERCENT}% de descuento.</p>
+          <h2>Empezá gratis. Pasá a Premium cuando el local lo pida.</h2>
+          <p class="lead">Sin comisión por pedido, sin permanencia. Pagando el año, Premium tiene {ANNUAL_DISCOUNT_PERCENT}% de descuento.</p>
         </div>
         <div class="plans">
           <article class="plan">
-            <h3>Básico</h3>
+            <h3>Free</h3>
             <p class="plan-price"><span class="amount">Gratis</span></p>
             <p class="plan-note">Para arrancar a tomar pedidos hoy.</p>
             <ul class="plan-list">{basicFeatures.map((feature) => <li>{feature}</li>)}</ul>
@@ -289,11 +289,11 @@ const band = "Empanadas · Milanesas · Pizza al molde · Minutas · Pastas case
           </article>
           <article class="plan pro">
             <span class="plan-flag">El más elegido</span>
-            <h3>Pro</h3>
+            <h3>Premium</h3>
             <p class="plan-price"><span class="amount">{proMonthly}</span><span class="per">/ mes</span></p>
             <p class="plan-note">{proAnnualMonthly} por mes pagando el año.</p>
             <ul class="plan-list">{proFeatures.map((feature) => <li>{feature}</li>)}</ul>
-            <a href={signupUrl} class="btn pri block">Probar Pro</a>
+            <a href={signupUrl} class="btn pri block">Probar Premium</a>
           </article>
         </div>
         <p class="plans-foot">Precios en pesos argentinos, finales.</p>

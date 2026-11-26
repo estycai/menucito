@@ -1070,3 +1070,33 @@ body.lp {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Text links of the nav and footer: 44 px touch targets. */
+.nav-logo,
+.lp .nav-links a,
+.lp .nav-login,
+.lp .foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-block: 0;
+}
+
+/* 320-360 px phones: logo, "Ingresar" and the button share one row. */
+@media (max-width: 360px) {
+  .nav-in {
+    gap: 10px;
+  }
+
+  .nav-logo svg {
+    height: 20px;
+  }
+
+  .nav-cta {
+    gap: 10px;
+  }
+
+  .btn.sm {
+    padding-inline: 10px;
+  }
+}
