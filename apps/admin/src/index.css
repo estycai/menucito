@@ -1,18 +1,19 @@
 @import "tailwindcss";
 
+/* Brand "Comanda" (brand/manual.html): Birome, Papel, Carbón, Sello, Duplicado, Calco. */
 @theme {
-  --color-bg: #f7f5f2;
-  --color-ink: #1c1917;
-  --color-primary: #c2410c;
-  --color-link: #9a3412;
-  --color-accent: #fb923c;
-  --color-line: #e7e2dc;
-  --color-line-soft: #f0ece6;
-  --color-line-strong: #d6d3d1;
-  --color-muted: #57534e;
-  --color-tab: #ede9e3;
-  --color-danger: #b91c1c;
-  --color-danger-soft: #fee2e2;
+  --color-bg: #f2f3ef;
+  --color-ink: #121528;
+  --color-primary: #2433c2;
+  --color-link: #1b2696;
+  --color-accent: #f4de6e;
+  --color-line: #d5d8e2;
+  --color-line-soft: #e6e8ef;
+  --color-line-strong: #b4bacb;
+  --color-muted: #4b5068;
+  --color-tab: #e6e8ef;
+  --color-danger: #c9213a;
+  --color-danger-soft: #fbe4e7;
   --color-success: #166534;
   --color-success-soft: #dcfce7;
   --color-warning: #92400e;
@@ -34,12 +35,26 @@
   --color-status-sent: #86198f;
   --color-status-sent-soft: #fae8ff;
   /* Track of a switch that is off: 4.8:1 against its white knob (the light line tokens are below 3:1). */
-  --color-switch-off: #78716c;
-  --color-primary-soft: #fff7ed;
-  --color-addon: #f5f3ef;
-  --color-nav-active: #ffedd5;
-  --font-sans: "DM Sans", system-ui, sans-serif;
-  --font-display: "Bricolage Grotesque", sans-serif;
+  --color-switch-off: #6b7088;
+  --color-primary-soft: #eef0fc;
+  --color-addon: #eceef3;
+  --color-nav-active: #dde1fa;
+  --font-sans: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Archivo", "Arial Black", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  /* Default fonts of the public menu, used only by the menu preview (MenuPreview). */
+  --font-menu-sans: "DM Sans", system-ui, sans-serif;
+  --font-menu-display: "Bricolage Grotesque", sans-serif;
+  /* Brand Comanda: paper corners (buttons 3 px, cards 4-6 px). */
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --radius-xl: 4px;
+  --radius-2xl: 6px;
+  --radius-3xl: 8px;
+  /* Brand colors without a semantic role (brand/manual.html). */
+  --color-sello: #c9213a;
+  --color-duplicado: #f4de6e;
+  --color-calco: #cdd3f6;
 }
 
 @keyframes drawer-in {
@@ -48,8 +63,14 @@
   }
 }
 
+/* Archivo is the brand's wide display face; 112% keeps it wide without overflowing dense cards. */
+.font-display {
+  font-stretch: 112%;
+}
+
 body {
   margin: 0;
+  -webkit-font-smoothing: antialiased;
   font-family: var(--font-sans);
   color: var(--color-ink);
   background: var(--color-bg);

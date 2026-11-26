@@ -80,7 +80,7 @@ export function IngredientsEditor({ draft, onChange }: { draft: DraftIngredient[
           {draft.map((item, index) => (
             <li
               key={item.key}
-              className="flex flex-col gap-1 border-b border-[#F0ECE6] py-3 first:pt-0 last:border-b-0 sm:flex-row sm:items-center sm:gap-3"
+              className="flex flex-col gap-1 border-b border-line-soft py-3 first:pt-0 last:border-b-0 sm:flex-row sm:items-center sm:gap-3"
             >
               <span className="min-w-0 flex-1 text-[15px] break-words">{describeIngredient(withoutKey(item))}</span>
               <div className="-ml-2 flex flex-wrap items-center sm:ml-0">

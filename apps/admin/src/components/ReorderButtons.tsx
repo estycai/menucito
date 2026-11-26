@@ -51,7 +51,7 @@ function IconButton({
       title={label.split(" ")[0]}
       disabled={disabled}
       onClick={onClick}
-      className="inline-flex size-11 cursor-pointer items-center justify-center rounded-[10px] text-ink hover:bg-tab focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent"
+      className="inline-flex size-11 cursor-pointer items-center justify-center rounded-md text-ink hover:bg-tab focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent"
     >
       <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         {children}

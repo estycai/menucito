@@ -14,13 +14,14 @@ import { cn } from "@/lib/utils";
 type Tab = "login" | "signup";
 
 export function LoginPage() {
-  const [tab, setTab] = useState<Tab>("login");
   const [params] = useSearchParams();
+  // The landing's "Probar gratis" links to `/login?tab=signup`.
+  const [tab, setTab] = useState<Tab>(params.get("tab") === "signup" ? "signup" : "login");
   const resetDone = params.get("reset") === "1";
 
   return (
     <AuthLayout>
-      <div role="tablist" className="flex rounded-[14px] bg-tab p-1">
+      <div role="tablist" className="flex rounded-lg bg-tab p-1">
         <TabButton active={tab === "login"} onClick={() => setTab("login")}>
           Ingresar
         </TabButton>
@@ -70,7 +71,7 @@ function TabButton({ active, onClick, children }: { active: boolean; onClick: ()
       aria-selected={active}
       onClick={onClick}
       className={cn(
-        "flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-[10px] text-[15px]",
+        "flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-md text-[15px]",
         active ? "bg-white font-bold text-ink" : "text-muted",
       )}
     >

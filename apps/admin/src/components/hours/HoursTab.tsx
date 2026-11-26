@@ -289,7 +289,7 @@ function SlotRow({
           aria-label={`Borrar ${label}`}
           title="Borrar"
           onClick={onRemove}
-          className="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] text-ink hover:bg-tab focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          className="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink hover:bg-tab focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
           <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M4 7h16M10 11v6M14 11v6" />

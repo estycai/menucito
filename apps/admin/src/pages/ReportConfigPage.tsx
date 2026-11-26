@@ -307,7 +307,7 @@ export function ReportConfigPage() {
             ))}
           </select>
           {dirty && (
-            <span className="text-xs font-bold text-accent" aria-live="polite">
+            <span className="text-xs font-bold text-warning" aria-live="polite">
               {dirtyCount === 1 ? "1 cambio sin guardar" : `${dirtyCount} cambios sin guardar`}
             </span>
           )}

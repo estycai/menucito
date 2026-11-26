@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router";
+import { BrandLogo } from "@/components/BrandLogo";
 import { ProBadge } from "@/components/ProBadge";
 import { RestaurantAvatar } from "@/components/RestaurantAvatar";
 import { NO_SECTIONS_MESSAGE } from "@/components/NoAccess";
@@ -10,7 +11,7 @@ import { useSignOut } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 const itemClass =
-  "flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[10px] px-3 text-left text-[15px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+  "flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-md px-3 text-left text-[15px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 
 /**
  * Panel navigation: wordmark, restaurant card, sections and "Cerrar sesión".
@@ -36,9 +37,7 @@ export function NavPanel({
   return (
     <nav aria-label="Panel" className="flex h-full min-h-0 flex-col gap-4 p-4">
       <div className="flex items-center justify-between gap-2">
-        <span className="font-display text-[22px] font-extrabold">
-          menucito<span className="text-accent">.</span>
-        </span>
+        <BrandLogo className="h-7 text-primary" />
         {headerAction}
       </div>
 

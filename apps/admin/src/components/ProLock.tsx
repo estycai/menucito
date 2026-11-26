@@ -27,7 +27,7 @@ export function ProLock({ title, description, planLocked = true, comingSoon = fa
   return (
     <section
       aria-labelledby={headingId}
-      className="flex min-w-0 flex-col gap-3 rounded-2xl border border-dashed border-[#a8a29e] bg-addon p-4 sm:p-6"
+      className="flex min-w-0 flex-col gap-3 rounded-2xl border border-dashed border-line-strong bg-addon p-4 sm:p-6"
     >
       <div className="flex flex-wrap items-center gap-2.5">
         <h2 id={headingId} className="m-0 font-display text-xl font-extrabold text-ink">

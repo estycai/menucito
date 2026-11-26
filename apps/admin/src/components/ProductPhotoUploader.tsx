@@ -112,10 +112,10 @@ export function ProductPhotoUploader({ productId, imageUrl, allowed, pending = n
           <img
             src={preview}
             alt="Foto del producto"
-            className={cn("size-24 shrink-0 rounded-[14px] border border-line bg-white object-cover", busy && "opacity-60")}
+            className={cn("size-24 shrink-0 rounded-lg border border-line bg-white object-cover", busy && "opacity-60")}
           />
         ) : (
-          <div aria-hidden="true" className="flex size-24 shrink-0 items-center justify-center rounded-[14px] bg-[#EBD9C6]">
+          <div aria-hidden="true" className="flex size-24 shrink-0 items-center justify-center rounded-lg bg-tab">
             <PhotoIcon />
           </div>
         )}
@@ -124,7 +124,7 @@ export function ProductPhotoUploader({ productId, imageUrl, allowed, pending = n
             <Button
               type="button"
               variant="outline"
-              className="min-h-11 rounded-[10px] px-[18px] text-sm"
+              className="min-h-11 rounded-md px-[18px] text-sm"
               disabled={busy}
               onClick={() => inputRef.current?.click()}
             >
@@ -161,7 +161,7 @@ export function ProductPhotoUploader({ productId, imageUrl, allowed, pending = n
 
 function PhotoIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="size-8 text-[#9A7B5F]" fill="none" stroke="currentColor" strokeWidth="1.6">
+    <svg viewBox="0 0 24 24" className="size-8 text-muted" fill="none" stroke="currentColor" strokeWidth="1.6">
       <rect x="3" y="5" width="18" height="14" rx="2.5" />
       <circle cx="9" cy="10" r="1.8" />
       <path d="m4 17 5-5 4 4 2.5-2.5L20 17" strokeLinejoin="round" />

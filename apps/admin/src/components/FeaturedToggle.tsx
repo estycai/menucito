@@ -26,8 +26,8 @@ export function FeaturedToggle({
       disabled={isPending}
       onClick={() => mutate({ id: categoryId, featured: !featured }, { onError })}
       className={cn(
-        "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-[10px] border px-3.5 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60",
-        featured ? "border-[#FDBA74] bg-nav-active text-link" : "border-line bg-white text-ink",
+        "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border px-3.5 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60",
+        featured ? "border-primary/40 bg-nav-active text-link" : "border-line bg-white text-ink",
       )}
     >
       <span aria-hidden="true" className="text-base leading-none">

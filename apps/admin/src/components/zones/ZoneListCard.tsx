@@ -79,7 +79,7 @@ export function ZoneListCard({
                     aria-label={`${expanded ? "Cerrar" : "Editar"} ${name} - ${zonePriceLabel(draft)}`}
                     aria-expanded={expanded}
                     onClick={() => onExpand(expanded ? null : draft.key)}
-                    className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-[10px] px-2 text-left hover:bg-bg focus-visible:outline-2 focus-visible:outline-primary"
+                    className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md px-2 text-left hover:bg-bg focus-visible:outline-2 focus-visible:outline-primary"
                   >
                     <span aria-hidden="true" className="size-3.5 shrink-0 rounded-full" style={{ backgroundColor: draft.color }} />
                     <span className={cn("min-w-0 truncate text-sm font-semibold", !draft.active && "text-muted")}>
@@ -134,7 +134,7 @@ function IconButton({ label, onClick, children }: { label: string; onClick: () =
       aria-label={label}
       title={label.split(" ")[0]}
       onClick={onClick}
-      className="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] text-ink hover:bg-tab focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      className="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink hover:bg-tab focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
     >
       <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         {children}

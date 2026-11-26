@@ -8,8 +8,8 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: "min-h-[52px] rounded-[14px] bg-primary text-base text-white hover:bg-[#9a3412]",
-        outline: "min-h-12 rounded-xl border border-[#d6d3d1] bg-white text-[15px] text-ink hover:bg-bg",
+        primary: "min-h-[52px] rounded-lg bg-primary text-base text-white hover:bg-link",
+        outline: "min-h-12 rounded-xl border border-line-strong bg-white text-[15px] text-ink hover:bg-bg",
         ghost: "min-h-10 rounded-xl px-4 text-[15px] text-ink hover:bg-tab",
       },
     },

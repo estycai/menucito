@@ -66,12 +66,12 @@ export function CoverUploader({ restaurant }: { restaurant: Restaurant }) {
           alt="Portada actual"
           width={1200}
           height={400}
-          className={cn("aspect-[3/1] w-full rounded-[14px] border border-line bg-white object-cover", busy && "opacity-60")}
+          className={cn("aspect-[3/1] w-full rounded-lg border border-line bg-white object-cover", busy && "opacity-60")}
         />
       ) : (
         <div
           aria-hidden="true"
-          className={cn("flex aspect-[3/1] w-full items-center justify-center rounded-[14px] border border-dashed border-[#a8a29e] bg-addon text-sm text-muted", busy && "opacity-60")}
+          className={cn("flex aspect-[3/1] w-full items-center justify-center rounded-lg border border-dashed border-line-strong bg-addon text-sm text-muted", busy && "opacity-60")}
         >
           Sin portada
         </div>
@@ -80,7 +80,7 @@ export function CoverUploader({ restaurant }: { restaurant: Restaurant }) {
         <Button
           type="button"
           variant="outline"
-          className="min-h-11 rounded-[10px] px-[18px] text-sm"
+          className="min-h-11 rounded-md px-[18px] text-sm"
           disabled={busy}
           onClick={() => inputRef.current?.click()}
         >

@@ -137,7 +137,7 @@ export function OnboardingPage() {
         <form
           noValidate
           onSubmit={handleSubmit(onValid)}
-          className="flex flex-col gap-5 rounded-[20px] border border-line bg-white p-8"
+          className="flex flex-col gap-5 rounded-2xl border border-line bg-white p-8"
         >
           <div className="flex flex-col gap-1">
             <p className="m-0 text-[15px] font-bold text-primary">{firstName ? `¡Hola, ${firstName}!` : "¡Hola!"}</p>

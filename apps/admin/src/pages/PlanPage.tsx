@@ -84,7 +84,7 @@ function CycleToggle({ cycle, onChange }: CycleToggleProps) {
         Mensual
       </button>
       <button type="button" aria-pressed={cycle === "annual"} className={option("annual")} onClick={() => onChange("annual")}>
-        Anual <span className={cycle === "annual" ? "text-[#fdba74]" : "text-primary"}>-{ANNUAL_DISCOUNT_PERCENT}%</span>
+        Anual <span className={cycle === "annual" ? "text-duplicado" : "text-primary"}>-{ANNUAL_DISCOUNT_PERCENT}%</span>
       </button>
     </div>
   );

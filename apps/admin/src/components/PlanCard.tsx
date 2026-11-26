@@ -85,7 +85,7 @@ export function PlanCard({ plan, cycle, isCurrent, onSubscribe, children }: Plan
         )
       )}
 
-      <div className={cn("h-px", isPaid ? "bg-[#f0d9c4]" : "bg-line")} />
+      <div className={cn("h-px", isPaid ? "bg-calco" : "bg-line")} />
 
       <ul className="m-0 flex list-none flex-col gap-3.5 p-0 text-[15px]">
         {planFeatures(plan).map((feature) => (

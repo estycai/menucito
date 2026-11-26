@@ -120,8 +120,8 @@ export function MenuPage() {
                       aria-current={showAll ? "true" : undefined}
                       onClick={() => setSelectedId(ALL_CATEGORIES)}
                       className={cn(
-                        "flex min-h-11 cursor-pointer items-center gap-2 rounded-full border px-4 text-[15px] whitespace-nowrap md:w-full md:justify-between md:rounded-[10px] md:border-0 md:px-3",
-                        showAll ? "border-[#FDBA74] bg-[#FFEDD5] font-bold text-link" : "border-line bg-white text-ink md:hover:bg-bg",
+                        "flex min-h-11 cursor-pointer items-center gap-2 rounded-full border px-4 text-[15px] whitespace-nowrap md:w-full md:justify-between md:rounded-md md:border-0 md:px-3",
+                        showAll ? "border-primary/40 bg-nav-active font-bold text-link" : "border-line bg-white text-ink md:hover:bg-bg",
                       )}
                     >
                       <span>Ver todas</span>
@@ -140,8 +140,8 @@ export function MenuPage() {
                         aria-current={active ? "true" : undefined}
                         onClick={() => setSelectedId(category.id)}
                         className={cn(
-                          "flex min-h-11 cursor-pointer items-center gap-2 rounded-full border px-4 text-[15px] whitespace-nowrap md:w-full md:justify-between md:rounded-[10px] md:border-0 md:px-3",
-                          active ? "border-[#FDBA74] bg-[#FFEDD5] font-bold text-link" : "border-line bg-white text-ink md:hover:bg-bg",
+                          "flex min-h-11 cursor-pointer items-center gap-2 rounded-full border px-4 text-[15px] whitespace-nowrap md:w-full md:justify-between md:rounded-md md:border-0 md:px-3",
+                          active ? "border-primary/40 bg-nav-active font-bold text-link" : "border-line bg-white text-ink md:hover:bg-bg",
                         )}
                       >
                         <span className="flex min-w-0 items-center gap-1.5">
@@ -163,7 +163,7 @@ export function MenuPage() {
                   <button
                     type="button"
                     onClick={() => setCreating(true)}
-                    className="min-h-11 cursor-pointer rounded-full border border-dashed border-[#A8A29E] bg-transparent px-4 text-sm font-bold whitespace-nowrap text-[#44403C] md:mt-1.5 md:w-full md:rounded-[10px]"
+                    className="min-h-11 cursor-pointer rounded-full border border-dashed border-line-strong bg-transparent px-4 text-sm font-bold whitespace-nowrap text-muted md:mt-1.5 md:w-full md:rounded-md"
                   >
                     + Nueva categoría
                   </button>
@@ -353,12 +353,12 @@ function ProductRow({
 }) {
   const price = formatArs(product.priceCents);
   return (
-    <li className="flex items-center gap-2 border-b border-[#F0ECE6] py-2.5 pr-2 pl-3 last:border-b-0 sm:gap-4 sm:py-3.5 sm:pr-3 sm:pl-5">
+    <li className="flex items-center gap-2 border-b border-line-soft py-2.5 pr-2 pl-3 last:border-b-0 sm:gap-4 sm:py-3.5 sm:pr-3 sm:pl-5">
       <Link to={`/menu/products/${product.id}`} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 sm:gap-4">
         {product.imageUrl ? (
-          <img src={product.imageUrl} alt="" className="size-14 shrink-0 rounded-xl bg-[#EBD9C6] object-cover" />
+          <img src={product.imageUrl} alt="" className="size-14 shrink-0 rounded-xl bg-tab object-cover" />
         ) : (
-          <span aria-hidden="true" className="size-14 shrink-0 rounded-xl bg-[#EBD9C6]" />
+          <span aria-hidden="true" className="size-14 shrink-0 rounded-xl bg-tab" />
         )}
         <span className="flex min-w-0 flex-col gap-0.5">
           <b className="truncate text-[15px]">{product.name}</b>
@@ -391,7 +391,7 @@ function AvailabilityBadge({ available }: { available: boolean }) {
     <span
       className={cn(
         "rounded-full px-3 py-1.5 text-[13px] font-bold",
-        available ? "bg-[#DCFCE7] text-success" : "bg-tab text-[#44403C]",
+        available ? "bg-success-soft text-success" : "bg-tab text-muted",
       )}
     >
       {available ? "Disponible" : "Agotado"}

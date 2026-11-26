@@ -84,7 +84,7 @@ export function ColorField({ label, value, onChange, swatches, error, warning }:
                 onKeyDown={(event) => onKeyDown(event, index)}
                 style={{ backgroundColor: swatch.hex }}
                 className={cn(
-                  "size-11 shrink-0 cursor-pointer rounded-full border-[#d6d3d1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                  "size-11 shrink-0 cursor-pointer rounded-full border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
                   selected ? "border-[3px] border-ink" : "border",
                 )}
               />
@@ -124,7 +124,7 @@ export function ColorField({ label, value, onChange, swatches, error, warning }:
 export function ColorReadOnly({ label, hex }: { label: string; hex: string }) {
   return (
     <div className="flex items-center gap-2.5">
-      <span aria-hidden="true" style={{ backgroundColor: hex }} className="size-6 shrink-0 rounded-full border border-[#d6d3d1]" />
+      <span aria-hidden="true" style={{ backgroundColor: hex }} className="size-6 shrink-0 rounded-full border border-line-strong" />
       <span className="text-sm text-ink">
         {label}: <b>{hex}</b>
       </span>

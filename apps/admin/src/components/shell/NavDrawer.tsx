@@ -61,7 +61,7 @@ export function NavDrawer({ open, onClose }: { open: boolean; onClose: () => voi
               type="button"
               aria-label="Cerrar menú"
               onClick={onClose}
-              className="inline-flex size-11 cursor-pointer items-center justify-center rounded-[10px] text-xl hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="inline-flex size-11 cursor-pointer items-center justify-center rounded-md text-xl hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <span aria-hidden="true">✕</span>
             </button>

@@ -65,7 +65,7 @@ export function LogoUploader({ restaurant }: { restaurant: Restaurant }) {
           <Button
             type="button"
             variant="outline"
-            className="min-h-11 rounded-[10px] px-[18px] text-sm"
+            className="min-h-11 rounded-md px-[18px] text-sm"
             disabled={busy}
             onClick={() => inputRef.current?.click()}
           >

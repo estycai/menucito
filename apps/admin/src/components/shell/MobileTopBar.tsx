@@ -32,7 +32,7 @@ export function MobileTopBar({
         aria-expanded={open}
         aria-controls={DRAWER_ID}
         onClick={onOpen}
-        className="ml-auto inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] text-xl hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="ml-auto inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-xl hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         <span aria-hidden="true">☰</span>
       </button>

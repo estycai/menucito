@@ -336,13 +336,13 @@ function DeliveryCard({
             href={mapsUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex min-h-[52px] items-center justify-center gap-2 rounded-[14px] border border-line-strong text-base font-bold hover:bg-bg"
+            className="flex min-h-[52px] items-center justify-center gap-2 rounded-lg border border-line-strong text-base font-bold hover:bg-bg"
           >
             <PinIcon />
             Abrir Maps
           </a>
         ) : (
-          <span aria-disabled="true" className="flex min-h-[52px] items-center justify-center gap-2 rounded-[14px] border border-line text-base font-bold text-muted opacity-60">
+          <span aria-disabled="true" className="flex min-h-[52px] items-center justify-center gap-2 rounded-lg border border-line text-base font-bold text-muted opacity-60">
             <PinIcon />
             Abrir Maps
           </span>
@@ -350,13 +350,13 @@ function DeliveryCard({
         {phone ? (
           <a
             href={phone}
-            className="flex min-h-[52px] items-center justify-center gap-2 rounded-[14px] border border-line-strong text-base font-bold hover:bg-bg"
+            className="flex min-h-[52px] items-center justify-center gap-2 rounded-lg border border-line-strong text-base font-bold hover:bg-bg"
           >
             <PhoneIcon />
             Llamar
           </a>
         ) : (
-          <span aria-disabled="true" className="flex min-h-[52px] items-center justify-center gap-2 rounded-[14px] border border-line text-base font-bold text-muted opacity-60">
+          <span aria-disabled="true" className="flex min-h-[52px] items-center justify-center gap-2 rounded-lg border border-line text-base font-bold text-muted opacity-60">
             <PhoneIcon />
             Llamar
           </span>

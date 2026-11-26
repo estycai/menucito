@@ -1,3 +1,4 @@
+import { BrandLogo } from "@/components/BrandLogo";
 import { Button } from "@/components/ui/button";
 import { useSignOut } from "@/lib/session";
 import { useDocumentTitle } from "@/lib/use-document-title";
@@ -10,9 +11,7 @@ export function MemberInactive() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-bg px-4 text-ink">
       <div className="flex w-full max-w-[440px] flex-col items-center gap-5 rounded-2xl border border-line bg-white p-8 text-center">
-        <span className="font-display text-[22px] font-extrabold">
-          menucito<span className="text-accent">.</span>
-        </span>
+        <BrandLogo className="h-7 text-primary" />
         <h1 className="m-0 text-[17px] leading-snug font-bold">
           Tu usuario está desactivado. Hablá con el dueño del local.
         </h1>
