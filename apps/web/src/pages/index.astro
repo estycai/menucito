@@ -1,13 +1,345 @@
 ---
-import Layout from "../layouts/Layout.astro";
+import { ANNUAL_DISCOUNT_PERCENT, PLAN_LIMITS, PLAN_MONTHLY_PRICE_CENTS, formatArs, planMonthlyEquivalentCents } from "@menucito/shared";
+import BrandLogo from "../components/landing/BrandLogo.astro";
+import LandingLayout from "../layouts/LandingLayout.astro";
 
-// Placeholder landing: prerendered at build time, so it works without the API.
+// Prerendered at build time: the landing works without the API and without client JavaScript.
 export const prerender = true;
+
+const adminUrl = (import.meta.env.PUBLIC_ADMIN_URL || "http://localhost:5173").replace(/\/$/, "");
+const loginUrl = `${adminUrl}/login`;
+const signupUrl = `${adminUrl}/login?tab=signup`;
+
+// Plan facts come from `@menucito/shared`, the only place where plans live.
+const basicMaxProducts = PLAN_LIMITS.basic.maxProducts;
+const proMonthly = formatArs(PLAN_MONTHLY_PRICE_CENTS.pro);
+const proAnnualMonthly = formatArs(planMonthlyEquivalentCents("pro", "annual"));
+
+const basicFeatures = [
+  basicMaxProducts === null ? "Productos ilimitados" : `Hasta ${basicMaxProducts} productos`,
+  "Una foto por producto y tu logo",
+  "Pedidos por link con aviso por WhatsApp",
+  "Delivery fijo o por zonas, y retiro en el local",
+  "Caja con efectivo y transferencia",
+  "Repartidores, clientes y usuarios con roles",
+];
+
+const proFeatures = [
+  "Todo lo del Básico",
+  "Productos ilimitados",
+  "Ingredientes a elección, con precio extra",
+  "Colores propios en tu carta",
+  "Reportes de ventas, productos y caja",
+];
+
+const steps = [
+  {
+    title: "Cargá la carta",
+    body: "Categorías, productos, fotos y precios. Una vez. Después cambiás un precio en diez segundos.",
+  },
+  {
+    title: "Compartí tu link",
+    body: "En la bio de Instagram, en el estado de WhatsApp o en el QR de la mesa. Sin app para descargar.",
+  },
+  {
+    title: "Recibí el pedido",
+    body: "Entra al panel con dirección, forma de pago y total, y te llega escrito por WhatsApp.",
+  },
+];
+
+const features = [
+  {
+    tag: "Carta",
+    title: "Tu carta en un link",
+    body: "Fotos, categorías, el destacado del día y tus horarios. ¿Se terminó el vacío? Lo marcás Agotado.",
+  },
+  {
+    tag: "Pedidos",
+    title: "Un tablero, no un chat",
+    body: "Nuevo, en preparación, listo, enviado. Los pedidos del mostrador y del teléfono también se cargan a mano.",
+  },
+  {
+    tag: "Delivery",
+    title: "Envío por zonas",
+    body: "Costo fijo o zonas dibujadas en el mapa, con mínimo de compra. El cliente ve cuánto paga antes de pedir.",
+  },
+  {
+    tag: "Caja",
+    title: "Caja y arqueos",
+    body: "Efectivo y transferencia por separado: apertura, movimientos, cierre y la diferencia al peso.",
+  },
+  {
+    tag: "Reparto",
+    title: "Repartidores con su lista",
+    body: "Asignás el pedido y el repartidor lo ve en el celular. Al volver, rinde la plata y queda en la caja.",
+  },
+  {
+    tag: "Equipo",
+    title: "Cada uno ve lo suyo",
+    body: "Usuarios con roles: la cocina ve pedidos, la caja ve la caja. Vos ves todo.",
+  },
+];
+
+const faqs = [
+  {
+    q: "¿Me cobran comisión por pedido?",
+    a: "No. Pagás el plan y nada más. El Básico es gratis.",
+  },
+  {
+    q: "¿Tengo que instalar algo?",
+    a: "No. El panel funciona en el navegador del celular o de la compu, y tus clientes piden desde el link, sin descargar nada.",
+  },
+  {
+    q: "¿Cómo me entero de un pedido nuevo?",
+    a: "Aparece en el panel al instante, con un aviso en pantalla. Además el cliente te lo manda por WhatsApp ya escrito, con dirección y forma de pago.",
+  },
+  {
+    q: "¿Puedo cobrar online?",
+    a: "Todavía no. Hoy se cobra en efectivo, por transferencia o mitad y mitad, y la caja lleva cada cuenta por separado.",
+  },
+  {
+    q: "¿Sirve para delivery y para retiro?",
+    a: "Sí. Activás uno o los dos, y el delivery puede tener costo fijo o por zonas en el mapa.",
+  },
+  {
+    q: "¿Qué pasa si después bajo al Básico?",
+    a: "No se borra nada. Tus productos quedan como están; solo no podés sumar nuevos por encima del límite.",
+  },
+];
+
+const band = "Empanadas · Milanesas · Pizza al molde · Minutas · Pastas caseras · Parrilla · Postres · Bebidas · ";
 ---
 
-<Layout title="Menucito" description="Menucito">
-  <main class="centered">
-    <p class="wordmark">menucito<span>.</span></p>
-    <p class="placeholder">FUTURA LANDING</p>
+<LandingLayout
+  title="Menucito · Tu carta, tus pedidos, tu WhatsApp"
+  description="Carta digital y pedidos para locales de comida. Tus clientes piden desde el link y el pedido te llega escrito, con dirección y forma de pago. Sin comisión por pedido."
+>
+  <a class="skip" href="#contenido">Saltar al contenido</a>
+
+  <header class="nav">
+    <div class="wrap nav-in">
+      <a href="/" class="nav-logo" aria-label="Menucito, inicio"><BrandLogo /></a>
+      <nav aria-label="Secciones">
+        <ul class="nav-links">
+          <li><a href="#como-funciona">Cómo funciona</a></li>
+          <li><a href="#incluye">Qué incluye</a></li>
+          <li><a href="#precios">Precios</a></li>
+          <li><a href="#preguntas">Preguntas</a></li>
+        </ul>
+      </nav>
+      <div class="nav-cta">
+        <a href={loginUrl} class="nav-login">Ingresar</a>
+        <a href={signupUrl} class="btn pri sm">Probar gratis</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="contenido">
+    <section class="hero">
+      <div class="wrap hero-in">
+        <div class="hero-copy">
+          <p class="eyebrow">Carta digital y pedidos para locales de comida</p>
+          <h1>Tu carta, tus pedidos, <em>tu WhatsApp.</em></h1>
+          <p class="lead">
+            Armá la carta de tu local en una tarde. Tus clientes piden desde el link y el pedido te llega escrito, con
+            dirección y forma de pago.
+          </p>
+          <div class="btns">
+            <a href={signupUrl} class="btn pri">Probar gratis</a>
+            <a href="#ejemplo" class="btn line">Ver una carta de ejemplo</a>
+          </div>
+          <ul class="facts">
+            <li>Sin comisión por pedido</li>
+            <li>Plan Básico gratis</li>
+            <li>Sin app para descargar</li>
+          </ul>
+        </div>
+
+        <div class="hero-tk" aria-hidden="true">
+          <div class="tk">
+            <div class="perf"></div>
+            <div class="tk-row"><span>PEDIDO #0214</span><span class="sp"></span><span>21:34</span></div>
+            <div class="tk-row soft"><span>Delivery · Av. San Juan 2130</span></div>
+            <hr />
+            <div class="tk-row"><span class="q">1</span><span>Milanesa napolitana</span><span class="dots"></span><span>$14.900</span></div>
+            <div class="tk-row"><span class="q">2</span><span>Empanada de carne</span><span class="dots"></span><span>$5.200</span></div>
+            <div class="tk-row"><span class="q">1</span><span>Flan mixto</span><span class="dots"></span><span>$4.800</span></div>
+            <hr />
+            <div class="tk-row strong"><span>TOTAL</span><span class="dots"></span><span>$24.900</span></div>
+            <div class="tk-row soft"><span>Efectivo · paga con $30.000</span></div>
+          </div>
+          <span class="stamp">Pagado</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="band" aria-hidden="true">
+      <div class="band-track"><span>{band}</span><span>{band}</span></div>
+    </div>
+
+    <section id="como-funciona" class="sec">
+      <div class="wrap">
+        <div class="sec-head">
+          <p class="eyebrow">Cómo funciona</p>
+          <h2>Tres pasos. Ninguno con letra chica.</h2>
+        </div>
+        <ol class="steps">
+          {
+            steps.map((step, index) => (
+              <li class="step">
+                <span class="step-n">{String(index + 1).padStart(2, "0")}</span>
+                <h3>{step.title}</h3>
+                <p>{step.body}</p>
+              </li>
+            ))
+          }
+        </ol>
+      </div>
+    </section>
+
+    <section id="incluye" class="sec alt">
+      <div class="wrap">
+        <div class="sec-head">
+          <p class="eyebrow">Qué incluye</p>
+          <h2>Lo que pasa en el mostrador, en un solo lugar.</h2>
+          <p class="lead">De la carta al cierre de caja. Pensado para un viernes a las 21, no para una demo.</p>
+        </div>
+        <ul class="features">
+          {
+            features.map((feature) => (
+              <li class="feature">
+                <span class="tag">{feature.tag}</span>
+                <h3>{feature.title}</h3>
+                <p>{feature.body}</p>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+    </section>
+
+    <section id="ejemplo" class="sec">
+      <div class="wrap ex-in">
+        <div class="sec-head ex-copy">
+          <p class="eyebrow">Carta de ejemplo</p>
+          <h2>Así la ve tu cliente.</h2>
+          <p class="lead">
+            Abre el link, elige, ve el total con el envío y manda el pedido. Sin registrarse y sin descargar nada.
+          </p>
+          <ul class="checks">
+            <li>Con tu logo, tu portada y tus horarios</li>
+            <li>Lo agotado se ve, pero no se puede pedir</li>
+            <li>Si está cerrado, avisa cuándo abre</li>
+          </ul>
+          <a href={signupUrl} class="btn pri">Armar mi carta</a>
+        </div>
+
+        <figure class="phone" aria-label="Ejemplo de una carta en el celular">
+          <div class="ph-screen">
+            <div class="ph-cover"></div>
+            <div class="ph-head">
+              <span class="ph-logo" aria-hidden="true">LE</span>
+              <div>
+                <p class="ph-name">Bodegón La Esquina</p>
+                <p class="ph-open"><i></i>Abierto hasta las 23:30</p>
+              </div>
+            </div>
+            <div class="ph-tabs" aria-hidden="true">
+              <span class="on">Minutas</span><span>Empanadas</span><span>Postres</span>
+            </div>
+            <ul class="ph-list">
+              <li>
+                <div><b>Milanesa napolitana</b><span>Con papas fritas</span></div>
+                <span class="ph-price">$14.900</span>
+              </li>
+              <li>
+                <div><b>Suprema a caballo</b><span>Dos huevos fritos</span></div>
+                <span class="ph-price">$13.500</span>
+              </li>
+              <li class="out">
+                <div><b>Vacío al plato</b><span>Con ensalada mixta</span></div>
+                <span class="ph-out">Agotado</span>
+              </li>
+              <li>
+                <div><b>Tortilla de papas</b><span>Para compartir</span></div>
+                <span class="ph-price">$11.200</span>
+              </li>
+            </ul>
+            <div class="ph-cart"><span>Ver pedido · 3</span><span>$24.900</span></div>
+          </div>
+          <figcaption class="sr">Carta de un bodegón ficticio con minutas, un producto agotado y el botón del pedido.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="precios" class="sec alt">
+      <div class="wrap">
+        <div class="sec-head center">
+          <p class="eyebrow">Precios</p>
+          <h2>Empezá gratis. Pasá a Pro cuando el local lo pida.</h2>
+          <p class="lead">Sin comisión por pedido, sin permanencia. Pagando el año, Pro tiene {ANNUAL_DISCOUNT_PERCENT}% de descuento.</p>
+        </div>
+        <div class="plans">
+          <article class="plan">
+            <h3>Básico</h3>
+            <p class="plan-price"><span class="amount">Gratis</span></p>
+            <p class="plan-note">Para arrancar a tomar pedidos hoy.</p>
+            <ul class="plan-list">{basicFeatures.map((feature) => <li>{feature}</li>)}</ul>
+            <a href={signupUrl} class="btn line block">Empezar gratis</a>
+          </article>
+          <article class="plan pro">
+            <span class="plan-flag">El más elegido</span>
+            <h3>Pro</h3>
+            <p class="plan-price"><span class="amount">{proMonthly}</span><span class="per">/ mes</span></p>
+            <p class="plan-note">{proAnnualMonthly} por mes pagando el año.</p>
+            <ul class="plan-list">{proFeatures.map((feature) => <li>{feature}</li>)}</ul>
+            <a href={signupUrl} class="btn pri block">Probar Pro</a>
+          </article>
+        </div>
+        <p class="plans-foot">Precios en pesos argentinos, finales.</p>
+      </div>
+    </section>
+
+    <section id="preguntas" class="sec">
+      <div class="wrap faq-in">
+        <div class="sec-head">
+          <p class="eyebrow">Preguntas</p>
+          <h2>Lo que nos preguntan en el mostrador.</h2>
+        </div>
+        <div class="faq">
+          {
+            faqs.map((faq) => (
+              <details>
+                <summary>{faq.q}</summary>
+                <p>{faq.a}</p>
+              </details>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <section class="final">
+      <div class="wrap final-in">
+        <h2>Cargá la carta hoy. Mañana ya tomás pedidos.</h2>
+        <div class="btns">
+          <a href={signupUrl} class="btn inv">Crear mi cuenta gratis</a>
+          <a href={loginUrl} class="btn ghost-inv">Ya tengo cuenta</a>
+        </div>
+      </div>
+    </section>
   </main>
-</Layout>
+
+  <footer class="foot">
+    <div class="wrap foot-in">
+      <BrandLogo class="foot-logo" />
+      <p>Carta digital y pedidos para locales de comida. Hecho en Argentina.</p>
+      <ul>
+        <li><a href="#precios">Precios</a></li>
+        <li><a href="#preguntas">Preguntas</a></li>
+        <li><a href={loginUrl}>Ingresar</a></li>
+      </ul>
+      <p class="foot-copy">© {new Date().getFullYear()} Menucito</p>
+    </div>
+  </footer>
+</LandingLayout>
