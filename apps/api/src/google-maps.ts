@@ -29,8 +29,13 @@ export interface AutocompleteRequest {
   input: string;
   /** One UUID per search flow (autocomplete calls + the details of the chosen place). */
   sessionToken: string;
-  /** Prefer results near this point (usually the store). */
+  /** Prefer results near this point (usually the store); they come back nearest first. */
   bias?: LatLng;
+  /**
+   * Only return places within `NEAR_ONLY_RADIUS_M` of `bias` (a diner's delivery address): a same-name
+   * street in another province is never an address the store delivers to.
+   */
+  nearOnly?: boolean;
 }
 
 export interface PlaceDetailsRequest {
@@ -59,6 +64,8 @@ const GEOCODE_URL = "https://maps.googleapis.com/maps/api/geocode/json";
 
 const MAX_SUGGESTIONS = 5;
 const BIAS_RADIUS_M = 20_000;
+/** Radius of `nearOnly` searches: wider than any delivery zone, short of the next city. */
+export const NEAR_ONLY_RADIUS_M = 50_000;
 /** Half side of the box around the store used as a geocoding bias, in degrees (~22 km). */
 const GEOCODE_BIAS_DEGREES = 0.2;
 
@@ -75,6 +82,8 @@ interface AutocompleteResponse {
   suggestions?: {
     placePrediction?: {
       placeId?: string;
+      /** Straight-line distance from the request `origin`; absent when Google cannot tell. */
+      distanceMeters?: number;
       text?: { text?: string };
       structuredFormat?: { mainText?: { text?: string }; secondaryText?: { text?: string } };
     };
@@ -131,16 +140,20 @@ async function send(url: string, init: RequestInit, what: string): Promise<Respo
 
 export function googleMapsClient(env: GoogleMapsEnv): PlacesClient {
   return {
-    async autocomplete({ input, sessionToken, bias }) {
+    async autocomplete({ input, sessionToken, bias, nearOnly = false }) {
       const key = requireKey(env);
+      const center = bias && { latitude: bias.lat, longitude: bias.lng };
       const body = {
         input,
         sessionToken,
         includedRegionCodes: ["ar"],
         languageCode: "es",
-        ...(bias && {
-          locationBias: { circle: { center: { latitude: bias.lat, longitude: bias.lng }, radius: BIAS_RADIUS_M } },
-        }),
+        ...(center &&
+          (nearOnly
+            ? { locationRestriction: { circle: { center, radius: NEAR_ONLY_RADIUS_M } } }
+            : { locationBias: { circle: { center, radius: BIAS_RADIUS_M } } })),
+        // `origin` makes Google return each prediction's distance, used to sort them below.
+        ...(center && { origin: center }),
       };
       const res = await send(
         AUTOCOMPLETE_URL,
@@ -149,18 +162,25 @@ export function googleMapsClient(env: GoogleMapsEnv): PlacesClient {
       );
       const data = (await res.json()) as AutocompleteResponse;
 
-      const suggestions: PlaceSuggestion[] = [];
+      const ranked: { suggestion: PlaceSuggestion; distance: number }[] = [];
       for (const { placePrediction: prediction } of data.suggestions ?? []) {
         // Query predictions (no place id) cannot be resolved to coordinates, so they are skipped.
         if (!prediction?.placeId) continue;
-        suggestions.push({
-          placeId: prediction.placeId,
-          mainText: prediction.structuredFormat?.mainText?.text ?? prediction.text?.text ?? "",
-          secondaryText: prediction.structuredFormat?.secondaryText?.text ?? "",
+        ranked.push({
+          suggestion: {
+            placeId: prediction.placeId,
+            mainText: prediction.structuredFormat?.mainText?.text ?? prediction.text?.text ?? "",
+            secondaryText: prediction.structuredFormat?.secondaryText?.text ?? "",
+          },
+          distance: prediction.distanceMeters ?? Number.POSITIVE_INFINITY,
         });
-        if (suggestions.length === MAX_SUGGESTIONS) break;
       }
-      return suggestions;
+      // Google's own order often puts the same street in a farther city first: nearest to the store
+      // wins, unknown distances last (the sort is stable, so ties keep Google's order).
+      return ranked
+        .sort((a, b) => (a.distance === b.distance ? 0 : a.distance - b.distance))
+        .slice(0, MAX_SUGGESTIONS)
+        .map(({ suggestion }) => suggestion);
     },
 
     async placeDetails({ placeId, sessionToken }) {

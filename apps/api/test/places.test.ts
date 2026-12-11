@@ -78,6 +78,7 @@ describe("googleMapsClient", () => {
       includedRegionCodes: ["ar"],
       languageCode: "es",
       locationBias: { circle: { center: { latitude: -34.6, longitude: -58.4 }, radius: 20000 } },
+      origin: { latitude: -34.6, longitude: -58.4 },
     });
 
     expect(suggestions).toHaveLength(5);
@@ -85,10 +86,40 @@ describe("googleMapsClient", () => {
     expect(suggestions[1]).toEqual({ placeId: "ChIJ-x0", mainText: "Calle 0", secondaryText: "" });
   });
 
+  it("autocomplete sorts the suggestions nearest to the store first, unknown distances last", async () => {
+    const prediction = (placeId: string, distanceMeters?: number) => ({
+      placePrediction: { placeId, text: { text: placeId }, ...(distanceMeters !== undefined && { distanceMeters }) },
+    });
+    mockFetch(
+      json({ suggestions: [prediction("far", 14432), prediction("unknown"), prediction("near", 281), prediction("mid", 6276)] }),
+    );
+    const suggestions = await googleMapsClient({ GOOGLE_MAPS_SERVER_KEY: KEY }).autocomplete({
+      input: "mendoza 3000",
+      sessionToken: SESSION,
+      bias: { lat: -34.68, lng: -58.56 },
+    });
+    expect(suggestions.map((s) => s.placeId)).toEqual(["near", "mid", "far", "unknown"]);
+  });
+
+  it("autocomplete restricts a nearOnly search to 50 km around the store", async () => {
+    const spy = mockFetch(json({}));
+    await googleMapsClient({ GOOGLE_MAPS_SERVER_KEY: KEY }).autocomplete({
+      input: "x",
+      sessionToken: SESSION,
+      bias: { lat: -34.68, lng: -58.56 },
+      nearOnly: true,
+    });
+    const body = JSON.parse(String(call(spy).init.body));
+    expect(body).not.toHaveProperty("locationBias");
+    expect(body.locationRestriction).toEqual({ circle: { center: { latitude: -34.68, longitude: -58.56 }, radius: 50000 } });
+  });
+
   it("autocomplete sends no bias when there is none", async () => {
     const spy = mockFetch(json({}));
     expect(await googleMapsClient({ GOOGLE_MAPS_SERVER_KEY: KEY }).autocomplete({ input: "x", sessionToken: SESSION })).toEqual([]);
-    expect(JSON.parse(String(call(spy).init.body))).not.toHaveProperty("locationBias");
+    const body = JSON.parse(String(call(spy).init.body));
+    expect(body).not.toHaveProperty("locationBias");
+    expect(body).not.toHaveProperty("origin");
   });
 
   it("place details asks only for Essentials fields and reads the locality", async () => {

@@ -208,8 +208,8 @@ describe("public address search", () => {
     const search = await client.get(path(restaurant, `/places/search?q=corrientes&session=${SESSION}`));
     expect(search.status).toBe(200);
     expect(await search.json()).toEqual([{ placeId: "ChIJ-1", mainText: "Corrientes 1500", secondaryText: "" }]);
-    const sent = JSON.parse(String(spy.mock.calls[0]?.[1]?.body)) as { locationBias: { circle: { center: unknown } } };
-    expect(sent.locationBias.circle.center).toEqual({ latitude: STORE.lat, longitude: STORE.lng });
+    const sent = JSON.parse(String(spy.mock.calls[0]?.[1]?.body)) as { locationRestriction: { circle: { center: unknown } } };
+    expect(sent.locationRestriction.circle.center).toEqual({ latitude: STORE.lat, longitude: STORE.lng });
 
     const details = await client.get(path(restaurant, `/places/ChIJ-1?session=${SESSION}`));
     expect(details.status).toBe(200);

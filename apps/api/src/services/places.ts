@@ -64,7 +64,7 @@ export function createPublicPlacesService(
   return {
     async search(slug, query, sessionToken) {
       const store = await requireZonesStore(restaurantsRepo, deliveryRepo, slug);
-      return translatingMapsErrors(() => client.autocomplete({ input: query, sessionToken, bias: store.origin }));
+      return translatingMapsErrors(() => client.autocomplete({ input: query, sessionToken, bias: store.origin, nearOnly: true }));
     },
 
     async details(slug, placeId, sessionToken) {
