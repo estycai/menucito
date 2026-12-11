@@ -7,6 +7,7 @@ import {
   whatsappWindowOpen,
   createManualOrderRequestSchema,
   deliveryQuoteRequestSchema,
+  editOrderItemsSchema,
   orderFiltersQuerySchema,
   placeDetailsQuerySchema,
   placeIdSchema,
@@ -188,6 +189,20 @@ export const ordersRoutes = new Hono<AppEnv>()
       body.data,
     );
     return c.json(order);
+  })
+
+  .post("/:id/items/preview", requirePermission("orders.edit"), async (c) => {
+    const body = await parseJsonBody(c, editOrderItemsSchema);
+    if ("response" in body) return body.response;
+    const member = c.get("member");
+    return c.json(await ordersServiceFor(c.env.DB).previewItems(member.restaurantId, member, c.req.param("id"), body.data));
+  })
+
+  .put("/:id/items", requirePermission("orders.edit"), async (c) => {
+    const body = await parseJsonBody(c, editOrderItemsSchema);
+    if ("response" in body) return body.response;
+    const member = c.get("member");
+    return c.json(await ordersServiceFor(c.env.DB).editItems(member.restaurantId, member, c.req.param("id"), body.data));
   })
 
   .onError(domainErrorHandler("orders"));

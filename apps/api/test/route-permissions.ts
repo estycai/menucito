@@ -76,6 +76,8 @@ export const OWNER_ROUTES: readonly RouteExpectation[] = [
   route("PATCH", "/api/orders/:id/payment", "orders.payment"),
   route("PATCH", "/api/orders/:id/payment-method", "orders.payment"),
   route("POST", "/api/orders/:id/assign", "orders.assign"),
+  route("POST", "/api/orders/:id/items/preview", "orders.edit"),
+  route("PUT", "/api/orders/:id/items", "orders.edit"),
   route("GET", "/api/order-messages", "orders.settings"),
   route("PUT", "/api/order-messages", "orders.settings"),
 

@@ -118,6 +118,14 @@ export class ConcurrentModificationError extends DomainError {
   }
 }
 
+/** Only new, preparing or ready orders that were not settled can change their products (change 22). */
+export class OrderNotEditableError extends DomainError {
+  readonly code = "ORDER_NOT_EDITABLE";
+  constructor(message = "Solo se pueden editar pedidos nuevos, en preparación o listos") {
+    super(message);
+  }
+}
+
 /** The member has orders assigned and cannot be deleted without losing their history. */
 export class MemberHasHistoryError extends DomainError {
   readonly code = "MEMBER_HAS_HISTORY";

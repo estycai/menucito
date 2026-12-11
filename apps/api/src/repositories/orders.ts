@@ -24,12 +24,14 @@ import {
   paymentBreakdown,
 } from "@menucito/shared";
 import {
+  cashMovements,
   customerAddresses,
   customers,
   orderItems,
   orders,
   restaurantMembers,
   restaurants,
+  type NewCashMovementRow,
   type OrderDbRow,
   type OrderItemDbRow,
 } from "../db/schema";
@@ -112,6 +114,24 @@ export interface ListOrdersFilter {
   dateField?: OrderDateField;
 }
 
+/** What editing the products of an order writes (change 22). */
+export interface ReplaceOrderItemsData {
+  /** `updated_at` the edit was computed from; the write is refused if it changed. */
+  expectedUpdatedAt: number;
+  updatedAt: Date;
+  items: (InsertOrderData["items"][number] & { notes: string | null })[];
+  subtotalCents: number;
+  shippingCents: number;
+  totalCents: number;
+  splitCashCents: number | null;
+  cashTenderedCents: number | null;
+  /** Split order paid into the open session: its automatic incomes are replaced by these. */
+  splitIncomes: { sessionId: string; rows: NewCashMovementRow[] } | null;
+}
+
+/** Message of the error the guard statement raises when the order changed or is no longer editable. */
+const EDIT_GUARD_FAILED = "malformed JSON";
+
 export interface OrdersRepository {
   /**
    * Inserts the customer (deduplicated by phone), the order and its items in one batch; a geocoded
@@ -150,6 +170,12 @@ export interface OrdersRepository {
     data: Pick<InsertOrderData, "paymentMethod" | "splitCashCents" | "cashTenderedCents" | "tipCents" | "totalCents">,
     updatedAt: Date,
   ): Promise<OrderDetail | null>;
+  /**
+   * Replaces the items and money of an order still `new`, `preparing` or `ready`, not settled and with
+   * the expected `updated_at`, in one atomic batch (and the split incomes, when given). `false` when the
+   * order changed meanwhile: nothing is written.
+   */
+  replaceItems(restaurantId: string, orderId: string, data: ReplaceOrderItemsData): Promise<boolean>;
   /**
    * Assigns `courierMemberId` to a delivery order that is `ready` or `sent`. From `ready` it also
    * becomes `sent` and stamps `sent_at`; from `sent` the timestamp is kept. `null` when the order was
@@ -748,6 +774,72 @@ export function createOrdersRepository(d1: D1Database): OrdersRepository {
         .get();
 
       return updated ? findDetail(restaurantId, orderId) : null;
+    },
+
+    async replaceItems(restaurantId, orderId, data) {
+      type BatchStatement = Parameters<typeof db.batch>[0][number];
+      // D1 has no transactions but a batch is atomic: the guard raises an error (json() of an invalid
+      // text) unless the order is still the one the edit was computed from, which rolls back the rest.
+      const statements: BatchStatement[] = [
+        db
+          .select({
+            guard: sql`json(CASE WHEN ${orders.updatedAt} = ${data.expectedUpdatedAt}
+              AND ${orders.status} IN ('new', 'preparing', 'ready') AND ${orders.settledAt} IS NULL
+              THEN '1' ELSE 'order changed' END)`,
+          })
+          .from(orders)
+          .where(and(eq(orders.restaurantId, restaurantId), eq(orders.id, orderId))),
+        db
+          .update(orders)
+          .set({
+            subtotalCents: data.subtotalCents,
+            shippingCents: data.shippingCents,
+            totalCents: data.totalCents,
+            splitCashCents: data.splitCashCents,
+            cashTenderedCents: data.cashTenderedCents,
+            updatedAt: data.updatedAt,
+          })
+          .where(and(eq(orders.restaurantId, restaurantId), eq(orders.id, orderId))),
+        db.delete(orderItems).where(eq(orderItems.orderId, orderId)),
+      ];
+      for (const item of data.items) {
+        statements.push(
+          db.insert(orderItems).values({
+            id: item.id,
+            orderId,
+            productId: item.productId,
+            position: item.position,
+            name: item.name,
+            unitPriceCents: item.unitPriceCents,
+            quantity: item.quantity,
+            optionsJson: item.optionsJson,
+            notes: item.notes,
+          }),
+        );
+      }
+      if (data.splitIncomes) {
+        statements.push(
+          db
+            .delete(cashMovements)
+            .where(
+              and(
+                eq(cashMovements.restaurantId, restaurantId),
+                eq(cashMovements.sessionId, data.splitIncomes.sessionId),
+                eq(cashMovements.orderId, orderId),
+                eq(cashMovements.kind, "order_split_income"),
+              ),
+            ),
+        );
+        for (const row of data.splitIncomes.rows) statements.push(db.insert(cashMovements).values(row));
+      }
+      try {
+        await db.batch(statements as [BatchStatement, ...BatchStatement[]]);
+        return true;
+      } catch (error) {
+        const text = `${String(error)} ${error instanceof Error ? String(error.cause ?? "") : ""}`;
+        if (text.includes(EDIT_GUARD_FAILED)) return false;
+        throw error;
+      }
     },
 
     async assignCourierIf(restaurantId, orderId, courierMemberId, fromStatus, at) {

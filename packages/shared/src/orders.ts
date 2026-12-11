@@ -647,6 +647,80 @@ export const updateOrderPaymentMethodSchema = z.object({
 
 export type UpdateOrderPaymentMethodInput = z.infer<typeof updateOrderPaymentMethodSchema>;
 
+// ---------------------------------------------------------------------------------------------
+// Change 22: editing the products of an order.
+
+/** Statuses whose products can still change: once the courier has it (or it ended), never. */
+export const ORDER_EDITABLE_STATUSES = ["new", "preparing", "ready"] as const;
+
+/** Whether "Editar productos" applies to the order (the API also refuses a closed cash session). */
+export function isOrderEditable(order: Pick<OrderDetail, "status" | "settledAt">): boolean {
+  return (ORDER_EDITABLE_STATUSES as readonly OrderStatus[]).includes(order.status) && order.settledAt === null;
+}
+
+export const ORDER_EDIT_MESSAGES = {
+  lineInvalid: "Cada línea tiene que ser una línea del pedido o un producto nuevo",
+  lineRepeated: "Una línea del pedido aparece dos veces",
+  lineUnknown: "Una línea ya no es parte del pedido. Recargá y probá de nuevo.",
+  splitInvalid: "Con ese cambio el pago dividido no cierra. Probá cobrando la diferencia de la otra forma.",
+} as const;
+
+/** A line of the edited order: an existing one (`itemId`, keeps its price) or a new product. */
+export const editOrderItemSchema = z
+  .object({
+    itemId: z.string().min(1).max(100).optional(),
+    productId: z.string().min(1).max(100).optional(),
+    quantity: z
+      .number()
+      .int(ORDERS_MESSAGES.quantityInvalid)
+      .min(ORDER_LINE_QUANTITY_MIN, ORDERS_MESSAGES.quantityInvalid)
+      .max(ORDER_LINE_QUANTITY_MAX, ORDERS_MESSAGES.quantityInvalid),
+    choices: createOrderItemChoiceSchema.optional().default({}),
+  })
+  .refine((line) => (line.itemId === undefined) !== (line.productId === undefined), ORDER_EDIT_MESSAGES.lineInvalid);
+
+/** Body of `POST /api/orders/:id/items/preview` and `PUT /api/orders/:id/items`. */
+export const editOrderItemsSchema = z.object({
+  items: z
+    .array(editOrderItemSchema)
+    .min(1, ORDERS_MESSAGES.itemsEmpty)
+    .max(ORDER_MAX_LINES, ORDERS_MESSAGES.itemsTooMany),
+  /** `updatedAt` of the order the employee is editing; another change in between is a 409. */
+  expectedUpdatedAt: z.number().int().min(0),
+  /** Split orders: whether the difference is charged in cash (default) or by transfer. */
+  splitDifferenceMethod: z.enum(["cash", "transfer"]).default("cash"),
+  /** Required to save: the total the employee saw in the preview. */
+  expectedTotalCents: z.number().int().min(0).optional(),
+});
+
+export type EditOrderItemsInput = z.infer<typeof editOrderItemsSchema>;
+export type EditOrderItemsRequest = z.input<typeof editOrderItemsSchema>;
+
+/** A cash movement the edit makes (or a note when it makes none), for the "Ajustar caja" popup. */
+export interface OrderEditCashChange {
+  label: string;
+  fromCents: number;
+  toCents: number;
+}
+
+/** What saving the edit would do, without writing. */
+export interface OrderEditPreview {
+  subtotalCents: number;
+  shippingCents: number;
+  tipCents: number;
+  totalCents: number;
+  previousTotalCents: number;
+  /** `totalCents - previousTotalCents`: positive to charge the customer, negative to give back. */
+  differenceCents: number;
+  splitCashCents: number | null;
+  cashTenderedCents: number | null;
+  paid: boolean;
+  /** Movements of the open cash session; empty when the order is not paid or the cash does not move. */
+  cashChanges: OrderEditCashChange[];
+  /** Why the cash does not move, or what is left to do (the courier collects the new total). */
+  cashNote: string | null;
+}
+
 const dateRangeFields = {
   from: dateKeyParam(ORDER_FILTER_MESSAGES.fromInvalid),
   to: dateKeyParam(ORDER_FILTER_MESSAGES.toInvalid),

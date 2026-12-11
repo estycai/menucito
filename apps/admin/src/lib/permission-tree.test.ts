@@ -72,7 +72,7 @@ describe("togglePermission", () => {
 describe("sectionState", () => {
   it("counts the checked sub-permissions", () => {
     const state = sectionState(["orders.view", "orders.status", "orders.export"], section("orders.view"));
-    expect(state).toEqual({ checked: true, checkedCount: 2, totalCount: 6, summary: "2 de 6" });
+    expect(state).toEqual({ checked: true, checkedCount: 2, totalCount: 7, summary: "2 de 7" });
   });
 
   it("has no summary when no sub-permission is checked or the section has none", () => {

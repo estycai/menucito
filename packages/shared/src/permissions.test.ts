@@ -30,7 +30,7 @@ describe("PERMISSION_SECTIONS (scenario 1)", () => {
       [
         "orders.view",
         "Pedidos",
-        ["orders.status", "orders.payment", "orders.export", "orders.assign", "orders.create", "orders.settings"],
+        ["orders.status", "orders.payment", "orders.export", "orders.assign", "orders.create", "orders.edit", "orders.settings"],
       ],
       [
         "customers.view",

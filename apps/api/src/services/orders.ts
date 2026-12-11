@@ -14,8 +14,15 @@ import {
   toPublicOrder,
   unitPriceCents,
   CASH_TENDERED_MAX_CENTS,
+  ORDER_EDIT_MESSAGES,
   PAYMENT_SPLIT_MESSAGES,
+  formatArs,
+  isOrderEditable,
+  paymentBreakdown,
   splitCashProblem,
+  type EditOrderItemsInput,
+  type OrderEditCashChange,
+  type OrderEditPreview,
   type CreateManualOrderRequest,
   type CreateManualOrderResponse,
   type CreateOrderRequest,
@@ -39,6 +46,7 @@ import {
   createOrdersRepository,
   type InsertOrderData,
   type ListOrdersFilter,
+  type ReplaceOrderItemsData,
   type OrdersRepository,
 } from "../repositories/orders";
 import { createProductsRepository, type ProductsRepository } from "../repositories/products";
@@ -56,6 +64,7 @@ import {
   FulfillmentNotOfferedError,
   InvalidTransitionError,
   LocalPausedError,
+  OrderNotEditableError,
   OrderNotFoundError,
   OrderNumberConflictError,
   OrderSettledError,
@@ -583,7 +592,228 @@ export function createOwnerOrdersService({
     return updated;
   }
 
+  /** Name of a member for the cash movements it creates. */
+  async function memberName(restaurantId: string, memberId: string): Promise<string> {
+    const record = await members.findInRestaurant(restaurantId, memberId);
+    return record ? `${record.member.firstName} ${record.member.lastName}`.trim() || "Usuario" : "Usuario";
+  }
+
+  /**
+   * Change 22: everything an edit of the order's products would write, and the summary the employee
+   * confirms. Existing lines keep their price; new ones are priced like a new order. Throws the domain
+   * error that stops the edit (not editable, closed cash, minimum, split that no longer fits).
+   */
+  async function computeEdit(
+    restaurantId: string,
+    member: { memberId: string },
+    orderId: string,
+    input: EditOrderItemsInput,
+  ): Promise<{ preview: OrderEditPreview; write: ReplaceOrderItemsData }> {
+    const current = await orders.findDetail(restaurantId, orderId);
+    if (!current) throw new OrderNotFoundError();
+    if (!isOrderEditable(current)) throw new OrderNotEditableError();
+    if (input.expectedUpdatedAt !== current.updatedAt) throw new ConcurrentModificationError();
+
+    const session = current.cashSessionId ? await cash.findSession(restaurantId, current.cashSessionId) : null;
+    if (current.cashSessionId && (!session || session.closedAt)) throw new CashSessionClosedError();
+
+    const restaurant = await restaurants.findById(restaurantId);
+    if (!restaurant) throw new RestaurantNotFoundError();
+    const storeSettings = (await settings.findSettings(restaurantId)) ?? DEFAULT_SETTINGS;
+
+    // Lines: existing ones keep their snapshot, new ones are priced from the database.
+    const existingById = new Map(current.items.map((item) => [item.id, item]));
+    const used = new Set<string>();
+    const newRequests = input.items.flatMap((line) =>
+      line.productId ? [{ productId: line.productId, quantity: line.quantity, choices: line.choices }] : [],
+    );
+    let pricedNew: InsertOrderData["items"] = [];
+    if (newRequests.length > 0) {
+      const withIngredients = planLimitsFor(restaurant.plan).customIngredients;
+      const allIngredients = withIngredients ? await ingredients.listByRestaurant(restaurantId) : [];
+      const ingredientsByProduct = new Map<string, IngredientRow[]>();
+      for (const row of allIngredients) {
+        const list = ingredientsByProduct.get(row.productId) ?? [];
+        list.push(row);
+        ingredientsByProduct.set(row.productId, list);
+      }
+      pricedNew = priceItems({
+        items: newRequests,
+        productsById: new Map((await products.list(restaurantId)).map((p) => [p.id, p])),
+        ingredientsByProduct,
+        withIngredients,
+        generateId,
+      }).items;
+    }
+
+    const items: ReplaceOrderItemsData["items"] = [];
+    let nextNew = 0;
+    for (const [position, line] of input.items.entries()) {
+      if (line.itemId) {
+        const item = existingById.get(line.itemId);
+        if (!item) throw new ValidationError(ORDER_EDIT_MESSAGES.lineUnknown);
+        if (used.has(item.id)) throw new ValidationError(ORDER_EDIT_MESSAGES.lineRepeated);
+        used.add(item.id);
+        items.push({
+          id: item.id,
+          productId: item.productId,
+          position,
+          name: item.name,
+          unitPriceCents: item.unitPriceCents,
+          quantity: line.quantity,
+          optionsJson: item.options && item.options.length > 0 ? JSON.stringify(item.options) : null,
+          notes: item.notes,
+        });
+      } else {
+        const priced = pricedNew[nextNew++]!;
+        items.push({ ...priced, position, notes: null });
+      }
+    }
+    const subtotalCents = items.reduce((sum, item) => sum + item.unitPriceCents * item.quantity, 0);
+
+    // Shipping: a zones store quotes the saved point again (free shipping depends on the subtotal);
+    // otherwise, or when the zones no longer cover it, the order keeps what it was charged.
+    let shippingCents = current.fulfillment === "delivery" ? current.shippingCents : 0;
+    let minOrderCents = storeSettings.minOrderCents;
+    const point = current.deliveryLocation;
+    if (current.fulfillment === "delivery" && point) {
+      const location = await delivery.findLocation(restaurantId);
+      if (deliversByZones(restaurant, location)) {
+        const quote = quoteDelivery({
+          zones: await delivery.listZones(restaurantId),
+          origin: { lat: location.lat, lng: location.lng },
+          point: { lat: point.lat, lng: point.lng },
+          subtotalCents,
+        });
+        if (quote.covered) {
+          shippingCents = quote.shippingCents;
+          minOrderCents = quote.minOrderCents ?? storeSettings.minOrderCents;
+        }
+      }
+    }
+    if (minOrderCents !== null && subtotalCents < minOrderCents) throw new BelowMinimumError();
+
+    const totals = orderTotals({
+      subtotalCents,
+      shippingCents,
+      tipCents: current.tipCents,
+      fulfillment: current.fulfillment,
+    });
+    const differenceCents = totals.totalCents - current.totalCents;
+
+    let splitCashCents: number | null = null;
+    if (current.paymentMethod === "split") {
+      const before = current.splitCashCents ?? 0;
+      splitCashCents = input.splitDifferenceMethod === "cash" ? before + differenceCents : before;
+      if (splitCashProblem(splitCashCents, totals.totalCents, totals.tipCents)) {
+        throw new ValidationError(ORDER_EDIT_MESSAGES.splitInvalid);
+      }
+    }
+    const breakdown = paymentBreakdown({
+      totalCents: totals.totalCents,
+      paymentMethod: current.paymentMethod,
+      splitCashCents,
+      cashTenderedCents: null,
+    });
+    // A tendered amount that no longer covers the cash part is dropped: the change is sorted out there.
+    const cashTenderedCents =
+      current.cashTenderedCents !== null && current.cashTenderedCents >= breakdown.cashCents
+        ? current.cashTenderedCents
+        : null;
+
+    // "Ajustar caja": what moves in the open session, or why nothing does.
+    const paid = current.paymentStatus === "paid";
+    const cashChanges: OrderEditCashChange[] = [];
+    let cashNote: string | null = null;
+    let splitIncomes: ReplaceOrderItemsData["splitIncomes"] = null;
+    const at = now();
+    if (paid && session) {
+      if (current.paymentMethod === "split") {
+        const updatedOrder = { ...current, totalCents: totals.totalCents, splitCashCents, paymentBreakdown: breakdown };
+        const rows = buildOrderSplitIncomeRows(
+          updatedOrder,
+          restaurantId,
+          session.id,
+          member,
+          await memberName(restaurantId, member.memberId),
+          at,
+          generateId,
+        );
+        splitIncomes = { sessionId: session.id, rows };
+        cashChanges.push(
+          { label: `Ingreso en efectivo del pedido #${current.number}`, fromCents: current.paymentBreakdown.cashCents, toCents: breakdown.cashCents },
+          {
+            label: `Ingreso por transferencia del pedido #${current.number}`,
+            fromCents: current.paymentBreakdown.transferCents,
+            toCents: breakdown.transferCents,
+          },
+        );
+      } else if (current.paymentMethod === "cash") {
+        cashChanges.push({ label: `Venta en efectivo del pedido #${current.number}`, fromCents: current.totalCents, toCents: totals.totalCents });
+      } else {
+        cashChanges.push({
+          label: `Venta por transferencia del pedido #${current.number}`,
+          fromCents: current.totalCents - current.tipCents,
+          toCents: totals.totalCents - totals.tipCents,
+        });
+      }
+    } else if (paid && current.fulfillment === "delivery" && current.paymentMethod !== "transfer") {
+      cashNote = `El repartidor tiene que cobrar ${formatArs(breakdown.cashCents)} en efectivo. Entra a la caja al rendir.`;
+    } else if (paid) {
+      cashNote = "El pedido se cobró sin una caja abierta: la caja no se mueve.";
+    }
+
+    const write: ReplaceOrderItemsData = {
+      expectedUpdatedAt: current.updatedAt,
+      // Strictly after the read, so a second edit computed from the same read never matches again.
+      updatedAt: new Date(Math.max(at.getTime(), current.updatedAt + 1)),
+      items,
+      subtotalCents,
+      shippingCents: totals.shippingCents,
+      totalCents: totals.totalCents,
+      splitCashCents,
+      cashTenderedCents,
+      splitIncomes,
+    };
+    return {
+      preview: {
+        subtotalCents,
+        shippingCents: totals.shippingCents,
+        tipCents: totals.tipCents,
+        totalCents: totals.totalCents,
+        previousTotalCents: current.totalCents,
+        differenceCents,
+        splitCashCents,
+        cashTenderedCents,
+        paid,
+        cashChanges,
+        cashNote,
+      },
+      write,
+    };
+  }
+
   return {
+    /** Change 22: the totals and cash moves an edit of the products would make, without writing. */
+    async previewItems(restaurantId: string, member: { memberId: string }, orderId: string, input: EditOrderItemsInput) {
+      return (await computeEdit(restaurantId, member, orderId, input)).preview;
+    },
+
+    /** Change 22: saves the edited products (and adjusts the open cash of a paid split order). */
+    async editItems(restaurantId: string, member: { memberId: string }, orderId: string, input: EditOrderItemsInput) {
+      const { preview, write } = await computeEdit(restaurantId, member, orderId, input);
+      if (input.expectedTotalCents !== preview.totalCents) throw new PriceChangedError();
+      if (!(await orders.replaceItems(restaurantId, orderId, write))) {
+        const fresh = await orders.findDetail(restaurantId, orderId);
+        if (!fresh) throw new OrderNotFoundError();
+        if (!isOrderEditable(fresh)) throw new OrderNotEditableError();
+        throw new ConcurrentModificationError();
+      }
+      const updated = await orders.findDetail(restaurantId, orderId);
+      if (!updated) throw new OrderNotFoundError();
+      return updated;
+    },
+
     async list(restaurantId: string, query: OrderFiltersQuery) {
       return orders.list(restaurantId, toListFilter(query));
     },

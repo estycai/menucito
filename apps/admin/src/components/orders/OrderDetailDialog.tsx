@@ -9,6 +9,7 @@ import {
   describeOrderOptions,
   formatArs,
   formatLocalDateTime,
+  isOrderEditable,
   nextStatus,
   type OrderDeliveryLocation,
   type OrderDetail,
@@ -20,6 +21,7 @@ import { Notice } from "@/components/AuthLayout";
 import { QueryError } from "@/components/QueryError";
 import { cashErrorMessage, useCashCurrent, useSettleOrders, useUnsettleOrder } from "@/lib/cash";
 import { CourierPickerDialog } from "@/components/orders/CourierPickerDialog";
+import { EditOrderItemsDialog } from "@/components/orders/EditOrderItemsDialog";
 import { OrderPaymentDialog } from "@/components/orders/OrderPaymentDialog";
 import { OrderSourceBadge } from "@/components/orders/OrderSourceBadge";
 import { OrderStatusBadge } from "@/components/orders/OrderStatusBadge";
@@ -67,6 +69,7 @@ export function OrderDetailDialog({ orderId, onClose }: { orderId: string; onClo
   const canChangePayment = can("orders.payment");
   const canAssign = can("orders.assign");
   const canSettle = can("cash.settle");
+  const canEditItems = can("orders.edit");
   const statusMutation = useChangeOrderStatus();
   const paymentMutation = useChangeOrderPayment();
   const cash = useCashCurrent(canSettle);
@@ -81,6 +84,7 @@ export function OrderDetailDialog({ orderId, onClose }: { orderId: string; onClo
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [showCourierPicker, setShowCourierPicker] = useState(false);
   const [showPaymentDialog, setShowPaymentDialog] = useState(false);
+  const [showEditItems, setShowEditItems] = useState(false);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -235,7 +239,7 @@ export function OrderDetailDialog({ orderId, onClose }: { orderId: string; onClo
               />
             )}
 
-            {(canChangeStatus || canChangePayment || canAssign) && (
+            {(canChangeStatus || canChangePayment || canAssign || canEditItems) && (
             <div className="flex flex-col gap-2 border-t border-line pt-4">
               {canChangeStatus && next && next !== "sent" && !showCancelConfirm && (
                 <Button
@@ -307,6 +311,18 @@ export function OrderDetailDialog({ orderId, onClose }: { orderId: string; onClo
                   className="min-h-11 w-full text-sm font-bold"
                 >
                   {order.paymentStatus === "pending" ? "Marcar como pagado" : "Marcar como pendiente de pago"}
+                </Button>
+              )}
+
+              {canEditItems && isOrderEditable(order) && !showCancelConfirm && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isPendingAction}
+                  onClick={() => setShowEditItems(true)}
+                  className="min-h-11 w-full text-sm font-bold"
+                >
+                  Editar productos
                 </Button>
               )}
 
@@ -401,6 +417,8 @@ export function OrderDetailDialog({ orderId, onClose }: { orderId: string; onClo
         onAssigned={() => setShowCourierPicker(false)}
       />
     )}
+
+    {showEditItems && order && <EditOrderItemsDialog order={order} onClose={() => setShowEditItems(false)} />}
 
     {showPaymentDialog && order && (
       <OrderPaymentDialog order={order} onClose={() => setShowPaymentDialog(false)} />

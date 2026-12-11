@@ -38,6 +38,7 @@ export const PERMISSION_SECTIONS = [
       { key: "orders.export", label: "Exportar a CSV" },
       { key: "orders.assign", label: "Asignar repartidor" },
       { key: "orders.create", label: "Cargar pedidos nuevos" },
+      { key: "orders.edit", label: "Editar productos de pedidos" },
       { key: "orders.settings", label: "Editar mensajes de pedidos" },
     ],
   },
