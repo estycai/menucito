@@ -229,7 +229,7 @@ describe("GET /api/restaurants/me (scenario 16)", () => {
 });
 
 describe("a member cannot open a restaurant (scenario 17)", () => {
-  it("answers 409 ALREADY_HAS_RESTAURANT to a staff member", async () => {
+  it("answers 403 OWNER_ONLY to a staff member", async () => {
     const { client } = await staffClient({ permissions: ["orders.view"] });
     const res = await client.post("/api/restaurants", {
       name: "Otro",
@@ -238,8 +238,8 @@ describe("a member cannot open a restaurant (scenario 17)", () => {
       delivery: true,
       takeaway: true,
     });
-    expect(res.status).toBe(409);
-    expect(await errorCode(res)).toBe("ALREADY_HAS_RESTAURANT");
+    expect(res.status).toBe(403);
+    expect(await errorCode(res)).toBe("OWNER_ONLY");
   });
 });
 

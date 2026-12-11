@@ -53,7 +53,9 @@ const BACON: Ingredient = { name: "Bacon", includedQty: 1, minQty: 0, maxQty: 3,
 const ONION: Ingredient = { name: "Cebolla", includedQty: 1, minQty: 0, maxQty: 2, extraPriceCents: 0 };
 
 const setPlan = (restaurantId: string, plan: "basic" | "pro") =>
-  env.DB.prepare("UPDATE restaurants SET plan = ? WHERE id = ?").bind(plan, restaurantId).run();
+  env.DB.prepare("UPDATE owner_accounts SET plan = ? WHERE id = (SELECT account_id FROM restaurants WHERE id = ?)")
+    .bind(plan, restaurantId)
+    .run();
 
 async function putIngredients(client: Client, productId: string, ingredients: Ingredient[]) {
   const res = await client.request(`/api/products/${productId}/ingredients`, {
@@ -296,7 +298,11 @@ describe("GET /api/public/menus/:slug (scenarios 8 and 9)", () => {
       ["basic", "suspended"],
       ["pro", "anything-else"],
     ] as const) {
-      await env.DB.prepare("UPDATE restaurants SET plan = ?, status = ? WHERE id = ?").bind(plan, status, restaurant.id).run();
+      await env.DB.prepare(
+        "UPDATE owner_accounts SET plan = ?, status = ? WHERE id = (SELECT account_id FROM restaurants WHERE id = ?)",
+      )
+        .bind(plan, status, restaurant.id)
+        .run();
       const res = await getMenu(restaurant.slug);
       expect(res.status).toBe(200);
       expect(((await res.json()) as PublicMenu).categories).toHaveLength(1);

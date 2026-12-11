@@ -70,7 +70,7 @@ export interface CashDependencies {
 
 /** Name of a member for the audit trail; "Usuario" only if the row disappeared meanwhile. */
 async function memberName(members: MembersRepository, restaurantId: string, memberId: string): Promise<string> {
-  const record = await members.find(restaurantId, memberId);
+  const record = await members.findInRestaurant(restaurantId, memberId);
   return record ? `${record.member.firstName} ${record.member.lastName}`.trim() || "Usuario" : "Usuario";
 }
 
@@ -556,7 +556,7 @@ export function createCashService({
       let courier: { memberId: string; firstName: string; lastName: string } | null = null;
       if (input.kind === "courier_payment") {
         if (!input.courierMemberId) throw new ValidationError("Elegí un repartidor");
-        const record = await members.find(restaurantId, input.courierMemberId);
+        const record = await members.findInRestaurant(restaurantId, input.courierMemberId);
         if (!record || !record.member.active || !record.member.isCourier) {
           throw new ValidationError("courierMemberId: elegí un repartidor activo de tu local");
         }
@@ -725,7 +725,7 @@ export function createCashService({
     async giveChange(restaurantId: string, member: MemberContext, input: GiveCourierChangeInput) {
       await assertPlan(restaurantId);
       const session = await openSession(restaurantId);
-      const record = await members.find(restaurantId, input.courierMemberId);
+      const record = await members.findInRestaurant(restaurantId, input.courierMemberId);
       if (!record || !record.member.active || !record.member.isCourier) {
         throw new ValidationError("courierMemberId: elegí un repartidor activo de tu local");
       }

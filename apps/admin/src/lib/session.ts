@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { useNavigate } from "react-router";
 import { authClient, unwrap } from "./auth-client";
 import { ORDERS_KEY } from "./orders";
-import { RESTAURANT_KEY } from "./restaurant";
+import { RESTAURANT_KEY, clearActiveRestaurantId } from "./restaurant";
 import { WHATSAPP_KEY, WHATSAPP_NOTICE_CONFIG_KEY } from "./whatsapp";
 
 export const SESSION_KEY = ["session"] as const;
@@ -26,6 +26,7 @@ export function useSession() {
  * sends every protected route to /login.
  */
 export function clearSession(queryClient: QueryClient) {
+  clearActiveRestaurantId();
   queryClient.setQueryData(SESSION_KEY, null);
   queryClient.removeQueries({ queryKey: RESTAURANT_KEY });
   queryClient.removeQueries({ queryKey: ORDERS_KEY });

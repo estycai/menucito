@@ -526,6 +526,7 @@ describe("plan limits", () => {
       ingredients: createIngredientsRepository(env.DB),
       storage: createMediaStorage(env.MEDIA),
       limitsFor: () => ({
+        maxLocales: 1,
         maxProducts: null,
         productPhotos: false,
         customIngredients: false,
@@ -615,7 +616,7 @@ describe("asUniqueViolation", () => {
 });
 
 describe("catalog service photo ordering (no R2)", () => {
-  const restaurant = { id: "r1", ownerId: "u1", plan: "basic" } as RestaurantRow;
+  const restaurant = { id: "r1", accountId: "a1", plan: "basic" } as RestaurantRow;
   const product = { id: "p1", restaurantId: "r1", imageUrl: "/api/media/products/r1/old.webp" } as ProductRow;
 
   function service(storage: MediaStorage, updateImageUrl: ProductsRepository["updateImageUrl"]) {
@@ -826,6 +827,7 @@ describe("PUT /api/products/:id/ingredients (scenarios 4, 6, 7)", () => {
       ingredients: createIngredientsRepository(env.DB),
       storage: createMediaStorage(env.MEDIA),
       limitsFor: () => ({
+        maxLocales: 1,
         maxProducts: null,
         productPhotos: true,
         customIngredients: false,

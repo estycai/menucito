@@ -62,7 +62,9 @@ async function createProduct(
 }
 
 const setPlan = (restaurantId: string, plan: "basic" | "pro") =>
-  env.DB.prepare("UPDATE restaurants SET plan = ? WHERE id = ?").bind(plan, restaurantId).run();
+  env.DB.prepare("UPDATE owner_accounts SET plan = ? WHERE id = (SELECT account_id FROM restaurants WHERE id = ?)")
+    .bind(plan, restaurantId)
+    .run();
 
 async function putIngredients(client: Client, productId: string, ingredients: Ingredient[]) {
   const res = await client.request(`/api/products/${productId}/ingredients`, {

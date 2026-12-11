@@ -20,7 +20,7 @@ import {
   type PaymentStatus,
   type UpdateOrderPaymentMethodInput,
 } from "@menucito/shared";
-import { ApiError, api } from "./restaurant";
+import { ApiError, api, restaurantHeaders } from "./restaurant";
 import { ORDER_NOTIFICATIONS_KEY } from "./whatsapp";
 
 export const ORDERS_KEY = ["orders"] as const;
@@ -523,6 +523,7 @@ export async function downloadOrdersCsv(filters: OrderFilters) {
 
   const res = await fetch(path, {
     credentials: "same-origin",
+    headers: restaurantHeaders(),
   });
 
   if (!res.ok) throw await exportErrorFrom(res);

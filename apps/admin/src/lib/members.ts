@@ -17,26 +17,36 @@ export interface CreateMemberBody {
   password: string;
   roleId: string;
   isCourier: boolean;
+  allLocales: boolean;
+  restaurantIds: string[];
   phonePrefix: string;
   /** Blank means "no phone". */
   phone: string;
 }
 
-/** Body of `PATCH /api/members/:id`: the same without email and password. */
-export type UpdateMemberBody = Omit<CreateMemberBody, "email" | "password" | "roleId"> & {
-  /** Not sent for the owner: their role cannot change. */
+/** Body of `PATCH /api/members/:id`: partial fields without email and password. */
+export interface UpdateMemberBody {
+  firstName?: string;
+  lastName?: string;
   roleId?: string;
-};
+  isCourier?: boolean;
+  allLocales?: boolean;
+  restaurantIds?: string[];
+  phonePrefix?: string;
+  phone?: string;
+}
 
 const jsonBody = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
 
-/** One page of the people with access to the restaurant (owner only). */
-export function useMembers(page: number) {
+/** One page of the account's members (owner only), optionally filtered by locale. */
+export function useMembers(page: number, restaurantId?: string) {
   const { data: restaurant } = useMyRestaurant();
+  const qs = new URLSearchParams({ page: String(page), limit: String(MEMBER_PAGE_SIZE) });
+  if (restaurantId) qs.set("restaurantId", restaurantId);
   return useQuery({
-    queryKey: [...MEMBERS_KEY, page],
+    queryKey: [...MEMBERS_KEY, page, restaurantId ?? ""],
     enabled: Boolean(restaurant?.access.isOwner),
-    queryFn: () => api<MemberList>(`/api/members?page=${page}&limit=${MEMBER_PAGE_SIZE}`),
+    queryFn: () => api<MemberList>(`/api/members?${qs.toString()}`),
     placeholderData: keepPreviousData,
   });
 }

@@ -17,6 +17,16 @@ export class PlanFeatureError extends DomainError {
   readonly code = "PLAN_FEATURE";
 }
 
+/** The account's plan cap was reached (products, locales, etc.). */
+export class PlanLimitError extends DomainError {
+  readonly code = "PLAN_LIMIT";
+  override readonly details: Readonly<Record<string, unknown>> | undefined;
+  constructor(message: string, limit?: string) {
+    super(message);
+    this.details = limit ? { limit } : undefined;
+  }
+}
+
 /** Invalid input detected by a service (beyond the route's schema validation). */
 export class ValidationError extends DomainError {
   readonly code = "VALIDATION_ERROR";

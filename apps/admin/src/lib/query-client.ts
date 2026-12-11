@@ -1,33 +1,48 @@
-import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
-import { ApiError, RESTAURANT_KEY } from "./restaurant";
+import { MutationCache, QueryCache, QueryClient, type QueryKey } from "@tanstack/react-query";
+import { ApiError, RESTAURANT_KEY, handleRevokedActiveLocale } from "./restaurant";
 import { clearSession } from "./session";
+
+const isRestaurantKey = (key: QueryKey | undefined): boolean =>
+  key !== undefined && RESTAURANT_KEY.every((part, index) => key[index] === part);
 
 /** A 401 from our API: the session expired or was revoked. */
 export function isUnauthorizedError(err: unknown): boolean {
   return err instanceof ApiError && err.status === 401;
 }
 
-/** 403 codes that mean "what you can do changed": the member's permissions, role or status. */
-const ACCESS_ERROR_CODES = new Set(["FORBIDDEN", "MEMBER_INACTIVE", "OWNER_ONLY"]);
+/** 403 codes that mean "what you can do changed": permissions, role, status or locales. */
+const ACCESS_ERROR_CODES = new Set(["FORBIDDEN", "MEMBER_INACTIVE", "OWNER_ONLY", "NO_LOCALES"]);
 
-/** A 403 about permissions (not a plan limit): the cached `access` may be out of date. */
+/** A 403 about permissions or locales (not a plan limit): the cached `access` may be out of date. */
 export function isAccessError(err: unknown): boolean {
   return err instanceof ApiError && err.status === 403 && ACCESS_ERROR_CODES.has(err.code);
+}
+
+/** A 404 `RESTAURANT_NOT_FOUND` on a regular request means the tab's active locale was revoked. */
+export function isRevokedLocaleError(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 404 && err.code === "RESTAURANT_NOT_FOUND";
 }
 
 /**
  * App query client. Any query or mutation answered with a 401 clears the cached session, so
  * `RequireAuth` sends the user to /login instead of leaving screens stuck on an error. A 403 about
- * permissions refreshes `restaurants/me`, so the navigation follows what the owner changed (spec 12).
+ * permissions refreshes `restaurants/me`, and a 404 `RESTAURANT_NOT_FOUND` with an active locale
+ * falls back to the member's first available locale with a notice (spec 20a).
  */
 export function createQueryClient(): QueryClient {
-  const onError = (err: unknown) => {
+  const onError = (err: unknown, failedKey?: QueryKey) => {
     if (isUnauthorizedError(err)) clearSession(queryClient);
-    else if (isAccessError(err)) void queryClient.invalidateQueries({ queryKey: RESTAURANT_KEY });
+    // `restaurants/me` itself answering 403 (`NO_LOCALES`) must not invalidate itself: its observer
+    // would refetch right away and loop forever. Its own error already drives the screen.
+    else if (isAccessError(err)) {
+      if (!isRestaurantKey(failedKey)) void queryClient.invalidateQueries({ queryKey: RESTAURANT_KEY });
+    } else if (isRevokedLocaleError(err)) {
+      if (handleRevokedActiveLocale(queryClient)) void queryClient.invalidateQueries({ queryKey: RESTAURANT_KEY });
+    }
   };
   const queryClient: QueryClient = new QueryClient({
-    queryCache: new QueryCache({ onError }),
-    mutationCache: new MutationCache({ onError }),
+    queryCache: new QueryCache({ onError: (err, query) => onError(err, query.queryKey) }),
+    mutationCache: new MutationCache({ onError: (err) => onError(err) }),
     defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
   });
   return queryClient;

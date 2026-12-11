@@ -1,10 +1,10 @@
 import type { Ref } from "react";
-import { RestaurantAvatar } from "@/components/RestaurantAvatar";
+import { LocaleSwitcher } from "@/components/shell/LocaleSwitcher";
 import { useMyRestaurant } from "@/lib/restaurant";
 
 export const DRAWER_ID = "nav-drawer";
 
-/** Sticky top bar below `lg`: logo, restaurant name and the button that opens the drawer. */
+/** Sticky top bar below `lg`: locale card (interactive when multi-local/owner) and the button that opens the drawer. */
 export function MobileTopBar({
   open,
   onOpen,
@@ -19,12 +19,7 @@ export function MobileTopBar({
 
   return (
     <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-white px-4 lg:hidden">
-      {restaurant && (
-        <>
-          <RestaurantAvatar name={restaurant.name} logoUrl={restaurant.logoUrl} size="sm" />
-          <b className="min-w-0 flex-1 truncate text-[15px]">{restaurant.name}</b>
-        </>
-      )}
+      {restaurant && <LocaleSwitcher restaurant={restaurant} variant="topbar" />}
       <button
         ref={menuButtonRef}
         type="button"

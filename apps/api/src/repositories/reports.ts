@@ -543,7 +543,7 @@ export function createReportsRepository(d1: D1Database): ReportsRepository {
                 AVG(${DELIVERY_MINUTES}) AS averageMinutes,
                 ${settledCash} AS cashCents
            FROM orders o
-           JOIN restaurant_members m ON m.id = o.courier_member_id AND m.restaurant_id = o.restaurant_id
+           JOIN restaurant_members m ON m.id = o.courier_member_id
           WHERE ${where.sql} AND ${DELIVERY_WITH_COURIER}
           GROUP BY o.courier_member_id, m.first_name, m.last_name`,
         [settledFromMs, settledToMs, ...where.params],
@@ -570,13 +570,15 @@ export function createReportsRepository(d1: D1Database): ReportsRepository {
       return all<CourierOptionRow>(
         `SELECT m.id AS memberId, m.first_name AS firstName, m.last_name AS lastName
            FROM restaurant_members m
-          WHERE m.restaurant_id = ?
-            AND (m.is_courier = 1 OR EXISTS (
+           JOIN restaurants r ON r.id = ? AND m.account_id = r.account_id
+          WHERE (m.is_courier = 1 AND (m.all_locales = 1 OR EXISTS (
+              SELECT 1 FROM member_restaurants mr WHERE mr.member_id = m.id AND mr.restaurant_id = ?)))
+             OR EXISTS (
               SELECT 1 FROM orders o
-               WHERE o.restaurant_id = m.restaurant_id AND o.courier_member_id = m.id
-                 AND o.fulfillment = 'delivery' AND o.created_at >= ?))
+               WHERE o.restaurant_id = ? AND o.courier_member_id = m.id
+                 AND o.fulfillment = 'delivery' AND o.created_at >= ?)
           ORDER BY lower(m.first_name), lower(m.last_name), m.id`,
-        [restaurantId, sinceMs],
+        [restaurantId, restaurantId, restaurantId, sinceMs],
       );
     },
 

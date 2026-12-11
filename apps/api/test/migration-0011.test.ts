@@ -48,7 +48,7 @@ beforeAll(async () => {
   ]);
   countsBefore = await tableCounts(UNTOUCHED_TABLES);
 
-  await applyD1Migrations(db, env.TEST_MIGRATIONS);
+  await applyD1Migrations(db, env.TEST_MIGRATIONS.filter((m) => m.name < "0012"));
 });
 
 describe("migration 0011_members_and_roles (scenario 8)", () => {

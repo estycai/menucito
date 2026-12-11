@@ -16,35 +16,33 @@ export interface RoleChanges {
   active?: boolean;
 }
 
-/** `roles` and `role_permissions` rows. Every method is scoped by `restaurantId`. */
+/** `roles` and `role_permissions` rows. Every method is scoped by `accountId`. */
 export interface RolesRepository {
   /** The system role first, then by name. */
-  list(restaurantId: string): Promise<RoleRecord[]>;
-  find(restaurantId: string, id: string): Promise<RoleRecord | null>;
+  list(accountId: string): Promise<RoleRecord[]>;
+  find(accountId: string, id: string): Promise<RoleRecord | null>;
   /** Inserts the role and its permission rows in one batch. Throws `UniqueViolationError` on a repeated name. */
   insert(row: NewRoleRow, permissions: readonly string[]): Promise<RoleRecord>;
   /**
    * Applies `changes` and, when `permissions` is given, replaces the stored keys, all in one batch.
-   * Throws `UniqueViolationError` on a repeated name. `null` when the role is not in the restaurant.
+   * Throws `UniqueViolationError` on a repeated name. `null` when the role is not in the account.
    */
   update(
-    restaurantId: string,
+    accountId: string,
     id: string,
     changes: RoleChanges,
     permissions: readonly string[] | undefined,
     updatedAt: Date,
   ): Promise<RoleRecord | null>;
   /** Deletes the role (its permission rows go with it). Throws `ForeignKeyViolationError` while members use it. */
-  delete(restaurantId: string, id: string): Promise<boolean>;
+  delete(accountId: string, id: string): Promise<boolean>;
 }
 
 export function createRolesRepository(d1: D1Database): RolesRepository {
   const db = drizzle(d1);
 
-  async function load(restaurantId: string, onlyId?: string): Promise<RoleRecord[]> {
-    const scope = onlyId
-      ? and(eq(roles.restaurantId, restaurantId), eq(roles.id, onlyId))
-      : eq(roles.restaurantId, restaurantId);
+  async function load(accountId: string, onlyId?: string): Promise<RoleRecord[]> {
+    const scope = onlyId ? and(eq(roles.accountId, accountId), eq(roles.id, onlyId)) : eq(roles.accountId, accountId);
     const rows = await db
       .select()
       .from(roles)
@@ -58,7 +56,7 @@ export function createRolesRepository(d1: D1Database): RolesRepository {
       db
         .select({ roleId: restaurantMembers.roleId, count: sql<number>`count(*)` })
         .from(restaurantMembers)
-        .where(and(eq(restaurantMembers.restaurantId, restaurantId), inArray(restaurantMembers.roleId, ids)))
+        .where(and(eq(restaurantMembers.accountId, accountId), inArray(restaurantMembers.roleId, ids)))
         .groupBy(restaurantMembers.roleId)
         .all(),
       db.select().from(rolePermissions).where(inArray(rolePermissions.roleId, ids)).all(),
@@ -77,8 +75,8 @@ export function createRolesRepository(d1: D1Database): RolesRepository {
     }));
   }
 
-  async function find(restaurantId: string, id: string): Promise<RoleRecord | null> {
-    return (await load(restaurantId, id))[0] ?? null;
+  async function find(accountId: string, id: string): Promise<RoleRecord | null> {
+    return (await load(accountId, id))[0] ?? null;
   }
 
   type BatchStatement = Parameters<typeof db.batch>[0][number];
@@ -96,40 +94,40 @@ export function createRolesRepository(d1: D1Database): RolesRepository {
   };
 
   return {
-    list: (restaurantId) => load(restaurantId),
+    list: (accountId) => load(accountId),
 
     find,
 
     async insert(row, permissions) {
       const statements: BatchStatement[] = [db.insert(roles).values(row), ...permissionStatements(row.id, permissions)];
       await translatingUniqueViolations(() => db.batch(statements as [BatchStatement, ...BatchStatement[]]));
-      const inserted = await find(row.restaurantId, row.id);
+      const inserted = await find(row.accountId, row.id);
       if (!inserted) throw new Error("Role disappeared right after insert");
       return inserted;
     },
 
-    async update(restaurantId, id, changes, permissions, updatedAt) {
-      const current = await find(restaurantId, id);
+    async update(accountId, id, changes, permissions, updatedAt) {
+      const current = await find(accountId, id);
       if (!current) return null;
       const statements: BatchStatement[] = [
         db
           .update(roles)
           .set({ ...changes, updatedAt })
-          .where(and(eq(roles.restaurantId, restaurantId), eq(roles.id, id))),
+          .where(and(eq(roles.accountId, accountId), eq(roles.id, id))),
       ];
       if (permissions !== undefined) {
         statements.push(db.delete(rolePermissions).where(eq(rolePermissions.roleId, id)));
         statements.push(...permissionStatements(id, permissions));
       }
       await translatingUniqueViolations(() => db.batch(statements as [BatchStatement, ...BatchStatement[]]));
-      return find(restaurantId, id);
+      return find(accountId, id);
     },
 
-    async delete(restaurantId, id) {
+    async delete(accountId, id) {
       const deleted = await translatingForeignKeyViolations(() =>
         db
           .delete(roles)
-          .where(and(eq(roles.restaurantId, restaurantId), eq(roles.id, id)))
+          .where(and(eq(roles.accountId, accountId), eq(roles.id, id)))
           .returning({ id: roles.id })
           .get(),
       );

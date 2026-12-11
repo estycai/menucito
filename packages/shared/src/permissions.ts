@@ -319,6 +319,7 @@ export const MEMBER_MESSAGES = {
   passwordTooShort: `La contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres`,
   passwordTooLong: `La contraseña puede tener hasta ${MEMBER_PASSWORD_MAX_LENGTH} caracteres`,
   roleRequired: "Elegí un rol",
+  localesRequired: "Elegí al menos un local",
   phoneInvalid: "Teléfono inválido",
   phonePrefixInvalid: "Prefijo inválido, por ejemplo +54",
   pageInvalid: "Página inválida",
@@ -415,10 +416,18 @@ export const createMemberSchema = z
     password: memberPasswordSchema,
     roleId: z.string(MEMBER_MESSAGES.roleRequired).min(1, MEMBER_MESSAGES.roleRequired),
     isCourier: z.boolean().default(false),
+    allLocales: z.boolean().default(false),
+    restaurantIds: z.array(z.string().min(1)).default([]),
     ...phoneFields,
   })
+  .superRefine((value, ctx) => {
+    if (!value.allLocales && value.restaurantIds.length === 0) {
+      ctx.addIssue({ code: "custom", path: ["restaurantIds"], message: MEMBER_MESSAGES.localesRequired });
+    }
+  })
   .transform((value, ctx) => {
-    return { ...withoutPhoneInput(value), phone: resolvePhone(value, ctx) ?? null };
+    const restaurantIds = value.allLocales ? [] : [...new Set(value.restaurantIds)];
+    return { ...withoutPhoneInput(value), restaurantIds, phone: resolvePhone(value, ctx) ?? null };
   });
 
 export type CreateMemberInput = z.infer<typeof createMemberSchema>;
@@ -433,12 +442,20 @@ export const updateMemberSchema = z
     lastName: personNameSchema(MEMBER_MESSAGES.lastNameRequired).optional(),
     roleId: z.string(MEMBER_MESSAGES.roleRequired).min(1, MEMBER_MESSAGES.roleRequired).optional(),
     isCourier: z.boolean().optional(),
+    allLocales: z.boolean().optional(),
+    restaurantIds: z.array(z.string().min(1)).optional(),
     ...phoneFields,
   })
   .transform((value, ctx) => {
     const rest = withoutPhoneInput(value);
     const phone = resolvePhone(value, ctx);
-    return phone === undefined ? rest : { ...rest, phone };
+    const restaurantIds =
+      rest.allLocales === true ? [] : rest.restaurantIds !== undefined ? [...new Set(rest.restaurantIds)] : undefined;
+    return {
+      ...rest,
+      ...(restaurantIds !== undefined ? { restaurantIds } : {}),
+      ...(phone !== undefined ? { phone } : {}),
+    };
   });
 
 export type UpdateMemberInput = z.infer<typeof updateMemberSchema>;
@@ -454,6 +471,9 @@ export interface Member {
   role: { id: string; name: string; active: boolean };
   isCourier: boolean;
   isOwner: boolean;
+  allLocales: boolean;
+  /** Assigned locale ids when `allLocales` is `false` (empty when `allLocales` is `true`). */
+  restaurantIds: string[];
   active: boolean;
   createdAt: string;
 }
@@ -488,6 +508,7 @@ export const memberListQuerySchema = z.object({
   ).transform((limit) => limit ?? MEMBER_PAGE_SIZE),
   courier: flagParam,
   active: flagParam,
+  restaurantId: optionalParam(z.string().min(1)),
 });
 
 export type MemberListQuery = z.infer<typeof memberListQuerySchema>;

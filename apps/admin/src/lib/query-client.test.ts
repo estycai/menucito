@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ApiError, RESTAURANT_KEY } from "./restaurant";
-import { createQueryClient, isAccessError, isUnauthorizedError } from "./query-client";
+import { createQueryClient, isAccessError, isRevokedLocaleError, isUnauthorizedError } from "./query-client";
 import { ACTIVE_ORDERS_KEY, DELIVERED_TODAY_KEY, ORDERS_KEY } from "./orders";
 import { SESSION_KEY, clearSession } from "./session";
 
@@ -52,11 +52,19 @@ describe("createQueryClient", () => {
 });
 
 describe("access errors", () => {
-  it("isAccessError is true for permission 403s only", () => {
+  it("isAccessError is true for permission and locale 403s only", () => {
     expect(isAccessError(new ApiError(403, "FORBIDDEN", "x"))).toBe(true);
     expect(isAccessError(new ApiError(403, "MEMBER_INACTIVE", "x"))).toBe(true);
+    expect(isAccessError(new ApiError(403, "NO_LOCALES", "x"))).toBe(true);
     expect(isAccessError(new ApiError(403, "PLAN_FEATURE", "x"))).toBe(false);
+    expect(isAccessError(new ApiError(403, "PLAN_LIMIT", "x"))).toBe(false);
     expect(isAccessError(new ApiError(401, "FORBIDDEN", "x"))).toBe(false);
+  });
+
+  it("isRevokedLocaleError is true only for 404 RESTAURANT_NOT_FOUND", () => {
+    expect(isRevokedLocaleError(new ApiError(404, "RESTAURANT_NOT_FOUND", "x"))).toBe(true);
+    expect(isRevokedLocaleError(new ApiError(404, "ORDER_NOT_FOUND", "x"))).toBe(false);
+    expect(isRevokedLocaleError(new ApiError(403, "RESTAURANT_NOT_FOUND", "x"))).toBe(false);
   });
 
   it("refreshes the restaurant query when a query answers a permission 403, and keeps the session", async () => {
@@ -70,6 +78,18 @@ describe("access errors", () => {
 
     expect(client.getQueryState([...RESTAURANT_KEY, "u1"])?.isInvalidated).toBe(true);
     expect(client.getQueryData(SESSION_KEY)).toEqual({ user: { id: "u1" } });
+  });
+
+  it("does not re-invalidate the restaurant query when it answers 403 NO_LOCALES itself (no refetch loop)", async () => {
+    const client = createQueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    await expect(
+      client.fetchQuery({
+        queryKey: [...RESTAURANT_KEY, "u1"],
+        queryFn: () => Promise.reject(new ApiError(403, "NO_LOCALES", "x")),
+      }),
+    ).rejects.toThrow();
+    expect(invalidate).not.toHaveBeenCalled();
   });
 
   it("refreshes the restaurant query when a mutation answers a permission 403", async () => {

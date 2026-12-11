@@ -92,6 +92,8 @@ async function addCourier(owner: OwnerFixture, firstName = "Juan") {
     password: TEST_PASSWORD,
     roleId: role.id,
     isCourier: true,
+    allLocales: false,
+    restaurantIds: [owner.restaurantId],
   });
   expect(res.status).toBe(201);
   const member = (await res.json()) as { id: string };

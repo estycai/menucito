@@ -27,25 +27,40 @@ const forbidden = (c: Parameters<MiddlewareHandler<AppEnv>>[0], code: string, me
   c.json<ApiErrorBody>({ error: { code, message, ...(permission ? { permission } : {}) } }, 403);
 
 /**
- * Loads the member behind the session (after `requireSession`): its restaurant and effective
- * permissions go to `c.var.member`. A user with no membership has no restaurant yet (404
- * `RESTAURANT_NOT_FOUND`, as before this existed). It does not check permissions: `requirePermission`,
- * `requireOwner` and `allowAnyMember` do, per route. An inactive member still gets through here so
- * `GET /api/restaurants/me` can tell the admin; every guard below refuses it.
+ * Loads the member behind the session (after `requireSession`) and resolves the active locale from
+ * `X-Restaurant-Id` (or the first accessible locale ordered by creation date when absent).
+ *
+ * - User with no membership: 404 `RESTAURANT_NOT_FOUND` (onboarding).
+ * - Member with no locales assigned: 403 `NO_LOCALES` (or 403 `MEMBER_INACTIVE` if deactivated).
+ * - `X-Restaurant-Id` pointing to a locale the member cannot access or from another account:
+ *   404 `RESTAURANT_NOT_FOUND`, never 403.
  */
 export const requireMember = createMiddleware<AppEnv>(async (c, next) => {
   const access = await createMembersRepository(c.env.DB).findAccessByUserId(c.get("userId"));
   if (!access) {
     return c.json<ApiErrorBody>({ error: { code: "RESTAURANT_NOT_FOUND", message: "Todavía no tenés un local" } }, 404);
   }
-  const { member, role } = access;
+  const { member, role, locales } = access;
+  if (locales.length === 0) {
+    if (!member.active) return forbidden(c, "MEMBER_INACTIVE", INACTIVE_MESSAGE);
+    return forbidden(c, "NO_LOCALES", "No tenés locales asignados. Hablá con el dueño.");
+  }
+
+  const requestedId = c.req.header("X-Restaurant-Id")?.trim();
+  const activeLocale = requestedId ? locales.find((locale) => locale.id === requestedId) : locales[0];
+  if (!activeLocale) {
+    return c.json<ApiErrorBody>({ error: { code: "RESTAURANT_NOT_FOUND", message: "Local no encontrado" } }, 404);
+  }
+
   const permissions = member.isOwner ? [...ALL_PERMISSIONS] : role.active ? normalizePermissions(access.permissions) : [];
   c.set("member", {
     memberId: member.id,
     userId: member.userId,
-    restaurantId: member.restaurantId,
+    accountId: member.accountId,
+    restaurantId: activeLocale.id,
     isOwner: member.isOwner,
     isCourier: member.isCourier,
+    allLocales: member.allLocales,
     active: member.active,
     permissions,
     role: { id: role.id, name: role.name, active: role.active },

@@ -74,9 +74,10 @@ describe("restaurant_appearance storage", () => {
     const now = new Date();
 
     await expect(
-      createRestaurantsRepository(env.DB).insert({
+      createRestaurantsRepository(env.DB).insertFirst(userId, {
         id,
         ownerId: userId,
+        accountId: crypto.randomUUID(),
         slug: taken.restaurant.slug,
         name: "Duplicado",
         whatsapp: "5491112345678",
@@ -89,19 +90,21 @@ describe("restaurant_appearance storage", () => {
     expect(await appearanceRow(id)).toBeNull();
   });
 
-  it("no longer keeps the appearance columns in restaurants", async () => {
+  it("no longer keeps the appearance or account columns in restaurants", async () => {
     const columns = (await env.DB.prepare("SELECT name FROM pragma_table_info('restaurants')").all<{ name: string }>()).results.map(
       (c) => c.name,
     );
-    for (const moved of ["logo_url", "cover_url", "description", "bg_color", "primary_color"]) {
+    for (const moved of ["logo_url", "cover_url", "description", "bg_color", "primary_color", "plan", "status"]) {
       expect(columns).not.toContain(moved);
     }
-    expect(columns).toEqual(expect.arrayContaining(["plan", "status", "delivery", "takeaway"]));
+    expect(columns).toEqual(expect.arrayContaining(["account_id", "delivery", "takeaway"]));
   });
 
   it("writes the logo, cover, description and colors to restaurant_appearance, and clears the logo", async () => {
     const { client, restaurant } = await owner();
-    await env.DB.prepare("UPDATE restaurants SET plan = 'pro' WHERE id = ?").bind(restaurant.id).run();
+    await env.DB.prepare("UPDATE owner_accounts SET plan = 'pro' WHERE id = (SELECT account_id FROM restaurants WHERE id = ?)")
+      .bind(restaurant.id)
+      .run();
 
     const { logoUrl } = (await (await putImage(client, "/api/restaurants/me/logo", "logo.webp")).json()) as { logoUrl: string };
     const { coverUrl } = (await (await putImage(client, "/api/restaurants/me/cover", "cover.webp")).json()) as {
@@ -126,12 +129,12 @@ describe("restaurant_appearance storage", () => {
   });
 
   it("keeps the appearance when the plan changes, and reports the latest updatedAt of both rows", async () => {
-    const { client, userId, restaurant } = await owner();
+    const { client, restaurant } = await owner();
     await client.request("/api/restaurants/me/appearance", { method: "PATCH", body: JSON.stringify({ description: "Hola" }) });
 
     const repository = createRestaurantsRepository(env.DB);
-    const before = await repository.findByOwner(userId);
-    const updated = await repository.updatePlan(restaurant.id, "pro", new Date(Date.now() + 60_000));
+    const before = await repository.findById(restaurant.id);
+    const updated = await repository.updatePlan(before!.accountId, restaurant.id, "pro", new Date(Date.now() + 60_000));
     expect(updated).toMatchObject({ plan: "pro", description: "Hola" });
     expect(updated!.updatedAt.getTime()).toBeGreaterThan(before!.updatedAt.getTime());
   });
@@ -141,7 +144,7 @@ describe("restaurant_appearance storage", () => {
     expect(await repository.updateLogoUrl("missing", "/x", new Date())).toBeNull();
     expect(await repository.updateCoverUrl("missing", "/x", new Date())).toBeNull();
     expect(await repository.updateAppearance("missing", { description: "x" }, new Date())).toBeNull();
-    expect(await repository.updatePlan("missing", "pro", new Date())).toBeNull();
+    expect(await repository.updatePlan("missing", "missing", "pro", new Date())).toBeNull();
   });
 
   it("creates the store settings and default payment methods in the same batch (scenario 9)", async () => {

@@ -11,23 +11,23 @@ export const rolesRoutes = new Hono<AppEnv>()
   .use("*", requireSession, requireMember)
 
   .get("/", requireOwner, async (c) => {
-    return c.json(await rolesServiceFor(c.env.DB).list(c.get("member").restaurantId));
+    return c.json(await rolesServiceFor(c.env.DB).list(c.get("member").accountId));
   })
 
   .post("/", requireOwner, async (c) => {
     const body = await parseJsonBody(c, roleSchema);
     if ("response" in body) return body.response;
-    return c.json(await rolesServiceFor(c.env.DB).create(c.get("member").restaurantId, body.data), 201);
+    return c.json(await rolesServiceFor(c.env.DB).create(c.get("member").accountId, body.data), 201);
   })
 
   .patch("/:id", requireOwner, async (c) => {
     const body = await parseJsonBody(c, updateRoleSchema);
     if ("response" in body) return body.response;
-    return c.json(await rolesServiceFor(c.env.DB).update(c.get("member").restaurantId, c.req.param("id"), body.data));
+    return c.json(await rolesServiceFor(c.env.DB).update(c.get("member").accountId, c.req.param("id"), body.data));
   })
 
   .delete("/:id", requireOwner, async (c) => {
-    await rolesServiceFor(c.env.DB).remove(c.get("member").restaurantId, c.req.param("id"));
+    await rolesServiceFor(c.env.DB).remove(c.get("member").accountId, c.req.param("id"));
     return c.body(null, 204);
   })
 

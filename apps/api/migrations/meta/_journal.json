@@ -148,6 +148,13 @@
       "when": 1795540813245,
       "tag": "0020_cash_transfer_balance",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1796952600000,
+      "tag": "0021_owner_accounts",
+      "breakpoints": true
     }
   ]
 }

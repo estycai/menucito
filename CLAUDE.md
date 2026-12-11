@@ -34,7 +34,7 @@ DB changes: edit `apps/api/src/db/schema.ts`, then `pnpm --filter @menucito/api 
 - **`apps/web`**: Astro SSR on Cloudflare + Preact islands. Fetches the public menu server-side from the API (`PUBLIC_API_URL`); the browser posts orders cross-origin to `POST /api/public/menus/:slug/orders`. Order flow ends in a WhatsApp hand-off (`whatsappUrl`); no online payments exist yet.
 
 ### Multi-tenancy
-Every table is keyed by `restaurant_id`. The tenant ALWAYS comes from the session (`c.var.member.restaurantId`), never from the request body. Ids from another restaurant answer 404, never 403.
+Every operational table is keyed by `restaurant_id`, while accounts (`owner_accounts`), roles (`roles`) and members (`restaurant_members` + `member_restaurants`) live at the owner-account level (`account_id`). The active locale comes from `X-Restaurant-Id` validated by `requireMember` (or the member's first accessible locale by creation date when omitted), never from the request body. Ids or headers from an inaccessible locale or another account answer 404, never 403; a member with no locales answers 403 `NO_LOCALES`.
 
 ### Permissions
 - Catalog of keys (`<section>.<action>`, e.g. `orders.status`, `menu.edit`) lives in `packages/shared/src/permissions.ts`. Sub-permissions only count when the section `.view` is granted. Adding a key needs no migration.
@@ -61,7 +61,7 @@ Uploads go THROUGH the Worker (no presigned URLs). The browser normalizes to Web
 - Empty `RESEND_API_KEY` logs `[email:dev] {...link}` in the API terminal instead of sending. Empty `GOOGLE_CLIENT_ID/SECRET` disables the Google provider.
 - **D1 has no transactions**: multi-step writes use `db.batch` (role permission replace, featured category swap, ingredients replace, order creation).
 - Order status moves forward only (steps may be skipped), takeaway cannot go `sent`, `sent` needs an assigned courier (409 `COURIER_REQUIRED`), `cancelled` is allowed from any active state. Concurrency uses `expectedStatus` (409 `CONCURRENT_MODIFICATION`). Rate limits: 3 active orders per phone, 10/min per IP. Delivering a cash order marks it paid (change 13); tips (`orders.tip_cents`) exist only on transfer delivery orders and are part of the total.
-- Deactivating a member deletes its sessions; changing a password deletes all that user's sessions. One restaurant per user; email is unique across accounts (409 `EMAIL_IN_USE`).
+- Deactivating a member deletes its sessions; changing a password deletes all that user's sessions. An owner account can hold multiple locales (plan-capped via `maxLocalesFor(account)`); each user belongs to at most one account (`UNIQUE(user_id)`) and email is unique across accounts (409 `EMAIL_IN_USE`).
 - Public menu: only one featured category per restaurant (partial unique index); the featured one is not repeated in `categories`; empty categories are omitted.
 - `apps/api` script `auth:schema` points to `src/auth-cli.ts`, which does not exist. Better Auth tables are hand-managed in `src/db/schema.ts` via drizzle migrations.
 - Astro `~7.3.8` and `@astrojs/cloudflare ~14.3.4` are pinned together for Node 22.12+; raise both at once.

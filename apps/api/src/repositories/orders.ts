@@ -29,6 +29,7 @@ import {
   orderItems,
   orders,
   restaurantMembers,
+  restaurants,
   type OrderDbRow,
   type OrderItemDbRow,
 } from "../db/schema";
@@ -187,8 +188,8 @@ export interface OrdersRepository {
     courierMemberId?: string,
     status?: CourierSummaryStatus,
   ): Promise<CourierSummaryRow[]>;
-  /** How many orders, in any status, are assigned to a member (deleting it would lose history). */
-  countByCourier(restaurantId: string, courierMemberId: string): Promise<number>;
+  /** How many orders across any locale, in any status, are assigned to a member (deleting it would lose history). */
+  countByCourier(courierMemberId: string): Promise<number>;
   /** Active couriers of the local, by name, with how many orders they have `sent` right now. */
   listCouriers(restaurantId: string): Promise<CourierOption[]>;
   /** All-time totals of the local: orders not cancelled, and customers (one per phone). */
@@ -862,11 +863,11 @@ export function createOrdersRepository(d1: D1Database): OrdersRepository {
       }));
     },
 
-    async countByCourier(restaurantId, courierMemberId) {
+    async countByCourier(courierMemberId) {
       const res = await db
         .select({ count: sql<number>`count(*)` })
         .from(orders)
-        .where(and(eq(orders.restaurantId, restaurantId), eq(orders.courierMemberId, courierMemberId)))
+        .where(eq(orders.courierMemberId, courierMemberId))
         .get();
       return Number(res?.count ?? 0);
     },
@@ -891,11 +892,15 @@ export function createOrdersRepository(d1: D1Database): OrdersRepository {
           lastName: restaurantMembers.lastName,
         })
         .from(restaurantMembers)
+        .innerJoin(restaurants, and(eq(restaurants.id, restaurantId), eq(restaurants.accountId, restaurantMembers.accountId)))
         .where(
           and(
-            eq(restaurantMembers.restaurantId, restaurantId),
             eq(restaurantMembers.active, true),
             eq(restaurantMembers.isCourier, true),
+            or(
+              eq(restaurantMembers.allLocales, true),
+              sql`EXISTS (SELECT 1 FROM member_restaurants mr WHERE mr.member_id = ${restaurantMembers.id} AND mr.restaurant_id = ${restaurantId})`,
+            ),
           ),
         )
         .orderBy(

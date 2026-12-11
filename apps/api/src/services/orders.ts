@@ -561,7 +561,7 @@ export function createOwnerOrdersService({
     const paidAt = now();
     let rows: ReturnType<typeof buildOrderSplitIncomeRows> = [];
     if (current.paymentMethod === "split" && cashSessionId) {
-      const record = await members.find(restaurantId, member.memberId);
+      const record = await members.findInRestaurant(restaurantId, member.memberId);
       const name = record ? `${record.member.firstName} ${record.member.lastName}`.trim() || "Usuario" : "Usuario";
       rows = buildOrderSplitIncomeRows(
         current,
@@ -605,7 +605,7 @@ export function createOwnerOrdersService({
       const current = await orders.findDetail(restaurantId, orderId);
       if (!current) throw new OrderNotFoundError();
 
-      const courier = await members.find(restaurantId, courierMemberId);
+      const courier = await members.findInRestaurant(restaurantId, courierMemberId);
       if (!courier || !courier.member.active || !courier.member.isCourier) {
         throw new ValidationError("courierMemberId: elegí un repartidor activo de tu local");
       }

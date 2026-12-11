@@ -228,10 +228,13 @@ describe("migration 0007_delivery_zones", () => {
         .prepare("INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)")
         .bind("u5", "E", "e@example.com", now, now),
       db
+        .prepare("INSERT INTO owner_accounts (id, owner_user_id, created_at, updated_at) VALUES (?, ?, ?, ?)")
+        .bind("a5", "u5", now, now),
+      db
         .prepare(
-          "INSERT INTO restaurants (id, owner_id, slug, name, whatsapp, delivery, takeaway, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?)",
+          "INSERT INTO restaurants (id, owner_id, account_id, slug, name, whatsapp, delivery, takeaway, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, 1, ?, ?)",
         )
-        .bind("r5", "u5", "cinco", "Cinco", "5491112345678", now, now),
+        .bind("r5", "u5", "a5", "cinco", "Cinco", "5491112345678", now, now),
       db
         .prepare(
           "INSERT INTO delivery_zones (id, restaurant_id, name, color, sort, shape, radius_m, pricing, price_cents, created_at, updated_at) VALUES (?, ?, 'Centro', '#C2410C', 0, 'radius', 3000, 'fixed', 50000, ?, ?)",

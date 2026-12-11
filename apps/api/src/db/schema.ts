@@ -65,24 +65,45 @@ export const verification = sqliteTable(
   (t) => [index("verification_identifier_idx").on(t.identifier)],
 );
 
-// One restaurant per user for now (`owner_id` UNIQUE). `plan`/`status` values are provisional.
-// `hours_json` comes in a later change.
-export const restaurants = sqliteTable("restaurants", {
+// Owner account: holds the plan/status and groups every locale, role and member of an owner.
+export const ownerAccounts = sqliteTable("owner_accounts", {
   id: text("id").primaryKey(),
-  ownerId: text("owner_id")
+  ownerUserId: text("owner_user_id")
     .notNull()
     .unique()
     .references(() => user.id, { onDelete: "cascade" }),
-  slug: text("slug").notNull().unique(),
-  name: text("name").notNull(),
-  whatsapp: text("whatsapp").notNull(),
-  delivery: integer("delivery", { mode: "boolean" }).notNull(),
-  takeaway: integer("takeaway", { mode: "boolean" }).notNull(),
   plan: text("plan").notNull().default("basic"),
   status: text("status").notNull().default("trial"),
+  maxLocalesOverride: integer("max_locales_override"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 });
+
+export type OwnerAccountRow = typeof ownerAccounts.$inferSelect;
+export type NewOwnerAccountRow = typeof ownerAccounts.$inferInsert;
+
+// Locales of an owner account. Plan and status live on `owner_accounts`.
+// `owner_id` is kept non-unique so migration 0021 does not drop/rebuild `restaurants` across child FKs.
+export const restaurants = sqliteTable(
+  "restaurants",
+  {
+    id: text("id").primaryKey(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => ownerAccounts.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    whatsapp: text("whatsapp").notNull(),
+    delivery: integer("delivery", { mode: "boolean" }).notNull(),
+    takeaway: integer("takeaway", { mode: "boolean" }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [index("restaurants_account_id_idx").on(t.accountId)],
+);
 
 // How the restaurant looks (1:1 with `restaurants`, created in the same batch as the restaurant).
 // `logo_url` and `cover_url` hold the public path of the image (the R2 key is derived from it).
@@ -101,8 +122,9 @@ export const restaurantAppearance = sqliteTable("restaurant_appearance", {
 
 export type AppearanceRow = typeof restaurantAppearance.$inferSelect;
 
-/** A restaurant as the services see it: its own row merged with its appearance fields. */
+/** A restaurant as the services see it: its own row merged with its account's plan/status and appearance fields. */
 export type RestaurantRow = typeof restaurants.$inferSelect &
+  Pick<OwnerAccountRow, "plan" | "status"> &
   Pick<AppearanceRow, "logoUrl" | "coverUrl" | "description" | "bgColor" | "primaryColor">;
 /** Input of `RestaurantsRepository.insert`: the appearance row is created with its defaults. */
 export type NewRestaurantRow = typeof restaurants.$inferInsert;
@@ -596,24 +618,24 @@ export type NewOrderDbRow = typeof orders.$inferInsert;
 export type OrderItemDbRow = typeof orderItems.$inferSelect;
 export type NewOrderItemDbRow = typeof orderItems.$inferInsert;
 
-// Roles of a restaurant. The system role ("Dueño", `is_system = 1`) is created with the restaurant,
+// Roles of an owner account. The system role ("Dueño", `is_system = 1`) is created with the account,
 // belongs to its owner and grants everything without rows in `role_permissions`. Names are unique
-// per restaurant ignoring case (ASCII only, as `lower()` in SQLite); the schema layer also rejects
+// per account ignoring case (ASCII only, as `lower()` in SQLite); the schema layer also rejects
 // the reserved owner name in any casing.
 export const roles = sqliteTable(
   "roles",
   {
     id: text("id").primaryKey(),
-    restaurantId: text("restaurant_id")
+    accountId: text("account_id")
       .notNull()
-      .references(() => restaurants.id, { onDelete: "cascade" }),
+      .references(() => ownerAccounts.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     isSystem: integer("is_system", { mode: "boolean" }).notNull().default(false),
     active: integer("active", { mode: "boolean" }).notNull().default(true),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
-  (t) => [uniqueIndex("roles_restaurant_name_unique").on(t.restaurantId, sql`lower(${t.name})`)],
+  (t) => [uniqueIndex("roles_account_name_unique").on(t.accountId, sql`lower(${t.name})`)],
 );
 
 export type RoleRow = typeof roles.$inferSelect;
@@ -632,18 +654,18 @@ export const rolePermissions = sqliteTable(
   (t) => [primaryKey({ columns: [t.roleId, t.permission] })],
 );
 
-// People with access to a restaurant, the owner included (`is_owner = 1`, kept in sync with
-// `restaurants.owner_id`, which stays the source of truth). One membership per user (`UNIQUE(user_id)`).
+// People with access to an owner account, the owner included (`is_owner = 1`, `all_locales = 1`).
+// One membership per user (`UNIQUE(user_id)`): a person belongs to a single account.
 // A role cannot be deleted while a member uses it. The FK is `NO ACTION` (checked when the statement ends),
-// not `RESTRICT` (checked per row): deleting a restaurant or an owner cascades to both its roles and its
+// not `RESTRICT` (checked per row): deleting an account or an owner cascades to both its roles and its
 // members, and `RESTRICT` would fail depending on which table the cascade reaches first.
 export const restaurantMembers = sqliteTable(
   "restaurant_members",
   {
     id: text("id").primaryKey(),
-    restaurantId: text("restaurant_id")
+    accountId: text("account_id")
       .notNull()
-      .references(() => restaurants.id, { onDelete: "cascade" }),
+      .references(() => ownerAccounts.id, { onDelete: "cascade" }),
     userId: text("user_id")
       .notNull()
       .unique()
@@ -658,15 +680,33 @@ export const restaurantMembers = sqliteTable(
     phone: text("phone"),
     isOwner: integer("is_owner", { mode: "boolean" }).notNull().default(false),
     isCourier: integer("is_courier", { mode: "boolean" }).notNull().default(false),
+    allLocales: integer("all_locales", { mode: "boolean" }).notNull().default(false),
     active: integer("active", { mode: "boolean" }).notNull().default(true),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
-  (t) => [index("restaurant_members_restaurant_active_idx").on(t.restaurantId, t.active)],
+  (t) => [index("restaurant_members_account_active_idx").on(t.accountId, t.active)],
 );
 
 export type MemberRow = typeof restaurantMembers.$inferSelect;
 export type NewMemberRow = typeof restaurantMembers.$inferInsert;
+
+// Which locales a member can access when `all_locales = false`.
+export const memberRestaurants = sqliteTable(
+  "member_restaurants",
+  {
+    memberId: text("member_id")
+      .notNull()
+      .references(() => restaurantMembers.id, { onDelete: "cascade" }),
+    restaurantId: text("restaurant_id")
+      .notNull()
+      .references(() => restaurants.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.memberId, t.restaurantId] }),
+    index("member_restaurants_restaurant_idx").on(t.restaurantId),
+  ],
+);
 
 // One cash session per restaurant at a time (partial unique index), no separate "cash drawers" table.
 // The names of who opened and closed are copied so the history reads after a member is deleted.

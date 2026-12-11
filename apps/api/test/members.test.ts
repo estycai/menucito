@@ -4,6 +4,7 @@ import { ALL_PERMISSIONS, type Member, type MemberList, type Role } from "@menuc
 import { createAuthAdmin } from "../src/auth-admin";
 import type { Env } from "../src/env";
 import { createMembersRepository } from "../src/repositories/members";
+import { createRestaurantsRepository } from "../src/repositories/restaurants";
 import { createRolesRepository } from "../src/repositories/roles";
 import { createMembersService } from "../src/services/members";
 import {
@@ -40,6 +41,7 @@ const memberBody = (roleId: string, overrides: Record<string, unknown> = {}) => 
   email: `ana${unique()}@example.com`,
   password: TEST_PASSWORD,
   roleId,
+  allLocales: true,
   ...overrides,
 });
 
@@ -70,6 +72,8 @@ describe("POST /api/members (scenario 19)", () => {
       role: { id: role.id, name: role.name, active: true },
       isCourier: true,
       isOwner: false,
+      allLocales: true,
+      restaurantIds: [],
       active: true,
       createdAt: expect.any(String),
     });
@@ -130,9 +134,13 @@ describe("failure after the account is created (scenario 21)", () => {
     const owner = await ownerWithRestaurant();
     const role = await createRole(owner);
     const members = createMembersRepository(env.DB);
+    const accountRow = await env.DB.prepare("SELECT account_id FROM restaurants WHERE id = ?")
+      .bind(owner.restaurantId)
+      .first<{ account_id: string }>();
     const service = createMembersService({
       members: { ...members, insert: async () => Promise.reject(new Error("D1 down")) },
       roles: createRolesRepository(env.DB),
+      restaurants: createRestaurantsRepository(env.DB),
       authAdmin: await createAuthAdmin(env as unknown as Env),
       orders: { countByCourier: async () => 0 },
     });
@@ -140,13 +148,15 @@ describe("failure after the account is created (scenario 21)", () => {
     const email = `compensate${unique()}@example.com`;
 
     await expect(
-      service.create(owner.restaurantId, {
+      service.create(accountRow!.account_id, {
         firstName: "Ana",
         lastName: "Pérez",
         email,
         password: TEST_PASSWORD,
         roleId: role.id,
         isCourier: false,
+        allLocales: false,
+        restaurantIds: [owner.restaurantId],
         phone: null,
       }),
     ).rejects.toThrow("D1 down");
@@ -198,6 +208,8 @@ describe("GET /api/members (scenario 23)", () => {
       role: { id: expect.any(String), name: "Dueño", active: true },
       isCourier: false,
       isOwner: true,
+      allLocales: true,
+      restaurantIds: [],
       active: true,
       createdAt: expect.any(String),
     });

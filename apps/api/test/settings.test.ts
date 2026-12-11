@@ -277,7 +277,9 @@ describe("tenant isolation and plan independence (scenario 12)", () => {
     expect(bSettings.shippingCents).toBe(0);
 
     // B sets Pro plan, behaves identically
-    await env.DB.prepare("UPDATE restaurants SET plan = 'pro' WHERE id = ?").bind(restB.id).run();
+    await env.DB.prepare("UPDATE owner_accounts SET plan = 'pro' WHERE id = (SELECT account_id FROM restaurants WHERE id = ?)")
+      .bind(restB.id)
+      .run();
     const bProPatch = await clientB.request("/api/restaurants/me/settings", {
       method: "PATCH",
       body: JSON.stringify({ minOrderCents: 300000 }),

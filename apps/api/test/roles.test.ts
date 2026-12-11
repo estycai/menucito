@@ -270,6 +270,7 @@ describe("roles of other restaurants (scenario 38)", () => {
         email: `ana${unique()}@example.com`,
         password: TEST_PASSWORD,
         roleId: mine.id,
+        allLocales: true,
       })
     ).json()) as Member;
     expect((await owner.client.patch(`/api/members/${created.id}`, { roleId: foreign.id })).status).toBe(422);

@@ -3,6 +3,8 @@
  * the admin shows them and tests read them from here.
  */
 export interface PlanLimits {
+  /** Maximum number of locales an owner account can have, or `null` for unlimited. */
+  maxLocales: number | null;
   /** Maximum number of products, or `null` for unlimited. Only creation is limited. */
   maxProducts: number | null;
   /** Whether product photos can be uploaded (one photo per product on every plan). */
@@ -20,8 +22,8 @@ export interface PlanLimits {
 export type PlanId = "basic" | "pro";
 
 export const PLAN_LIMITS: Readonly<Record<PlanId, PlanLimits>> = {
-  basic: { maxProducts: 40, productPhotos: true, customIngredients: false, customColors: false, cashRegister: true, reports: false },
-  pro: { maxProducts: null, productPhotos: true, customIngredients: true, customColors: true, cashRegister: true, reports: true },
+  basic: { maxLocales: 1, maxProducts: 40, productPhotos: true, customIngredients: false, customColors: false, cashRegister: true, reports: false },
+  pro: { maxLocales: 2, maxProducts: null, productPhotos: true, customIngredients: true, customColors: true, cashRegister: true, reports: true },
 };
 
 /** Every plan id, derived from `PLAN_LIMITS` (a `Record<PlanId, ...>`, so it cannot miss one). */
@@ -56,4 +58,9 @@ export function planAnnualSavingsCents(plan: PlanId): number {
 /** Limits of `plan`; unknown values get the most restrictive plan (`basic`). */
 export function planLimitsFor(plan: string): PlanLimits {
   return plan === "pro" ? PLAN_LIMITS.pro : PLAN_LIMITS.basic;
+}
+
+/** Max locales allowed for an account: manual override wins over the plan limit (`null` means unlimited). */
+export function maxLocalesFor(account: { plan: string; maxLocalesOverride?: number | null }): number | null {
+  return account.maxLocalesOverride ?? planLimitsFor(account.plan).maxLocales;
 }

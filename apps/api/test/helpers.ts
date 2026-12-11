@@ -31,9 +31,17 @@ export function captureEmails() {
 /** Minimal cookie jar: keeps `name=value` pairs from Set-Cookie headers. */
 export class Client {
   private cookies = new Map<string, string>();
+  private defaultHeaders: Record<string, string> = {};
 
   /** `bindings` are merged over the test environment for every request (e.g. to turn a flag on). */
   constructor(private readonly bindings: Partial<Env> = {}) {}
+
+  /** Sets or clears the `X-Restaurant-Id` header sent on every subsequent request of this client. */
+  setRestaurant(restaurantId: string | null) {
+    if (restaurantId) this.defaultHeaders["X-Restaurant-Id"] = restaurantId;
+    else delete this.defaultHeaders["X-Restaurant-Id"];
+    return this;
+  }
 
   private absorb(res: Response) {
     for (const raw of res.headers.getSetCookie()) {
@@ -51,7 +59,10 @@ export class Client {
   }
 
   async request(path: string, init: RequestInit = {}): Promise<Response> {
-    const headers = new Headers(init.headers);
+    const headers = new Headers(this.defaultHeaders);
+    if (init.headers) {
+      new Headers(init.headers).forEach((value, key) => headers.set(key, value));
+    }
     if (!headers.has("Origin")) headers.set("Origin", ORIGIN);
     // FormData bodies get their multipart Content-Type (with boundary) from the runtime.
     if (typeof init.body === "string" && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
@@ -189,6 +200,8 @@ export async function staffClient(options: {
     password: TEST_PASSWORD,
     roleId: role.id,
     isCourier: options.isCourier ?? false,
+    allLocales: false,
+    restaurantIds: [owner.restaurantId],
   });
   if (memberRes.status !== 201) throw new Error(`Could not create the member: ${memberRes.status}`);
   const member = (await memberRes.json()) as Member;

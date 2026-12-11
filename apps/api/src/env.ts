@@ -35,14 +35,17 @@ export interface Env {
   WHATSAPP_CLIENT?: import("./whatsapp/graph").WhatsappClient;
 }
 
-/** The signed-in member of a restaurant, resolved by `requireMember` (the tenant always comes from here). */
+/** The signed-in member of an account, resolved by `requireMember` (the active tenant comes from here). */
 export interface MemberContext {
   memberId: string;
   userId: string;
+  accountId: string;
   restaurantId: string;
   isOwner: boolean;
   /** `true` when the member is marked as a courier (`is_courier`). */
   isCourier: boolean;
+  /** `true` when the member automatically accesses every locale of the account (always true for the owner). */
+  allLocales: boolean;
   /** `false` when the owner deactivated the user. */
   active: boolean;
   /** Effective keys: every key for the owner, none for an inactive role, otherwise the normalized stored ones. */

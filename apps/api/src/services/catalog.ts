@@ -18,11 +18,11 @@ import { createIngredientsRepository, type IngredientsRepository } from "../repo
 import { createProductsRepository, type ProductChanges, type ProductsRepository } from "../repositories/products";
 import { createRestaurantsRepository, type RestaurantsRepository } from "../repositories/restaurants";
 import { createMediaStorage, publicPathFor, type MediaStorage } from "../storage/media";
-import { DomainError, PlanFeatureError, RestaurantNotFoundError, ValidationError } from "./errors";
+import { DomainError, PlanFeatureError, PlanLimitError, RestaurantNotFoundError, ValidationError } from "./errors";
 import { assertWebpUpload, deleteMediaQuietly, type ImageUpload } from "./uploads";
 
 // Moved to `errors.ts`; re-exported so existing imports keep working.
-export { PlanFeatureError };
+export { PlanFeatureError, PlanLimitError };
 
 export class CategoryNotFoundError extends DomainError {
   readonly code = "CATEGORY_NOT_FOUND";
@@ -50,10 +50,6 @@ export class CategoryNotEmptyError extends DomainError {
   constructor() {
     super("Move or delete the products of this category first");
   }
-}
-
-export class PlanLimitError extends DomainError {
-  readonly code = "PLAN_LIMIT";
 }
 
 function toCategory(row: CategoryRow): Category {

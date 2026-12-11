@@ -103,19 +103,25 @@ export function normalizeArWhatsapp(input: string): string | null {
   return digits.length === 10 ? `549${digits}` : null;
 }
 
-export const createRestaurantSchema = z
-  .object({
-    name: z
-      .string()
-      .trim()
-      .min(1, RESTAURANT_MESSAGES.nameRequired)
-      .max(RESTAURANT_NAME_MAX_LENGTH, RESTAURANT_MESSAGES.nameTooLong),
-    slug: slugSchema,
-    whatsapp: z
-      .string()
-      .trim()
-      .min(1, RESTAURANT_MESSAGES.whatsappRequired)
-      .refine((value) => normalizeArWhatsapp(value) !== null, RESTAURANT_MESSAGES.whatsappInvalid),
+/** Core fields for adding a new locale (same validations as onboarding, without delivery checkboxes). */
+export const createLocaleSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, RESTAURANT_MESSAGES.nameRequired)
+    .max(RESTAURANT_NAME_MAX_LENGTH, RESTAURANT_MESSAGES.nameTooLong),
+  slug: slugSchema,
+  whatsapp: z
+    .string()
+    .trim()
+    .min(1, RESTAURANT_MESSAGES.whatsappRequired)
+    .refine((value) => normalizeArWhatsapp(value) !== null, RESTAURANT_MESSAGES.whatsappInvalid),
+});
+
+export type CreateLocaleInput = z.infer<typeof createLocaleSchema>;
+
+export const createRestaurantSchema = createLocaleSchema
+  .extend({
     delivery: z.boolean(),
     takeaway: z.boolean(),
   })
@@ -194,9 +200,27 @@ export interface Restaurant {
   updatedAt: string;
 }
 
-/** Restaurant of `GET /api/restaurants/me`: the usual restaurant plus what the signed-in member can do. */
+/** Minimal locale item shown in the sidebar switcher and access panels. */
+export interface LocaleSummary {
+  id: string;
+  name: string;
+  slug: string;
+  logoUrl: string | null;
+}
+
+/** Account-level plan and locale quota returned by `GET /api/restaurants/me`. */
+export interface AccountSummary {
+  plan: string;
+  maxLocales: number | null;
+  localesCount: number;
+}
+
+/** Restaurant of `GET /api/restaurants/me`: the active locale plus access, account summary and available locales. */
 export interface MyRestaurant extends Restaurant {
   access: Access;
+  locales: LocaleSummary[];
+  account: AccountSummary;
+  isOwner: boolean;
 }
 
 export type SlugUnavailableReason = SlugProblem | "taken";
@@ -213,6 +237,8 @@ export interface ApiErrorBody {
     message: string;
     /** On 403 `FORBIDDEN`: the permission key the request needed. */
     permission?: string;
+    /** On 403 `PLAN_LIMIT`: which resource hit the limit (e.g. `"locales"`). */
+    limit?: string;
     /** On 409 `ROLE_IN_USE`: how many members still have the role. */
     memberCount?: number;
     /** On 409 `PHONE_IN_USE`: the customer that already has the phone. */

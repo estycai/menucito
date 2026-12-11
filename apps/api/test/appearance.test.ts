@@ -46,7 +46,9 @@ async function proOwner() {
 }
 
 const setPlan = (restaurantId: string, plan: "basic" | "pro") =>
-  env.DB.prepare("UPDATE restaurants SET plan = ? WHERE id = ?").bind(plan, restaurantId).run();
+  env.DB.prepare("UPDATE owner_accounts SET plan = ? WHERE id = (SELECT account_id FROM restaurants WHERE id = ?)")
+    .bind(plan, restaurantId)
+    .run();
 
 const patchAppearance = (client: Client, body: unknown) =>
   client.request("/api/restaurants/me/appearance", { method: "PATCH", body: JSON.stringify(body) });

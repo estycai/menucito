@@ -3,6 +3,7 @@ import {
   COVER_MAX_BYTES,
   LOGO_MAX_BYTES,
   changePlanSchema,
+  createLocaleSchema,
   createRestaurantSchema,
   placeDetailsQuerySchema,
   placeIdSchema,
@@ -50,10 +51,17 @@ export const restaurantsRoutes = new Hono<AppEnv>()
   })
 
   .post("/", async (c) => {
-    const body = await parseJsonBody(c, createRestaurantSchema);
+    // Onboarding when the user has no account yet; otherwise the owner adds another locale (spec 20a).
+    const service = restaurantsServiceFor(c.env.DB);
+    const accountId = await service.creatorAccountOf(c.get("userId"));
+    if (accountId === null) {
+      const body = await parseJsonBody(c, createRestaurantSchema);
+      if ("response" in body) return body.response;
+      return c.json(await service.create(c.get("userId"), body.data), 201);
+    }
+    const body = await parseJsonBody(c, createLocaleSchema);
     if ("response" in body) return body.response;
-    const restaurant = await restaurantsServiceFor(c.env.DB).create(c.get("userId"), body.data);
-    return c.json(restaurant, 201);
+    return c.json(await service.createLocale(accountId, body.data), 201);
   })
 
   .put("/me/plan", requireOwner, async (c) => {
@@ -61,7 +69,8 @@ export const restaurantsRoutes = new Hono<AppEnv>()
     if ("response" in body) return body.response;
     // The flag is configuration, so it is read here and handed to the service as a plain boolean.
     const enabled = c.env.ALLOW_PLAN_SWITCH === "true";
-    const restaurant = await restaurantsServiceFor(c.env.DB).changePlan(c.get("member").restaurantId, body.data.plan, { enabled });
+    const { accountId, restaurantId } = c.get("member");
+    const restaurant = await restaurantsServiceFor(c.env.DB).changePlan(accountId, restaurantId, body.data.plan, { enabled });
     return c.json(restaurant);
   })
 

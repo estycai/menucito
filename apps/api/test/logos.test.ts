@@ -204,15 +204,19 @@ describe("GET /api/media/* (scenario 10)", () => {
 });
 
 describe("logo service (no database)", () => {
-  const row = { id: "r1", ownerId: "u1", plan: "basic", logoUrl: "/api/media/logos/r1/old.webp" } as RestaurantRow;
+  const row = { id: "r1", accountId: "a1", plan: "basic", logoUrl: "/api/media/logos/r1/old.webp" } as RestaurantRow;
 
   function fakes(overrides: Partial<MediaStorage> = {}) {
     const repository = {
-      findByOwner: async () => row,
+      findAccountById: async () => null,
+      findAccountByOwnerUserId: async () => null,
+      listByAccount: async () => [],
+      countByAccount: async () => 1,
       findById: async () => row,
       isMember: async () => false,
       findBySlug: async () => null,
-      insert: async () => row,
+      insertFirst: async () => row,
+      insertAdditional: async () => row,
       updateLogoUrl: vi.fn(async () => row),
       updateCoverUrl: async () => row,
       updateAppearance: async () => row,

@@ -34,7 +34,7 @@ export function createCouriersService({ orders, members, now = () => new Date() 
 
       let courier: { firstName: string; lastName: string; active: boolean } | null = null;
       if (query.courierMemberId !== undefined) {
-        const record = await members.find(restaurantId, query.courierMemberId);
+        const record = await members.findInRestaurant(restaurantId, query.courierMemberId);
         // A courier of another local or an unknown one is a 422 (decision 19).
         if (!record) throw new ValidationError("courierMemberId: elegí un repartidor de tu local");
         courier = { firstName: record.member.firstName, lastName: record.member.lastName, active: record.member.active };

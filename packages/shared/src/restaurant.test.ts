@@ -5,6 +5,7 @@ import {
   RESTAURANT_MESSAGES,
   changePlanSchema,
   checkSlug,
+  createLocaleSchema,
   createRestaurantSchema,
   normalizeArWhatsapp,
   restaurantDescriptionSchema,
@@ -110,6 +111,24 @@ describe("changePlanSchema", () => {
 
   it("accepts every plan defined in PLAN_LIMITS", () => {
     for (const plan of Object.keys(PLAN_LIMITS)) expect(changePlanSchema.safeParse({ plan }).success).toBe(true);
+  });
+});
+
+describe("createLocaleSchema", () => {
+  const valid = { name: "EbBurger Zona 2", slug: "ebburger-z2", whatsapp: "011 15 1234-5678" };
+
+  it("accepts valid locale input and trims the name", () => {
+    expect(createLocaleSchema.parse({ ...valid, name: "  EbBurger Zona 2  " })).toEqual(valid);
+  });
+
+  it.each([
+    ["empty name", { name: "  " }, "name"],
+    ["reserved slug", { slug: "admin" }, "slug"],
+    ["invalid whatsapp", { whatsapp: "1234" }, "whatsapp"],
+  ])("rejects %s", (_label, override, field) => {
+    const result = createLocaleSchema.safeParse({ ...valid, ...override });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual([field]);
   });
 });
 

@@ -14,7 +14,7 @@ import type {
   UpdateCustomerInput,
 } from "@menucito/shared";
 import { localDateKey } from "@menucito/shared";
-import { ApiError, api } from "./restaurant";
+import { ApiError, api, restaurantHeaders } from "./restaurant";
 
 export const CUSTOMERS_KEY = ["customers"] as const;
 export const CUSTOMER_TAGS_KEY = ["customer-tags"] as const;
@@ -210,7 +210,10 @@ export function useImportCustomers() {
 /** Downloads the list with the filters applied (no page). */
 export async function downloadCustomersCsv(filters: CustomerFilters): Promise<void> {
   const qs = customerQueryString(filters, false);
-  const res = await fetch(`/api/customers/export.csv${qs ? `?${qs}` : ""}`, { credentials: "same-origin" });
+  const res = await fetch(`/api/customers/export.csv${qs ? `?${qs}` : ""}`, {
+    credentials: "same-origin",
+    headers: restaurantHeaders(),
+  });
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
     throw new ApiError(res.status, "EXPORT_FAILED", body?.error?.message ?? "No pudimos exportar los clientes.");

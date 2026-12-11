@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planAnnualSavingsCents, planChargeCents, planLimitsFor, planMonthlyEquivalentCents } from "./plans";
+import { maxLocalesFor, planAnnualSavingsCents, planChargeCents, planLimitsFor, planMonthlyEquivalentCents } from "./plans";
 
 describe("plan prices", () => {
   it("charges the monthly price once a month", () => {
@@ -22,5 +22,13 @@ describe("plan prices", () => {
   it("includes Reports only in Pro", () => {
     expect(planLimitsFor("basic").reports).toBe(false);
     expect(planLimitsFor("pro").reports).toBe(true);
+  });
+
+  it("caps locales by plan and honors manual override", () => {
+    expect(maxLocalesFor({ plan: "basic" })).toBe(1);
+    expect(maxLocalesFor({ plan: "pro" })).toBe(2);
+    expect(maxLocalesFor({ plan: "unknown" })).toBe(1);
+    expect(maxLocalesFor({ plan: "basic", maxLocalesOverride: 5 })).toBe(5);
+    expect(maxLocalesFor({ plan: "pro", maxLocalesOverride: null })).toBe(2);
   });
 });

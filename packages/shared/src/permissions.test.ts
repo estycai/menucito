@@ -199,6 +199,7 @@ describe("createMemberSchema / updateMemberSchema (scenario 6)", () => {
     email: "  Ana@Example.COM ",
     password: "password-123",
     roleId: "role-1",
+    restaurantIds: ["rest-1"],
   };
 
   it("trims the names, lowercases the email and defaults the optional fields", () => {
@@ -209,8 +210,25 @@ describe("createMemberSchema / updateMemberSchema (scenario 6)", () => {
       password: "password-123",
       roleId: "role-1",
       isCourier: false,
+      allLocales: false,
+      restaurantIds: ["rest-1"],
       phone: null,
     });
+  });
+
+  it("requires at least one locale when allLocales is false and allows empty list when allLocales is true", () => {
+    const missing = createMemberSchema.safeParse({ ...valid, restaurantIds: [] });
+    expect(missing.success).toBe(false);
+    expect(missing.error?.issues[0]?.message).toBe("Elegí al menos un local");
+
+    expect(createMemberSchema.parse({ ...valid, allLocales: true, restaurantIds: ["rest-1"] })).toMatchObject({
+      allLocales: true,
+      restaurantIds: [],
+    });
+    expect(createMemberSchema.parse({ ...valid, restaurantIds: ["rest-1", "rest-1", "rest-2"] }).restaurantIds).toEqual([
+      "rest-1",
+      "rest-2",
+    ]);
   });
 
   it.each([
@@ -244,6 +262,14 @@ describe("createMemberSchema / updateMemberSchema (scenario 6)", () => {
 
   it("updates without email or password and rejects them", () => {
     expect(updateMemberSchema.parse({ firstName: " Ana ", isCourier: true })).toEqual({ firstName: "Ana", isCourier: true });
+    expect(updateMemberSchema.parse({ allLocales: false, restaurantIds: ["r1", "r1"] })).toEqual({
+      allLocales: false,
+      restaurantIds: ["r1"],
+    });
+    expect(updateMemberSchema.parse({ allLocales: true, restaurantIds: ["r1"] })).toEqual({
+      allLocales: true,
+      restaurantIds: [],
+    });
     expect(updateMemberSchema.safeParse({ email: "a@b.com" }).success).toBe(false);
     expect(updateMemberSchema.safeParse({ password: "password-123" }).success).toBe(false);
   });
@@ -264,6 +290,7 @@ describe("member phone (scenario 7)", () => {
       email: "ana@example.com",
       password: "password-123",
       roleId: "r",
+      restaurantIds: ["rest-1"],
       phonePrefix: "+54",
       phone: "11 1234 5678",
     });
@@ -301,11 +328,14 @@ describe("memberListQuerySchema", () => {
   });
 
   it("parses page, limit and the boolean filters", () => {
-    expect(memberListQuerySchema.parse({ page: "2", limit: "50", courier: "true", active: "false" })).toEqual({
+    expect(
+      memberListQuerySchema.parse({ page: "2", limit: "50", courier: "true", active: "false", restaurantId: "rest-1" }),
+    ).toEqual({
       page: 2,
       limit: 50,
       courier: true,
       active: false,
+      restaurantId: "rest-1",
     });
   });
 

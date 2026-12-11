@@ -14,7 +14,9 @@ interface Store extends OwnerFixture {
 
 async function proStore(): Promise<Store> {
   const owner = await ownerWithRestaurant();
-  await env.DB.prepare("UPDATE restaurants SET plan = 'pro' WHERE id = ?").bind(owner.restaurantId).run();
+  await env.DB.prepare("UPDATE owner_accounts SET plan = 'pro' WHERE id = (SELECT account_id FROM restaurants WHERE id = ?)")
+    .bind(owner.restaurantId)
+    .run();
   const category = (await (await owner.client.post("/api/categories", { name: "Burgers" })).json()) as { id: string };
   const product = (await (
     await owner.client.post("/api/products", { categoryId: category.id, name: "Burger", priceCents: PRICE })

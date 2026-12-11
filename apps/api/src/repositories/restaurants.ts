@@ -1,7 +1,8 @@
-import { eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
-import { OWNER_ROLE_NAME, type PlanId } from "@menucito/shared";
+import { OWNER_ROLE_NAME, type LocaleSummary, type PlanId } from "@menucito/shared";
 import {
+  ownerAccounts,
   restaurantAppearance,
   restaurantMembers,
   restaurantPaymentMethods,
@@ -11,6 +12,7 @@ import {
   user,
   type AppearanceRow,
   type NewRestaurantRow,
+  type OwnerAccountRow,
   type RestaurantRow,
 } from "../db/schema";
 import { UniqueViolationError, translatingUniqueViolations } from "./errors";
@@ -25,58 +27,73 @@ export interface AppearanceChanges {
 }
 
 /**
- * Reads and writes the restaurant together with its `restaurant_appearance` row (1:1), merged into one
- * `RestaurantRow`, so callers never see where a field is stored.
+ * Reads and writes restaurants merged with their `owner_accounts` (`plan`, `status`) and
+ * `restaurant_appearance` rows into one `RestaurantRow`, so callers never see where a field lives.
  */
 export interface RestaurantsRepository {
-  /** Only for onboarding (creating the restaurant); every other lookup goes through the member's `restaurantId`. */
-  findByOwner(ownerId: string): Promise<RestaurantRow | null>;
+  findAccountById(accountId: string): Promise<OwnerAccountRow | null>;
+  findAccountByOwnerUserId(ownerUserId: string): Promise<OwnerAccountRow | null>;
+  /** All locales of an account ordered by creation date, then id. */
+  listByAccount(accountId: string): Promise<LocaleSummary[]>;
+  countByAccount(accountId: string): Promise<number>;
   findById(id: string): Promise<RestaurantRow | null>;
-  /** Whether the user is already a member (owner or staff) of some restaurant. */
+  /** Whether the user is already a member (owner or staff) of some account. */
   isMember(userId: string): Promise<boolean>;
   findBySlug(slug: string): Promise<RestaurantRow | null>;
   /**
-   * Inserts a restaurant, its appearance row, its settings row, default payment methods, the system
-   * "Dueño" role and the owner's member row in one D1 batch, so none exists without the others. Throws `UniqueViolationError` on duplicated `slug` or `owner_id`.
+   * Onboarding insert: creates the `owner_accounts` row, first restaurant, system "Dueño" role,
+   * owner member (`all_locales = true`), appearance, settings and default payment methods in one D1 batch.
+   * Throws `UniqueViolationError` on duplicated `slug` or `owner_user_id`.
    */
-  insert(row: NewRestaurantRow): Promise<RestaurantRow>;
+  insertFirst(ownerUserId: string, row: NewRestaurantRow): Promise<RestaurantRow>;
+  /**
+   * Inserts an additional locale into an existing `owner_accounts` with its appearance, settings
+   * and default payment methods in one D1 batch. Throws `UniqueViolationError` on duplicated `slug`.
+   */
+  insertAdditional(row: NewRestaurantRow): Promise<RestaurantRow>;
   /** Sets (or clears, with `null`) the logo of the restaurant `id`. Returns the updated row, or `null` if missing. */
   updateLogoUrl(id: string, logoUrl: string | null, updatedAt: Date): Promise<RestaurantRow | null>;
   /** Sets (or clears, with `null`) the cover of the restaurant `id`. Returns the updated row, or `null` if missing. */
   updateCoverUrl(id: string, coverUrl: string | null, updatedAt: Date): Promise<RestaurantRow | null>;
   /** Writes the given appearance fields of the restaurant `id`. Returns the updated row, or `null` if missing. */
   updateAppearance(id: string, changes: AppearanceChanges, updatedAt: Date): Promise<RestaurantRow | null>;
-  /** Sets the plan of the restaurant `id`. Returns the updated row, or `null` if missing. */
-  updatePlan(id: string, plan: PlanId, updatedAt: Date): Promise<RestaurantRow | null>;
+  /** Sets the plan of the account `accountId` and returns the updated active restaurant `restaurantId`. */
+  updatePlan(accountId: string, restaurantId: string, plan: PlanId, updatedAt: Date): Promise<RestaurantRow | null>;
 }
 
 export function createRestaurantsRepository(d1: D1Database): RestaurantsRepository {
   const db = drizzle(d1);
 
-  // Every restaurant has its appearance row (created with it, backfilled by migration 0005), so an
-  // inner join never hides one. Appearance edits are not tracked in `restaurants.updated_at`, so the
-  // merged `updatedAt` is the latest of both.
   const selectMerged = () =>
     db
-      .select({ restaurant: restaurants, appearance: restaurantAppearance })
+      .select({ restaurant: restaurants, account: ownerAccounts, appearance: restaurantAppearance })
       .from(restaurants)
+      .innerJoin(ownerAccounts, eq(ownerAccounts.id, restaurants.accountId))
       .innerJoin(restaurantAppearance, eq(restaurantAppearance.restaurantId, restaurants.id));
 
-  function merge(restaurant: typeof restaurants.$inferSelect, appearance: AppearanceRow): RestaurantRow {
+  function merge(
+    restaurant: typeof restaurants.$inferSelect,
+    account: OwnerAccountRow,
+    appearance: AppearanceRow,
+  ): RestaurantRow {
     return {
       ...restaurant,
+      plan: account.plan,
+      status: account.status,
       logoUrl: appearance.logoUrl,
       coverUrl: appearance.coverUrl,
       description: appearance.description,
       bgColor: appearance.bgColor,
       primaryColor: appearance.primaryColor,
-      updatedAt: appearance.updatedAt > restaurant.updatedAt ? appearance.updatedAt : restaurant.updatedAt,
+      updatedAt: new Date(
+        Math.max(restaurant.updatedAt.getTime(), account.updatedAt.getTime(), appearance.updatedAt.getTime()),
+      ),
     };
   }
 
   /** Name of the owner for the member row: first word is the first name, the rest the last name. */
-  async function ownerNameParts(ownerId: string): Promise<{ firstName: string; lastName: string }> {
-    const found = await db.select({ name: user.name, email: user.email }).from(user).where(eq(user.id, ownerId)).get();
+  async function ownerNameParts(ownerUserId: string): Promise<{ firstName: string; lastName: string }> {
+    const found = await db.select({ name: user.name, email: user.email }).from(user).where(eq(user.id, ownerUserId)).get();
     const fullName = (found?.name.trim() || found?.email) ?? "";
     const space = fullName.indexOf(" ");
     return space === -1
@@ -86,7 +103,7 @@ export function createRestaurantsRepository(d1: D1Database): RestaurantsReposito
 
   async function findById(id: string): Promise<RestaurantRow | null> {
     const found = await selectMerged().where(eq(restaurants.id, id)).get();
-    return found ? merge(found.restaurant, found.appearance) : null;
+    return found ? merge(found.restaurant, found.account, found.appearance) : null;
   }
 
   /** Applies `changes` to the appearance row of `id`; `null` when the restaurant has none. */
@@ -104,10 +121,58 @@ export function createRestaurantsRepository(d1: D1Database): RestaurantsReposito
     return written ? findById(id) : null;
   }
 
+  const localeChildStatements = (row: NewRestaurantRow) => [
+    db.insert(restaurantAppearance).values({ restaurantId: row.id, updatedAt: row.updatedAt }),
+    db.insert(restaurantSettings).values({ restaurantId: row.id, updatedAt: row.updatedAt }),
+    db.insert(restaurantPaymentMethods).values({
+      restaurantId: row.id,
+      method: "cash",
+      enabled: true,
+      alias: null,
+      holderName: null,
+    }),
+    db.insert(restaurantPaymentMethods).values({
+      restaurantId: row.id,
+      method: "transfer",
+      enabled: false,
+      alias: null,
+      holderName: null,
+    }),
+  ] as const;
+
   return {
-    async findByOwner(ownerId) {
-      const found = await selectMerged().where(eq(restaurants.ownerId, ownerId)).get();
-      return found ? merge(found.restaurant, found.appearance) : null;
+    async findAccountById(accountId) {
+      const found = await db.select().from(ownerAccounts).where(eq(ownerAccounts.id, accountId)).get();
+      return found ?? null;
+    },
+
+    async findAccountByOwnerUserId(ownerUserId) {
+      const found = await db.select().from(ownerAccounts).where(eq(ownerAccounts.ownerUserId, ownerUserId)).get();
+      return found ?? null;
+    },
+
+    async listByAccount(accountId) {
+      return db
+        .select({
+          id: restaurants.id,
+          name: restaurants.name,
+          slug: restaurants.slug,
+          logoUrl: restaurantAppearance.logoUrl,
+        })
+        .from(restaurants)
+        .innerJoin(restaurantAppearance, eq(restaurantAppearance.restaurantId, restaurants.id))
+        .where(eq(restaurants.accountId, accountId))
+        .orderBy(asc(restaurants.createdAt), asc(restaurants.id))
+        .all();
+    },
+
+    async countByAccount(accountId) {
+      const row = await db
+        .select({ count: sql<number>`count(*)` })
+        .from(restaurants)
+        .where(eq(restaurants.accountId, accountId))
+        .get();
+      return Number(row?.count ?? 0);
     },
 
     findById,
@@ -123,18 +188,27 @@ export function createRestaurantsRepository(d1: D1Database): RestaurantsReposito
 
     async findBySlug(slug) {
       const found = await selectMerged().where(eq(restaurants.slug, slug)).get();
-      return found ? merge(found.restaurant, found.appearance) : null;
+      return found ? merge(found.restaurant, found.account, found.appearance) : null;
     },
 
-    async insert(row) {
-      const owner = await ownerNameParts(row.ownerId);
+    async insertFirst(ownerUserId, row) {
+      const owner = await ownerNameParts(ownerUserId);
       const roleId = crypto.randomUUID();
       await translatingUniqueViolations(() =>
         db.batch([
+          db.insert(ownerAccounts).values({
+            id: row.accountId,
+            ownerUserId,
+            plan: "basic",
+            status: "trial",
+            maxLocalesOverride: null,
+            createdAt: row.createdAt,
+            updatedAt: row.updatedAt,
+          }),
           db.insert(restaurants).values(row),
           db.insert(roles).values({
             id: roleId,
-            restaurantId: row.id,
+            accountId: row.accountId,
             name: OWNER_ROLE_NAME,
             isSystem: true,
             active: true,
@@ -143,32 +217,27 @@ export function createRestaurantsRepository(d1: D1Database): RestaurantsReposito
           }),
           db.insert(restaurantMembers).values({
             id: crypto.randomUUID(),
-            restaurantId: row.id,
-            userId: row.ownerId,
+            accountId: row.accountId,
+            userId: ownerUserId,
             roleId,
             firstName: owner.firstName,
             lastName: owner.lastName,
             isOwner: true,
+            allLocales: true,
             createdAt: row.createdAt,
             updatedAt: row.updatedAt,
           }),
-          db.insert(restaurantAppearance).values({ restaurantId: row.id, updatedAt: row.updatedAt }),
-          db.insert(restaurantSettings).values({ restaurantId: row.id, updatedAt: row.updatedAt }),
-          db.insert(restaurantPaymentMethods).values({
-            restaurantId: row.id,
-            method: "cash",
-            enabled: true,
-            alias: null,
-            holderName: null,
-          }),
-          db.insert(restaurantPaymentMethods).values({
-            restaurantId: row.id,
-            method: "transfer",
-            enabled: false,
-            alias: null,
-            holderName: null,
-          }),
+          ...localeChildStatements(row),
         ]),
+      );
+      const inserted = await findById(row.id);
+      if (!inserted) throw new Error("Restaurant disappeared right after insert");
+      return inserted;
+    },
+
+    async insertAdditional(row) {
+      await translatingUniqueViolations(() =>
+        db.batch([db.insert(restaurants).values(row), ...localeChildStatements(row)]),
       );
       const inserted = await findById(row.id);
       if (!inserted) throw new Error("Restaurant disappeared right after insert");
@@ -187,14 +256,14 @@ export function createRestaurantsRepository(d1: D1Database): RestaurantsReposito
       return writeAppearance(id, changes, updatedAt);
     },
 
-    async updatePlan(id, plan, updatedAt) {
+    async updatePlan(accountId, restaurantId, plan, updatedAt) {
       const written = await db
-        .update(restaurants)
+        .update(ownerAccounts)
         .set({ plan, updatedAt })
-        .where(eq(restaurants.id, id))
-        .returning({ id: restaurants.id })
+        .where(eq(ownerAccounts.id, accountId))
+        .returning({ id: ownerAccounts.id })
         .get();
-      return written ? findById(id) : null;
+      return written ? findById(restaurantId) : null;
     },
   };
 }

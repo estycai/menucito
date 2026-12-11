@@ -92,12 +92,12 @@ describe("POST /api/restaurants", () => {
     expect((await client.request("/api/restaurants/me")).status).toBe(404);
   });
 
-  it("answers 409 ALREADY_HAS_RESTAURANT on a second restaurant (scenario 8)", async () => {
+  it("answers 403 PLAN_LIMIT on a second restaurant when on the Free plan", async () => {
     const client = await loggedInClient();
     expect((await client.post("/api/restaurants", validBody())).status).toBe(201);
     const res = await client.post("/api/restaurants", validBody());
-    expect(res.status).toBe(409);
-    expect(await errorCode(res)).toBe("ALREADY_HAS_RESTAURANT");
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: { code: "PLAN_LIMIT", limit: "locales" } });
   });
 
   it.each([
@@ -310,13 +310,20 @@ describe("restaurants service (no database)", () => {
 
   function fakeRepository(insertError?: Error): RestaurantsRepository {
     return {
-      findByOwner: async () => null,
+      findAccountById: async () => null,
+      findAccountByOwnerUserId: async () => null,
+      listByAccount: async () => [],
+      countByAccount: async () => 0,
       findById: async () => null,
       isMember: async () => false,
       findBySlug: async () => null,
-      insert: async (row) => {
+      insertFirst: async (_ownerUserId, row) => {
         if (insertError) throw insertError;
-        return { plan: "basic", status: "trial", ...row } as Awaited<ReturnType<RestaurantsRepository["insert"]>>;
+        return { plan: "basic", status: "trial", ...row } as Awaited<ReturnType<RestaurantsRepository["insertFirst"]>>;
+      },
+      insertAdditional: async (row) => {
+        if (insertError) throw insertError;
+        return { plan: "basic", status: "trial", ...row } as Awaited<ReturnType<RestaurantsRepository["insertAdditional"]>>;
       },
       updateLogoUrl: async () => null,
       updateCoverUrl: async () => null,
@@ -331,7 +338,7 @@ describe("restaurants service (no database)", () => {
   });
 
   it("maps an owner UNIQUE violation to AlreadyHasRestaurantError", async () => {
-    const service = createRestaurantsService(fakeRepository(new UniqueViolationError("owner_id")));
+    const service = createRestaurantsService(fakeRepository(new UniqueViolationError("owner_user_id")));
     await expect(service.create("user-1", input)).rejects.toMatchObject({ code: "ALREADY_HAS_RESTAURANT" });
   });
 

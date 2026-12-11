@@ -8,8 +8,8 @@ interface ModalProps {
   /** Called for every way of closing: the X, Escape and a click on the backdrop. */
   onClose: () => void;
   children: ReactNode;
-  /** `md` is a form (550 px); `sm` a short confirmation (440 px). */
-  size?: "sm" | "md";
+  /** `lg` is a two-column form (780 px); `md` a standard form (550 px); `sm` a short confirmation (440 px). */
+  size?: "sm" | "md" | "lg";
 }
 
 /**
@@ -35,7 +35,7 @@ export function Modal({ title, onClose, children, size = "md" }: ModalProps) {
       {...backdropClose}
       className={cn(
         "fixed inset-0 m-auto h-fit max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl border border-line bg-white p-5 text-ink shadow-2xl backdrop:bg-black/40 open:block sm:p-6",
-        size === "sm" ? "max-w-[440px]" : "max-w-[550px]",
+        size === "sm" ? "max-w-[440px]" : size === "lg" ? "max-w-[780px]" : "max-w-[550px]",
       )}
     >
       <div className="flex flex-col gap-5">

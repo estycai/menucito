@@ -1,9 +1,12 @@
 import {
   checkSlug,
+  maxLocalesFor,
   normalizeArWhatsapp,
   planLimitsFor,
   type Access,
+  type CreateLocaleInput,
   type CreateRestaurantInput,
+  type LocaleSummary,
   type MyRestaurant,
   type PlanId,
   type PlanLimits,
@@ -13,12 +16,20 @@ import {
 } from "@menucito/shared";
 import type { RestaurantRow } from "../db/schema";
 import type { MemberContext } from "../env";
+import { createMembersRepository } from "../repositories/members";
 import {
   UniqueViolationError,
   createRestaurantsRepository,
   type RestaurantsRepository,
 } from "../repositories/restaurants";
-import { DomainError, PlanFeatureError, RestaurantNotFoundError, ValidationError } from "./errors";
+import { DomainError, PlanFeatureError, PlanLimitError, RestaurantNotFoundError, ValidationError } from "./errors";
+
+export class OwnerOnlyError extends DomainError {
+  readonly code = "OWNER_ONLY";
+  constructor() {
+    super("Solo el dueño del local puede hacer esto");
+  }
+}
 
 export class SlugTakenError extends DomainError {
   readonly code = "SLUG_TAKEN";
@@ -63,16 +74,27 @@ function toRestaurant(row: RestaurantRow): Restaurant {
   };
 }
 
+export type AccessibleLocalesLoader = (memberId: string, accountId: string, allLocales: boolean) => Promise<LocaleSummary[]>;
+
 export function createRestaurantsService(
   repository: RestaurantsRepository,
   /** Plan limits lookup; injectable so tests can simulate other plans. */
   limitsFor: (plan: string) => PlanLimits = planLimitsFor,
+  loadAccessibleLocales?: AccessibleLocalesLoader,
 ) {
   return {
-    /** The member's restaurant with what the member can do in it (`access`). */
+    /** The active locale plus member access, account quota and the locales this member can open. */
     async getMine(member: MemberContext): Promise<MyRestaurant> {
-      const row = await repository.findById(member.restaurantId);
-      if (!row) throw new RestaurantNotFoundError();
+      const [row, account, allLocales] = await Promise.all([
+        repository.findById(member.restaurantId),
+        repository.findAccountById(member.accountId),
+        repository.listByAccount(member.accountId),
+      ]);
+      if (!row || !account) throw new RestaurantNotFoundError();
+      const locales =
+        member.allLocales || !loadAccessibleLocales
+          ? allLocales
+          : await loadAccessibleLocales(member.memberId, member.accountId, false);
       const access: Access = {
         memberId: member.memberId,
         isOwner: member.isOwner,
@@ -82,7 +104,17 @@ export function createRestaurantsService(
         // An inactive member keeps no permissions in what the admin sees, whatever its role says.
         permissions: member.active ? [...member.permissions] : [],
       };
-      return { ...toRestaurant(row), access };
+      return {
+        ...toRestaurant(row),
+        access,
+        locales,
+        account: {
+          plan: account.plan,
+          maxLocales: maxLocalesFor(account),
+          localesCount: allLocales.length,
+        },
+        isOwner: member.isOwner,
+      };
     },
 
     /** Colors need the `customColors` plan feature (403 even for `null`). */
@@ -109,39 +141,38 @@ export function createRestaurantsService(
     },
 
     /**
-     * Sets the plan of the owner's restaurant, for free. Only a testing aid until payments exist, so it
+     * Sets the plan of the owner's account, for free. Only a testing aid until payments exist, so it
      * is refused with `PlanSwitchDisabledError` unless `options.enabled`. Choosing the current plan is a
-     * no-op. Products are never touched: a downgrade only affects the creation limit.
+     * no-op. Existing products and locales are never touched on a downgrade.
      */
-    async changePlan(restaurantId: string, plan: PlanId, options: { enabled: boolean }): Promise<Restaurant> {
+    async changePlan(accountId: string, restaurantId: string, plan: PlanId, options: { enabled: boolean }): Promise<Restaurant> {
       if (!options.enabled) throw new PlanSwitchDisabledError();
       const current = await repository.findById(restaurantId);
-      if (!current) throw new RestaurantNotFoundError();
+      if (!current || current.accountId !== accountId) throw new RestaurantNotFoundError();
       if (current.plan === plan) return toRestaurant(current);
-      const updated = await repository.updatePlan(current.id, plan, new Date());
+      const updated = await repository.updatePlan(accountId, current.id, plan, new Date());
       if (!updated) throw new RestaurantNotFoundError();
       return toRestaurant(updated);
     },
 
     /**
-     * Creates the owner's restaurant. `input` must already be validated with `createRestaurantSchema`.
-     * Slug and owner uniqueness are enforced by the database, so concurrent requests still get a
-     * domain error instead of a duplicate.
+     * Onboarding: creates the owner's account and first locale. `input` must already be validated with
+     * `createRestaurantSchema`. Slug and owner uniqueness are enforced by the database.
      */
-    async create(ownerId: string, input: CreateRestaurantInput): Promise<Restaurant> {
+    async create(ownerUserId: string, input: CreateRestaurantInput): Promise<Restaurant> {
       const whatsapp = normalizeArWhatsapp(input.whatsapp);
       if (!whatsapp) throw new InvalidRestaurantError("Invalid WhatsApp number");
 
-      // A user who is a member of any restaurant (as owner or staff) cannot open another one.
-      if ((await repository.findByOwner(ownerId)) || (await repository.isMember(ownerId))) {
+      if ((await repository.findAccountByOwnerUserId(ownerUserId)) || (await repository.isMember(ownerUserId))) {
         throw new AlreadyHasRestaurantError();
       }
 
       const now = new Date();
       try {
-        const row = await repository.insert({
+        const row = await repository.insertFirst(ownerUserId, {
           id: crypto.randomUUID(),
-          ownerId,
+          ownerId: ownerUserId,
+          accountId: crypto.randomUUID(),
           slug: input.slug,
           name: input.name,
           whatsapp,
@@ -158,12 +189,68 @@ export function createRestaurantsService(
         throw error;
       }
     },
+
+    /**
+     * What `POST /api/restaurants` does for this user: `null` means onboarding (no account and no
+     * membership yet); otherwise the owner's account id, where a new locale is added. Staff of an
+     * account cannot add locales (403 `OWNER_ONLY`).
+     */
+    async creatorAccountOf(userId: string): Promise<string | null> {
+      const account = await repository.findAccountByOwnerUserId(userId);
+      if (account) return account.id;
+      if (await repository.isMember(userId)) throw new OwnerOnlyError();
+      return null;
+    },
+
+    /**
+     * Adds a new empty locale to an existing owner account, enforcing `maxLocalesFor(account)`.
+     * `input` must already be validated with `createLocaleSchema`.
+     */
+    async createLocale(accountId: string, input: CreateLocaleInput): Promise<Restaurant> {
+      const whatsapp = normalizeArWhatsapp(input.whatsapp);
+      if (!whatsapp) throw new InvalidRestaurantError("Invalid WhatsApp number");
+
+      const [account, currentCount] = await Promise.all([
+        repository.findAccountById(accountId),
+        repository.countByAccount(accountId),
+      ]);
+      if (!account) throw new RestaurantNotFoundError();
+
+      const maxLocales = account.maxLocalesOverride ?? limitsFor(account.plan).maxLocales;
+      if (maxLocales !== null && currentCount >= maxLocales) {
+        throw new PlanLimitError(
+          `Tu plan permite hasta ${maxLocales} ${maxLocales === 1 ? "local" : "locales"}`,
+          "locales",
+        );
+      }
+
+      const now = new Date();
+      try {
+        const row = await repository.insertAdditional({
+          id: crypto.randomUUID(),
+          ownerId: account.ownerUserId,
+          accountId,
+          slug: input.slug,
+          name: input.name,
+          whatsapp,
+          delivery: true,
+          takeaway: true,
+          createdAt: now,
+          updatedAt: now,
+        });
+        return toRestaurant(row);
+      } catch (error) {
+        if (error instanceof UniqueViolationError && error.column === "slug") throw new SlugTakenError();
+        throw error;
+      }
+    },
   };
 }
 
 export type RestaurantsService = ReturnType<typeof createRestaurantsService>;
 
-/** Wires the service with its D1-backed repository. */
+/** Wires the service with its D1-backed repositories. */
 export function restaurantsServiceFor(db: D1Database): RestaurantsService {
-  return createRestaurantsService(createRestaurantsRepository(db));
+  const membersRepo = createMembersRepository(db);
+  return createRestaurantsService(createRestaurantsRepository(db), planLimitsFor, membersRepo.listAccessibleLocales);
 }

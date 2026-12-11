@@ -2,19 +2,19 @@ import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { BrandLogo } from "@/components/BrandLogo";
 import { ProBadge } from "@/components/ProBadge";
-import { RestaurantAvatar } from "@/components/RestaurantAvatar";
 import { NO_SECTIONS_MESSAGE } from "@/components/NoAccess";
+import { LocaleSwitcher } from "@/components/shell/LocaleSwitcher";
 import { activeNavItem, visibleNavItems } from "@/lib/nav";
 import { planName } from "@/lib/plans";
 import { useMyRestaurant } from "@/lib/restaurant";
-import { useSignOut } from "@/lib/session";
+import { useSession, useSignOut } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 const itemClass =
   "flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-md px-3 text-left text-[15px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 
 /**
- * Panel navigation: wordmark, restaurant card, sections and "Cerrar sesión".
+ * Panel navigation: wordmark, locale switcher card, sections, account summary and "Cerrar sesión".
  * Rendered once in the desktop sidebar and once in the mobile drawer.
  */
 export function NavPanel({
@@ -29,10 +29,12 @@ export function NavPanel({
   const { pathname } = useLocation();
   // `RequireRestaurant` guarantees the restaurant is loaded.
   const { data: restaurant } = useMyRestaurant();
+  const { data: session } = useSession();
   const signOut = useSignOut();
   const active = activeNavItem(pathname);
   // Only the sections the member may open (spec 12, scenario 39).
   const items = visibleNavItems(restaurant?.access);
+  const userName = session?.user.name?.trim() || session?.user.email || "";
 
   return (
     <nav aria-label="Panel" className="flex h-full min-h-0 flex-col gap-4 p-4">
@@ -41,15 +43,7 @@ export function NavPanel({
         {headerAction}
       </div>
 
-      {restaurant && (
-        <div className="flex items-center gap-3 rounded-xl bg-addon p-3">
-          <RestaurantAvatar name={restaurant.name} logoUrl={restaurant.logoUrl} size="sm" />
-          <div className="flex min-w-0 flex-col">
-            <b className="truncate text-sm">{restaurant.name}</b>
-            <span className="text-xs text-muted">Plan {planName(restaurant.plan)}</span>
-          </div>
-        </div>
-      )}
+      {restaurant && <LocaleSwitcher restaurant={restaurant} variant="sidebar" onSwitch={onNavigate} />}
 
       <ul className="m-0 flex min-h-0 flex-1 list-none flex-col gap-1 overflow-y-auto p-0">
         {items.length === 0 && (
@@ -78,14 +72,24 @@ export function NavPanel({
         })}
       </ul>
 
-      <button
-        type="button"
-        disabled={signOut.isPending}
-        onClick={() => signOut.mutate()}
-        className={cn(itemClass, "text-muted hover:bg-bg disabled:pointer-events-none disabled:opacity-60")}
-      >
-        Cerrar sesión
-      </button>
+      <div className="flex flex-col gap-1 border-t border-line pt-3">
+        {restaurant && (
+          <div className="flex flex-col px-3 pb-1">
+            {userName && <span className="truncate text-sm font-bold text-ink">{userName}</span>}
+            <span className="truncate text-xs text-muted">
+              {restaurant.access.role.name} · Plan {planName(restaurant.account.plan)}
+            </span>
+          </div>
+        )}
+        <button
+          type="button"
+          disabled={signOut.isPending}
+          onClick={() => signOut.mutate()}
+          className={cn(itemClass, "text-muted hover:bg-bg disabled:pointer-events-none disabled:opacity-60")}
+        >
+          Cerrar sesión
+        </button>
+      </div>
     </nav>
   );
 }

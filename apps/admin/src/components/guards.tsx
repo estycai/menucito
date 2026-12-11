@@ -2,8 +2,9 @@ import { Navigate, Outlet } from "react-router";
 import type { PermissionKey } from "@menucito/shared";
 import { MemberInactive } from "@/components/MemberInactive";
 import { NoAccess } from "@/components/NoAccess";
+import { NoLocales } from "@/components/NoLocales";
 import { useAccess } from "@/lib/access";
-import { useMyRestaurant } from "@/lib/restaurant";
+import { ApiError, useActiveRestaurantId, useMyRestaurant } from "@/lib/restaurant";
 import { useSession } from "@/lib/session";
 
 function Loading() {
@@ -18,12 +19,16 @@ function LoadError() {
   );
 }
 
-/** Redirects to /login when there is no session. */
+/**
+ * Redirects to /login when there is no session. The app tree is keyed by the tab's active locale, so
+ * switching locales remounts every screen instead of leaving one on the previous locale's data (spec 20a).
+ */
 export function RequireAuth() {
   const { data: session, isPending } = useSession();
+  const activeRestaurantId = useActiveRestaurantId();
   if (isPending) return <Loading />;
   if (!session) return <Navigate to="/login" replace />;
-  return <Outlet />;
+  return <Outlet key={activeRestaurantId ?? "no-locale"} />;
 }
 
 /** Login/sign-up pages: logged-in users go straight to the app. */
@@ -39,8 +44,9 @@ export function GuestOnly() {
  * their own screen (the API answers 403 `MEMBER_INACTIVE` to everything else). Use inside `RequireAuth`.
  */
 export function RequireRestaurant() {
-  const { data: restaurant, isPending, isError } = useMyRestaurant();
+  const { data: restaurant, isPending, isError, error } = useMyRestaurant();
   if (isPending) return <Loading />;
+  if (error instanceof ApiError && error.code === "NO_LOCALES") return <NoLocales />;
   if (isError) return <LoadError />;
   if (!restaurant) return <Navigate to="/onboarding" replace />;
   if (!restaurant.access.active) return <MemberInactive />;
@@ -68,8 +74,9 @@ export function RequireCourier() {
 
 /** Onboarding: users who already have a restaurant go to /. Use inside `RequireAuth`. */
 export function RequireNoRestaurant() {
-  const { data: restaurant, isPending, isError } = useMyRestaurant();
+  const { data: restaurant, isPending, isError, error } = useMyRestaurant();
   if (isPending) return <Loading />;
+  if (error instanceof ApiError && error.code === "NO_LOCALES") return <Navigate to="/" replace />;
   if (isError) return <LoadError />;
   if (restaurant) return <Navigate to="/" replace />;
   return <Outlet />;

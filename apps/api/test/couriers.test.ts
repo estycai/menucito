@@ -78,6 +78,8 @@ async function addMember(
     password: TEST_PASSWORD,
     roleId: role.id,
     isCourier: options.isCourier ?? false,
+    allLocales: false,
+    restaurantIds: [owner.restaurantId],
   });
   expect(res.status).toBe(201);
   const member = (await res.json()) as { id: string };
