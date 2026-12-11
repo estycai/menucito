@@ -1,13 +1,15 @@
-import { useState, type ChangeEvent } from "react";
+import { useId, useState, type ChangeEvent } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
+  DEFAULT_COPY_LOCALE_ITEMS,
   RESTAURANT_MESSAGES,
   createLocaleSchema,
   slugSchema,
   slugify,
+  type CopyLocaleItem,
   type CreateLocaleInput,
   type SlugUnavailableReason,
 } from "@menucito/shared";
@@ -22,6 +24,7 @@ import {
   SLUG_AVAILABILITY_KEY,
   slugAvailabilityOptions,
   useCreateLocale,
+  useMyRestaurant,
   useSlugAvailability,
 } from "@/lib/restaurant";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
@@ -35,12 +38,30 @@ const UNAVAILABLE_MESSAGES: Record<SlugUnavailableReason, string> = {
   taken: RESTAURANT_MESSAGES.slugTaken,
 };
 
+const COPY_ITEM_OPTIONS: readonly { key: CopyLocaleItem; label: string; hint: string }[] = [
+  { key: "menu", label: "Menú", hint: "Categorías, productos y fotos" },
+  { key: "hours", label: "Horarios", hint: "Días y franjas de atención" },
+  { key: "appearance", label: "Apariencia", hint: "Logo, portada y colores" },
+  { key: "payments", label: "Medios de pago", hint: "Efectivo, transferencia y alias" },
+  { key: "orderSettings", label: "Ajustes de pedidos", hint: "Mensajes y mínimo de compra" },
+  { key: "deliveryZones", label: "Delivery y zonas", hint: "Depende de la dirección" },
+  { key: "customerTags", label: "Etiquetas de clientes", hint: "Solo etiquetas, sin clientes" },
+];
+
+const selectClass =
+  "box-border h-12 w-full min-w-0 rounded-xl border border-line bg-white px-3 text-base text-ink outline-none focus:border-primary focus:ring-2 focus:ring-primary/20";
+
 type SlugStatus = { tone: "success" | "error" | "muted"; text: string } | null;
 
 export function AddLocaleDialog({ onClose, onCreated }: { onClose: () => void; onCreated?: () => void }) {
   const queryClient = useQueryClient();
+  const { data: currentRestaurant } = useMyRestaurant();
   const createLocale = useCreateLocale();
+  const copySelectId = useId();
+  const locales = currentRestaurant?.locales ?? [];
   const [slugEditedByUser, setSlugEditedByUser] = useState(false);
+  const [copySourceId, setCopySourceId] = useState<string>(() => currentRestaurant?.id ?? locales[0]?.id ?? "");
+  const [copyItems, setCopyItems] = useState<CopyLocaleItem[]>(() => [...DEFAULT_COPY_LOCALE_ITEMS]);
 
   const {
     register,
@@ -74,6 +95,10 @@ export function AddLocaleDialog({ onClose, onCreated }: { onClose: () => void; o
     return { tone: "error", text: UNAVAILABLE_MESSAGES[availability.data.reason ?? "taken"] };
   }
 
+  function toggleCopyItem(item: CopyLocaleItem, checked: boolean) {
+    setCopyItems((prev) => (checked ? (prev.includes(item) ? prev : [...prev, item]) : prev.filter((x) => x !== item)));
+  }
+
   async function onValid(values: CreateLocaleInput) {
     const check = await queryClient.fetchQuery(slugAvailabilityOptions(values.slug)).catch(() => null);
     if (check && !check.available) {
@@ -81,8 +106,13 @@ export function AddLocaleDialog({ onClose, onCreated }: { onClose: () => void; o
       return;
     }
 
+    const payload: CreateLocaleInput =
+      copySourceId && copyItems.length > 0
+        ? { ...values, copyFrom: { restaurantId: copySourceId, items: copyItems } }
+        : { name: values.name, slug: values.slug, whatsapp: values.whatsapp };
+
     try {
-      const created = await createLocale.mutateAsync(values);
+      const created = await createLocale.mutateAsync(payload);
       toast.success(`Creamos ${created.name}.`);
       onCreated?.();
       onClose();
@@ -167,6 +197,57 @@ export function AddLocaleDialog({ onClose, onCreated }: { onClose: () => void; o
           error={errors.whatsapp?.message}
           {...register("whatsapp")}
         />
+
+        {locales.length > 0 && (
+          <div className="flex flex-col gap-2.5 border-t border-line pt-4">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor={copySelectId}>Copiar de</Label>
+              <select
+                id={copySelectId}
+                value={copySourceId}
+                onChange={(event) => setCopySourceId(event.target.value)}
+                className={selectClass}
+              >
+                <option value="">No copiar nada</option>
+                {locales.map((locale) => (
+                  <option key={locale.id} value={locale.id}>
+                    {locale.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {copySourceId !== "" && (
+              <>
+                <div className="grid grid-cols-1 gap-2 rounded-xl border border-line bg-bg/40 p-3 sm:grid-cols-2">
+                  {COPY_ITEM_OPTIONS.map((option) => {
+                    const checked = copyItems.includes(option.key);
+                    return (
+                      <label
+                        key={option.key}
+                        className="flex min-h-10 cursor-pointer items-start gap-2.5 rounded-lg p-1.5 text-sm hover:bg-white"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(event) => toggleCopyItem(option.key, event.target.checked)}
+                          className="mt-0.5 size-4 shrink-0 accent-primary"
+                        />
+                        <span className="flex min-w-0 flex-col">
+                          <span className="font-bold text-ink">{option.label}</span>
+                          <span className="text-xs text-muted">{option.hint}</span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <p className="m-0 text-xs text-muted">
+                  Se copia una sola vez. La dirección, clientes, pedidos, cajas y la conexión de WhatsApp no se copian.
+                </p>
+              </>
+            )}
+          </div>
+        )}
 
         {errors.root?.message && <Notice tone="error">{errors.root.message}</Notice>}
 

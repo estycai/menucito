@@ -7,6 +7,7 @@ export * from "./delivery";
 export * from "./delivery-coverage";
 export * from "./hours";
 export * from "./media";
+export * from "./menu-copy";
 export * from "./order";
 export * from "./order-messages";
 export * from "./orders";

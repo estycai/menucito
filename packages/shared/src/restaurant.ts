@@ -103,8 +103,38 @@ export function normalizeArWhatsapp(input: string): string | null {
   return digits.length === 10 ? `549${digits}` : null;
 }
 
-/** Core fields for adding a new locale (same validations as onboarding, without delivery checkboxes). */
-export const createLocaleSchema = z.object({
+/** Selectable sections when copying from an existing locale on "Agregar local" (spec 20b). */
+export const COPY_LOCALE_ITEMS = [
+  "menu",
+  "hours",
+  "appearance",
+  "payments",
+  "orderSettings",
+  "deliveryZones",
+  "customerTags",
+] as const;
+
+export type CopyLocaleItem = (typeof COPY_LOCALE_ITEMS)[number];
+
+/** Checked by default on "Agregar local": everything except delivery zones and customer tags (spec 20b, story 3). */
+export const DEFAULT_COPY_LOCALE_ITEMS: readonly CopyLocaleItem[] = [
+  "menu",
+  "hours",
+  "appearance",
+  "payments",
+  "orderSettings",
+];
+
+export const copyLocaleItemsSchema = z.enum(COPY_LOCALE_ITEMS);
+
+export const copyFromSchema = z.object({
+  restaurantId: z.string().min(1),
+  items: z.array(copyLocaleItemsSchema).transform((items) => [...new Set(items)]),
+});
+
+export type CopyFromInput = z.infer<typeof copyFromSchema>;
+
+const baseLocaleFields = {
   name: z
     .string()
     .trim()
@@ -116,12 +146,19 @@ export const createLocaleSchema = z.object({
     .trim()
     .min(1, RESTAURANT_MESSAGES.whatsappRequired)
     .refine((value) => normalizeArWhatsapp(value) !== null, RESTAURANT_MESSAGES.whatsappInvalid),
+};
+
+/** Core fields for adding a new locale (same validations as onboarding, plus optional `copyFrom`). */
+export const createLocaleSchema = z.object({
+  ...baseLocaleFields,
+  copyFrom: copyFromSchema.optional(),
 });
 
 export type CreateLocaleInput = z.infer<typeof createLocaleSchema>;
 
-export const createRestaurantSchema = createLocaleSchema
-  .extend({
+export const createRestaurantSchema = z
+  .object({
+    ...baseLocaleFields,
     delivery: z.boolean(),
     takeaway: z.boolean(),
   })

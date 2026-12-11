@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import {
   PRODUCT_PHOTO_MAX_BYTES,
   createProductSchema,
+  productCopySchema,
   replaceIngredientsSchema,
   updateProductSchema,
 } from "@menucito/shared";
@@ -9,6 +10,7 @@ import type { AppEnv } from "../env";
 import { requirePermission, requireMember } from "../middleware/require-member";
 import { requireSession } from "../middleware/require-session";
 import { catalogServiceFor } from "../services/catalog";
+import { menuTransferServiceFor } from "../services/menu-transfer";
 import { domainErrorHandler, parseJsonBody, readUploadedFile, uploadBodyLimit } from "./http";
 
 /** Products of the session's restaurant and their photos. */
@@ -66,6 +68,17 @@ export const productsRoutes = new Hono<AppEnv>()
   .delete("/:id/photo", requirePermission("menu.edit"), async (c) => {
     await catalogServiceFor(c.env.DB, c.env.MEDIA).removeProductPhoto(c.get("member").restaurantId, c.req.param("id"));
     return c.body(null, 204);
+  })
+
+  .post("/:id/copy-to", requirePermission("menu.edit"), async (c) => {
+    const body = await parseJsonBody(c, productCopySchema);
+    if ("response" in body) return body.response;
+    const result = await menuTransferServiceFor(c.env.DB, c.env.MEDIA).copyProductTo(
+      c.get("member"),
+      c.req.param("id"),
+      body.data,
+    );
+    return c.json(result);
   })
 
   .onError(domainErrorHandler("products"));

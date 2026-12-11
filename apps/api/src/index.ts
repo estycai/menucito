@@ -10,6 +10,7 @@ import { deliveriesRoutes } from "./routes/deliveries";
 import { integrationsRoutes } from "./routes/integrations";
 import { mediaRoutes } from "./routes/media";
 import { membersRoutes } from "./routes/members";
+import { menuRoutes } from "./routes/menu";
 import { orderMessagesRoutes } from "./routes/order-messages";
 import { ordersRoutes } from "./routes/orders";
 import { productsRoutes } from "./routes/products";
@@ -37,6 +38,7 @@ app.on(["GET", "POST"], "/api/auth/*", (c) => {
 app.route("/api/restaurants", restaurantsRoutes);
 app.route("/api/categories", categoriesRoutes);
 app.route("/api/products", productsRoutes);
+app.route("/api/menu", menuRoutes);
 app.route("/api/media", mediaRoutes);
 app.route("/api/orders", ordersRoutes);
 app.route("/api/order-messages", orderMessagesRoutes);

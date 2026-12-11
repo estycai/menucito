@@ -4,15 +4,25 @@ import type {
   Category,
   CreateProductInput,
   Ingredient,
+  MenuCopyCounts,
+  MenuExportInput,
+  MenuExportResponse,
+  MenuImportInput,
   Product,
+  ProductCopyInput,
+  ProductCopyResponse,
   ProductPhotoUploadResult,
   ReplaceIngredientsResult,
+  TransferTarget,
+  TransferTargetCategory,
+  TransferTargetsResponse,
   UpdateProductInput,
 } from "@menucito/shared";
-import { api } from "./restaurant";
+import { api, useActiveRestaurantId } from "./restaurant";
 import { useSession } from "./session";
 
 export const CATALOG_KEY = ["catalog"] as const;
+export const TRANSFER_TARGETS_KEY = ["menu", "transfer-targets"] as const;
 
 /** Catalog query key of the logged-in user; product queries live under it so one invalidation refreshes all. */
 function useCatalogKey(): QueryKey {
@@ -174,4 +184,81 @@ export function useToggleAvailability() {
       })),
     }),
   );
+}
+
+/** Accessible sibling locales for Import/Export menu and single-product "Llevar a otro local" (spec 20b). */
+export function useTransferTargets(productId?: string, enabled = true) {
+  const { data: session } = useSession();
+  const activeRestaurantId = useActiveRestaurantId();
+  const query = productId ? `?productId=${encodeURIComponent(productId)}` : "";
+  return useQuery({
+    queryKey: [...TRANSFER_TARGETS_KEY, session?.user.id, activeRestaurantId, productId ?? null],
+    enabled: Boolean(session?.user.id) && enabled,
+    queryFn: () => api<TransferTargetsResponse>(`/api/menu/transfer-targets${query}`),
+  });
+}
+
+function useMenuTransferMutation<TVariables, TResult>(mutationFn: (variables: TVariables) => Promise<TResult>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: CATALOG_KEY });
+      void queryClient.invalidateQueries({ queryKey: TRANSFER_TARGETS_KEY });
+    },
+  });
+}
+
+export function useImportMenu() {
+  return useMenuTransferMutation((input: MenuImportInput) =>
+    api<MenuCopyCounts>("/api/menu/import", jsonBody("POST", input)),
+  );
+}
+
+export function useExportMenu() {
+  return useMenuTransferMutation((input: MenuExportInput) =>
+    api<MenuExportResponse>("/api/menu/export", jsonBody("POST", input)),
+  );
+}
+
+export function useCopyProductTo() {
+  return useMenuTransferMutation(({ productId, ...input }: ProductCopyInput & { productId: string }) =>
+    api<ProductCopyResponse>(`/api/products/${productId}/copy-to`, jsonBody("POST", input)),
+  );
+}
+
+/** Short note describing how a target locale's menu looks right now (spec 20b, story 9). */
+export function formatTargetMenuSummary(categories: readonly TransferTargetCategory[]): string {
+  if (categories.length === 0) return "Menú vacío";
+  if (categories.length === 1) return `Ya tiene ${categories[0]!.name}`;
+  if (categories.length === 2) return `Ya tiene ${categories[0]!.name} y ${categories[1]!.name}`;
+  return `Ya tiene ${categories[0]!.name}, ${categories[1]!.name} y ${categories.length - 2} más`;
+}
+
+/** Pre-flight note shown under each destination locale in "Llevar a otro local" (spec 20b, story 13). */
+export function formatProductTargetNote(target: TransferTarget, categoryName: string): string {
+  switch (target.status) {
+    case "paused":
+      return "Pausado";
+    case "exists":
+      return "Ya existe un producto con ese nombre";
+    case "missingCategory":
+      return `No tiene la categoría ${target.missingCategoryName ?? categoryName}: la creamos`;
+    case "ok":
+      return `Listo para agregar en ${categoryName}`;
+  }
+}
+
+/** Footer summary shown in the Import/Export modal ("3 categorías a EbBurger Zona 2"). */
+export function formatTransferFooterSummary(
+  mode: "import" | "export",
+  categoryCount: number,
+  localeNames: readonly string[],
+): string {
+  if (categoryCount === 0 || localeNames.length === 0) return "";
+  const cats = categoryCount === 1 ? "1 categoría" : `${categoryCount} categorías`;
+  if (mode === "import") return `${cats} desde ${localeNames[0]}`;
+  if (localeNames.length === 1) return `${cats} a ${localeNames[0]}`;
+  if (localeNames.length === 2) return `${cats} a ${localeNames[0]} y ${localeNames[1]}`;
+  return `${cats} a ${localeNames.length} locales`;
 }

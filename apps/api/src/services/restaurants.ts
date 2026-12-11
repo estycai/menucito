@@ -23,6 +23,7 @@ import {
   type RestaurantsRepository,
 } from "../repositories/restaurants";
 import { DomainError, PlanFeatureError, PlanLimitError, RestaurantNotFoundError, ValidationError } from "./errors";
+import { menuTransferServiceFor, type InitialLocaleCopier } from "./menu-transfer";
 
 export class OwnerOnlyError extends DomainError {
   readonly code = "OWNER_ONLY";
@@ -81,6 +82,7 @@ export function createRestaurantsService(
   /** Plan limits lookup; injectable so tests can simulate other plans. */
   limitsFor: (plan: string) => PlanLimits = planLimitsFor,
   loadAccessibleLocales?: AccessibleLocalesLoader,
+  initialCopier?: InitialLocaleCopier,
 ) {
   return {
     /** The active locale plus member access, account quota and the locales this member can open. */
@@ -224,9 +226,14 @@ export function createRestaurantsService(
         );
       }
 
+      if (input.copyFrom && initialCopier) {
+        await initialCopier.validateBeforeCreate(accountId, account.plan, input.copyFrom);
+      }
+
       const now = new Date();
+      let row: RestaurantRow;
       try {
-        const row = await repository.insertAdditional({
+        row = await repository.insertAdditional({
           id: crypto.randomUUID(),
           ownerId: account.ownerUserId,
           accountId,
@@ -238,19 +245,25 @@ export function createRestaurantsService(
           createdAt: now,
           updatedAt: now,
         });
-        return toRestaurant(row);
       } catch (error) {
         if (error instanceof UniqueViolationError && error.column === "slug") throw new SlugTakenError();
         throw error;
       }
+
+      if (input.copyFrom && input.copyFrom.items.length > 0 && initialCopier) {
+        await initialCopier.copyIntoNewLocale(input.copyFrom.restaurantId, row.id, input.copyFrom.items);
+        row = (await repository.findById(row.id)) ?? row;
+      }
+      return toRestaurant(row);
     },
   };
 }
 
 export type RestaurantsService = ReturnType<typeof createRestaurantsService>;
 
-/** Wires the service with its D1-backed repositories. */
-export function restaurantsServiceFor(db: D1Database): RestaurantsService {
+/** Wires the service with its D1-backed repositories (and R2 media storage when `bucket` is passed). */
+export function restaurantsServiceFor(db: D1Database, bucket?: R2Bucket): RestaurantsService {
   const membersRepo = createMembersRepository(db);
-  return createRestaurantsService(createRestaurantsRepository(db), planLimitsFor, membersRepo.listAccessibleLocales);
+  const copier = bucket ? menuTransferServiceFor(db, bucket) : undefined;
+  return createRestaurantsService(createRestaurantsRepository(db), planLimitsFor, membersRepo.listAccessibleLocales, copier);
 }

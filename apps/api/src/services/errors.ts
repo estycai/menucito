@@ -44,6 +44,14 @@ export class StorePausedError extends DomainError {
   }
 }
 
+/** Destination locale is paused due to a plan downgrade (spec 20b/20c). */
+export class LocalPausedError extends DomainError {
+  readonly code = "LOCAL_PAUSED";
+  constructor(message = "Este local está pausado. Pasá a Pro para reactivarlo.") {
+    super(message);
+  }
+}
+
 /** The store is outside its opening hours and does not take orders while closed. */
 export class StoreClosedError extends DomainError {
   readonly code = "STORE_CLOSED";

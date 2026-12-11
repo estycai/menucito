@@ -4,12 +4,16 @@ import { CATALOG_MESSAGES, formatArs, type CatalogUsage, type CategoryWithProduc
 import { Notice } from "@/components/AuthLayout";
 import { CategoryNameForm } from "@/components/CategoryNameForm";
 import { FeaturedToggle } from "@/components/FeaturedToggle";
+import { CopyProductDialog } from "@/components/menu/CopyProductDialog";
+import { MenuTransferDialog, type MenuTransferMode } from "@/components/menu/MenuTransferDialog";
 import { ReorderButtons } from "@/components/ReorderButtons";
 import { Button } from "@/components/ui/button";
+import { ActionsMenu, type ActionsMenuItem } from "@/components/users/ActionsMenu";
 import {
   useCatalog,
   useCreateCategory,
   useDeleteCategory,
+  useDeleteProduct,
   useRenameCategory,
   useReorderCategories,
   useReorderProducts,
@@ -49,6 +53,8 @@ export function MenuPage() {
   const selectedId = params.get("category");
   const setSelectedId = (id: string) => setParams({ category: id }, { replace: true });
   const [creating, setCreating] = useState(false);
+  const [transferMode, setTransferMode] = useState<MenuTransferMode | null>(null);
+  const [copyingProduct, setCopyingProduct] = useState<{ product: Product; categoryName: string } | null>(null);
   const createCategory = useCreateCategory();
 
   // The editor sends us here with `state.notice` after a save or a 404 (a fresh mount). Keep it in local state, then drop it
@@ -74,6 +80,12 @@ export function MenuPage() {
   const usage = catalog?.usage;
   const atLimit = Boolean(usage && usage.maxProducts !== null && usage.products >= usage.maxProducts);
   const canCreateProduct = categories.length > 0 && !atLimit;
+  const canTransfer = canEdit && restaurant.locales.length >= 2;
+
+  const transferMenuItems: readonly ActionsMenuItem[] = [
+    { label: "Importar de otro local", onSelect: () => setTransferMode("import") },
+    { label: "Exportar a otro local", onSelect: () => setTransferMode("export") },
+  ];
 
   function newProduct() {
     // The editor falls back to the first category when none is requested.
@@ -94,7 +106,12 @@ export function MenuPage() {
           <h1 className="m-0 font-display text-[28px] font-extrabold sm:text-[32px]">Mi menú</h1>
           {usage && <span className="text-sm text-muted">{usageText(usage, restaurant.plan)}</span>}
         </div>
-        {newProductButton("hidden md:inline-flex")}
+        {(canEdit || canTransfer) && (
+          <div className="flex items-center gap-2">
+            {newProductButton("hidden md:inline-flex")}
+            {canTransfer && <ActionsMenu label="Opciones de menú" items={transferMenuItems} />}
+          </div>
+        )}
       </div>
 
       {!canEdit && <Notice tone="info">Solo podés ver el menú.</Notice>}
@@ -190,7 +207,14 @@ export function MenuPage() {
           {showAll ? (
             <div className="flex min-w-0 flex-1 flex-col gap-5">
               {categories.map((category) => (
-                <CategorySection key={category.id} category={category} categories={categories} canEdit={canEdit} />
+                <CategorySection
+                  key={category.id}
+                  category={category}
+                  categories={categories}
+                  canEdit={canEdit}
+                  canTransfer={canTransfer}
+                  onCopyProduct={(product) => setCopyingProduct({ product, categoryName: category.name })}
+                />
               ))}
             </div>
           ) : selected ? (
@@ -199,6 +223,8 @@ export function MenuPage() {
               category={selected}
               categories={categories}
               canEdit={canEdit}
+              canTransfer={canTransfer}
+              onCopyProduct={(product) => setCopyingProduct({ product, categoryName: selected.name })}
             />
           ) : (
             <section className="min-w-0 flex-1 rounded-2xl border border-line bg-white p-6">
@@ -218,6 +244,22 @@ export function MenuPage() {
           {newProductButton("w-full")}
         </div>
       )}
+
+      {transferMode && (
+        <MenuTransferDialog
+          initialMode={transferMode}
+          activeCategories={categories}
+          onClose={() => setTransferMode(null)}
+        />
+      )}
+
+      {copyingProduct && (
+        <CopyProductDialog
+          product={copyingProduct.product}
+          categoryName={copyingProduct.categoryName}
+          onClose={() => setCopyingProduct(null)}
+        />
+      )}
     </div>
   );
 }
@@ -226,15 +268,20 @@ function CategorySection({
   category,
   categories,
   canEdit,
+  canTransfer,
+  onCopyProduct,
 }: {
   category: CategoryWithProducts;
   categories: CategoryWithProducts[];
   canEdit: boolean;
+  canTransfer: boolean;
+  onCopyProduct: (product: Product) => void;
 }) {
   const [renaming, setRenaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const rename = useRenameCategory();
   const remove = useDeleteCategory();
+  const removeProduct = useDeleteProduct();
   const reorderCategories = useReorderCategories();
   const reorderProducts = useReorderProducts();
   const toggle = useToggleAvailability();
@@ -259,7 +306,7 @@ function CategorySection({
   const onActionError = () => setError("No pudimos guardar el cambio. Probá de nuevo.");
 
   return (
-    <section aria-label={category.name} className="flex min-w-0 flex-1 flex-col rounded-2xl border border-line bg-white">
+    <section aria-label={category.name} className="@container flex min-w-0 flex-1 flex-col rounded-2xl border border-line bg-white">
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-4 py-3 md:px-5">
         {canEdit && renaming ? (
           <CategoryNameForm
@@ -274,9 +321,9 @@ function CategorySection({
           />
         ) : (
           <>
-            <h2 className="m-0 min-w-0 flex-[1_1_100%] font-display text-xl font-extrabold break-words sm:flex-1">{category.name}</h2>
+            <h2 className="m-0 min-w-0 flex-[1_1_100%] font-display text-xl font-extrabold break-words @lg:flex-1">{category.name}</h2>
             {canEdit && (
-            <div className="-ml-2 flex flex-wrap items-center sm:ml-0">
+            <div className="-ml-2 flex flex-wrap items-center @lg:ml-0">
               <FeaturedToggle categoryId={category.id} categoryName={category.name} featured={category.featured} onError={onActionError} />
               <Button type="button" variant="ghost" className="min-h-11 px-3 text-sm" onClick={() => setRenaming(true)}>
                 Renombrar
@@ -327,6 +374,12 @@ function CategorySection({
                 setError(null);
                 toggle.mutate({ id: product.id, available: !product.available }, { onError: onActionError });
               }}
+              onCopyTo={canTransfer ? () => onCopyProduct(product) : undefined}
+              onDelete={() => {
+                if (!confirmDelete(product.name)) return;
+                setError(null);
+                removeProduct.mutate(product.id, { onError: onActionError });
+              }}
             />
           ))}
         </ul>
@@ -342,6 +395,8 @@ function ProductRow({
   canEdit,
   onMove,
   onToggle,
+  onCopyTo,
+  onDelete,
 }: {
   product: Product;
   /** Without `menu.edit` the availability is a label and there is no reordering. */
@@ -350,11 +405,21 @@ function ProductRow({
   isLast: boolean;
   onMove: (direction: -1 | 1) => void;
   onToggle: () => void;
+  onCopyTo?: () => void;
+  onDelete: () => void;
 }) {
+  const navigate = useNavigate();
   const price = formatArs(product.priceCents);
+  const menuItems: ActionsMenuItem[] = [
+    { label: "Editar", onSelect: () => navigate(`/menu/products/${product.id}`) },
+    { label: product.available ? "Marcar agotado" : "Marcar disponible", onSelect: onToggle },
+    ...(onCopyTo ? [{ label: "Llevar a otro local", onSelect: onCopyTo }] : []),
+    { label: "Eliminar", danger: true, onSelect: onDelete },
+  ];
+
   return (
-    <li className="flex items-center gap-2 border-b border-line-soft py-2.5 pr-2 pl-3 last:border-b-0 sm:gap-4 sm:py-3.5 sm:pr-3 sm:pl-5">
-      <Link to={`/menu/products/${product.id}`} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 sm:gap-4">
+    <li className="flex items-center gap-2 border-b border-line-soft py-2.5 pr-2 pl-3 last:border-b-0 @lg:gap-4 @lg:py-3.5 @lg:pr-3 @lg:pl-5">
+      <Link to={`/menu/products/${product.id}`} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 @lg:gap-4">
         {product.imageUrl ? (
           <img src={product.imageUrl} alt="" className="size-14 shrink-0 rounded-xl bg-tab object-cover" />
         ) : (
@@ -362,12 +427,12 @@ function ProductRow({
         )}
         <span className="flex min-w-0 flex-col gap-0.5">
           <b className="truncate text-[15px]">{product.name}</b>
-          <span className="text-sm font-bold sm:hidden">{price}</span>
-          {product.description && <span className="hidden truncate text-[13px] text-muted sm:block">{product.description}</span>}
+          <span className="text-sm font-bold @lg:hidden">{price}</span>
+          {product.description && <span className="hidden truncate text-[13px] text-muted @lg:block">{product.description}</span>}
         </span>
       </Link>
-      <b className="hidden shrink-0 text-[15px] sm:block">{price}</b>
-      <div className="flex shrink-0 flex-col items-end sm:flex-row sm:items-center sm:gap-1">
+      <b className="hidden shrink-0 text-[15px] @lg:block">{price}</b>
+      <div className="flex shrink-0 flex-col items-end @lg:flex-row @lg:items-center @lg:gap-1">
         {canEdit ? (
           <button
             type="button"
@@ -380,7 +445,12 @@ function ProductRow({
         ) : (
           <AvailabilityBadge available={product.available} />
         )}
-        {canEdit && <ReorderButtons name={product.name} isFirst={isFirst} isLast={isLast} onMove={onMove} />}
+        {canEdit && (
+          <div className="flex items-center">
+            <ReorderButtons name={product.name} isFirst={isFirst} isLast={isLast} onMove={onMove} />
+            <ActionsMenu label={`Acciones de ${product.name}`} items={menuItems} />
+          </div>
+        )}
       </div>
     </li>
   );

@@ -51,8 +51,8 @@ export const restaurantsRoutes = new Hono<AppEnv>()
   })
 
   .post("/", async (c) => {
-    // Onboarding when the user has no account yet; otherwise the owner adds another locale (spec 20a).
-    const service = restaurantsServiceFor(c.env.DB);
+    // Onboarding when the user has no account yet; otherwise the owner adds another locale (spec 20a/20b).
+    const service = restaurantsServiceFor(c.env.DB, c.env.MEDIA);
     const accountId = await service.creatorAccountOf(c.get("userId"));
     if (accountId === null) {
       const body = await parseJsonBody(c, createRestaurantSchema);

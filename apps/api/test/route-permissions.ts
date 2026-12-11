@@ -54,6 +54,11 @@ export const OWNER_ROUTES: readonly RouteExpectation[] = [
   route("PUT", "/api/products/:id/ingredients", "menu.edit"),
   route("PUT", "/api/products/:id/photo", "menu.edit"),
   route("DELETE", "/api/products/:id/photo", "menu.edit"),
+  route("POST", "/api/products/:id/copy-to", "menu.edit"),
+
+  route("GET", "/api/menu/transfer-targets", "menu.view"),
+  route("POST", "/api/menu/import", "menu.edit"),
+  route("POST", "/api/menu/export", "menu.edit"),
 
   route("GET", "/api/orders", "orders.view"),
   route("POST", "/api/orders", "orders.create"),
