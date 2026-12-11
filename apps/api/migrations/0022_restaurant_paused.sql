@@ -1,0 +1,1 @@
+ALTER TABLE `restaurants` ADD `paused_at` integer;

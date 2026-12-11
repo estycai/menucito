@@ -32,7 +32,7 @@ import { createMembersRepository, type MembersRepository } from "../repositories
 import { createRestaurantsRepository, type RestaurantsRepository } from "../repositories/restaurants";
 import { createMediaStorage, keyFromPublicPath, publicPathFor, type MediaStorage } from "../storage/media";
 import { CategoryNotFoundError, ProductNotFoundError } from "./catalog";
-import { PlanLimitError, RestaurantNotFoundError, ValidationError } from "./errors";
+import { LocalPausedError, PlanLimitError, RestaurantNotFoundError, ValidationError } from "./errors";
 import { deleteMediaQuietly } from "./uploads";
 
 export interface MenuTransferDependencies {
@@ -264,6 +264,9 @@ export function createMenuTransferService({
           const snapshot = await copyRepo.readMenuSnapshot(locale.id);
           const productCount = countProducts(snapshot);
 
+          if (locale.paused) {
+            return { id: locale.id, name: locale.name, slug: locale.slug, logoUrl: locale.logoUrl, status: "paused", categories: [], productCount };
+          }
           if (!sourceProductContext) {
             return {
               id: locale.id,
@@ -355,7 +358,9 @@ export function createMenuTransferService({
       }
       const accessible = await accessibleLocalesMap(member);
       for (const targetId of input.toRestaurantIds) {
-        if (!accessible.has(targetId)) throw new RestaurantNotFoundError();
+        const target = accessible.get(targetId);
+        if (!target) throw new RestaurantNotFoundError();
+        if (target.paused) throw new LocalPausedError();
       }
 
       const [activeRestaurant, sourceSnapshot] = await Promise.all([
@@ -397,6 +402,7 @@ export function createMenuTransferService({
       const accessible = await accessibleLocalesMap(member);
       const targetLocale = accessible.get(input.restaurantId);
       if (!targetLocale) throw new RestaurantNotFoundError();
+      if (targetLocale.paused) throw new LocalPausedError();
 
       const [targetRestaurant, sourceSnapshot, targetSnapshot] = await Promise.all([
         restaurants.findById(targetLocale.id),

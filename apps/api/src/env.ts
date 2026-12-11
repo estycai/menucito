@@ -41,6 +41,8 @@ export interface MemberContext {
   userId: string;
   accountId: string;
   restaurantId: string;
+  /** `true` when the active locale was paused by a plan downgrade: its guarded routes only allow reads. */
+  localePaused: boolean;
   isOwner: boolean;
   /** `true` when the member is marked as a courier (`is_courier`). */
   isCourier: boolean;

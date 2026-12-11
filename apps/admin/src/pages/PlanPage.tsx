@@ -1,13 +1,26 @@
 import { useState } from "react";
-import { ANNUAL_DISCOUNT_PERCENT, PLAN_IDS, type BillingCycle, type PlanId } from "@menucito/shared";
+import { ANNUAL_DISCOUNT_PERCENT, PLAN_IDS, type BillingCycle, type LocaleSummary, type PlanId } from "@menucito/shared";
 import { PlanCard } from "@/components/PlanCard";
 import { PlanComparison } from "@/components/PlanComparison";
 import { Button } from "@/components/ui/button";
+import { KeepLocalesDialog } from "@/components/KeepLocalesDialog";
 import { PLAN_SWITCH_ENABLED } from "@/lib/config";
 import { useChangePlan } from "@/lib/plan";
 import { planName } from "@/lib/plans";
-import { useMyRestaurant } from "@/lib/restaurant";
+import { ApiError, useMyRestaurant } from "@/lib/restaurant";
 import { cn } from "@/lib/utils";
+
+/** A downgrade that needs the owner to pick which locales stay active (409 `LOCALES_OVER_LIMIT`). */
+interface PendingDowngrade {
+  plan: PlanId;
+  locales: LocaleSummary[];
+  maxLocales: number;
+}
+
+function overLimitOf(error: unknown): { locales: LocaleSummary[]; maxLocales: number } | null {
+  if (!(error instanceof ApiError) || error.code !== "LOCALES_OVER_LIMIT") return null;
+  return error.locales && error.maxLocales !== undefined ? { locales: error.locales, maxLocales: error.maxLocales } : null;
+}
 
 /**
  * "Plan y pagos": the current plan, a monthly/annual toggle, the two plans side by side and a
@@ -19,9 +32,24 @@ export function PlanPage() {
   const { data: restaurant } = useMyRestaurant();
   const changePlan = useChangePlan();
   const [cycle, setCycle] = useState<BillingCycle>("annual");
+  const [downgrade, setDowngrade] = useState<PendingDowngrade | null>(null);
   if (!restaurant) return null;
 
   const currentName = planName(restaurant.plan);
+  const { used, max } = restaurant.account.localesUsage;
+
+  function switchTo(plan: PlanId, keepRestaurantIds?: string[]) {
+    changePlan.mutate(
+      { plan, keepRestaurantIds },
+      {
+        onSuccess: () => setDowngrade(null),
+        onError: (error) => {
+          const over = overLimitOf(error);
+          if (over) setDowngrade({ plan, ...over });
+        },
+      },
+    );
+  }
 
   return (
     <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-8">
@@ -30,6 +58,9 @@ export function PlanPage() {
           <h1 className="m-0 font-display text-[28px] font-extrabold sm:text-[32px]">Plan y pagos</h1>
           <p className="m-0 text-[15px]">
             Tu plan actual: <strong>Plan {currentName}</strong>
+          </p>
+          <p className="m-0 text-sm text-muted">
+            Locales: {used} de {max ?? "ilimitados"}
           </p>
         </div>
         <CycleToggle cycle={cycle} onChange={setCycle} />
@@ -44,8 +75,8 @@ export function PlanPage() {
                 <SwitchPlan
                   plan={plan}
                   pending={changePlan.isPending}
-                  failed={changePlan.isError}
-                  onSwitch={() => changePlan.mutate({ plan })}
+                  failed={changePlan.isError && !overLimitOf(changePlan.error)}
+                  onSwitch={() => switchTo(plan)}
                 />
               )}
             </PlanCard>
@@ -54,6 +85,17 @@ export function PlanPage() {
       </div>
 
       <PlanComparison />
+
+      {downgrade && (
+        <KeepLocalesDialog
+          locales={downgrade.locales}
+          max={downgrade.maxLocales}
+          pending={changePlan.isPending}
+          error={changePlan.isError && !overLimitOf(changePlan.error) ? changePlan.error.message : null}
+          onConfirm={(ids) => switchTo(downgrade.plan, ids)}
+          onCancel={() => setDowngrade(null)}
+        />
+      )}
 
       <div className="flex flex-col gap-1.5 text-sm text-muted">
         <p className="m-0">Los precios están en pesos argentinos e incluyen impuestos.</p>

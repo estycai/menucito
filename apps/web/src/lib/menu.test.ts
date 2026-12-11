@@ -67,6 +67,15 @@ describe("resolveMenu", () => {
     );
   });
 
+  it("answers paused, with who the locale is, when a downgrade paused it", async () => {
+    const fetchImpl = respond(200, { paused: true, name: "Lo de Marta", logoUrl: "/api/media/logos/a.webp" });
+    expect(await resolveMenu("lo-de-marta", API, fetchImpl)).toEqual({
+      status: "paused",
+      name: "Lo de Marta",
+      logoUrl: "/api/media/logos/a.webp",
+    });
+  });
+
   it("answers not-found when the API does", async () => {
     expect(await resolveMenu("lo-de-marta", API, respond(404))).toEqual({ status: "not-found" });
   });

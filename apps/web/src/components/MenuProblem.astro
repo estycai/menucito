@@ -2,14 +2,26 @@
 import Layout from "../layouts/Layout.astro";
 
 interface Props {
-  kind: "not-found" | "unavailable";
+  kind: "not-found" | "unavailable" | "paused";
+  /** Only for `paused`: who the locale is. */
+  name?: string;
+  /** Only for `paused`: absolute URL of the logo. */
+  logo?: string | null;
 }
 
-const { kind } = Astro.props;
+const { kind, name, logo } = Astro.props;
 ---
 
 {
-  kind === "not-found" ? (
+  kind === "paused" ? (
+    <Layout title={`${name} · Menucito`} description="Este local no está disponible por ahora">
+      <main class="centered">
+        {logo && <img class="avatar" src={logo} alt={`Logo de ${name}`} width="72" height="72" />}
+        <h1 class="message-title">{name}</h1>
+        <p class="message-text">Este local no está disponible por ahora.</p>
+      </main>
+    </Layout>
+  ) : kind === "not-found" ? (
     <Layout title="No encontramos este menú · Menucito" description="No encontramos este menú">
       <main class="centered">
         <h1 class="message-title">No encontramos este menú</h1>

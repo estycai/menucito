@@ -3,8 +3,10 @@ import { useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import type { LocaleSummary, MyRestaurant } from "@menucito/shared";
 import { RestaurantAvatar } from "@/components/RestaurantAvatar";
+import { ProBadge } from "@/components/ProBadge";
+import { Badge } from "@/components/ui/badge";
 import { activeNavItem, canSeeNavItem, visibleNavItems } from "@/lib/nav";
-import { planName } from "@/lib/plans";
+import { addLocaleAction } from "@/lib/plans";
 import { publicMenuUrl, resetCacheForLocaleSwitch } from "@/lib/restaurant";
 import { cn } from "@/lib/utils";
 import { AddLocaleDialog } from "./AddLocaleDialog";
@@ -16,6 +18,15 @@ export function targetRouteAfterLocaleSwitch(pathname: string, access: MyRestaur
   const visible = visibleNavItems(access);
   const orders = visible.find((item) => item.id === "orders");
   return orders?.to ?? visible[0]?.to ?? "/pedidos";
+}
+
+/** Marks a locale a plan downgrade paused (read-only until the plan goes back up). */
+function PausedChip() {
+  return (
+    <Badge tone="warning" className="shrink-0">
+      Pausado
+    </Badge>
+  );
 }
 
 interface LocaleSwitcherProps {
@@ -39,6 +50,8 @@ export function LocaleSwitcher({ restaurant, variant, onSwitch }: LocaleSwitcher
   const { pathname } = useLocation();
 
   const interactive = restaurant.locales.length >= 2 || restaurant.isOwner;
+  const addAction = addLocaleAction(restaurant.account);
+  const { used, max } = restaurant.account.localesUsage;
 
   useEffect(() => {
     if (!open) return;
@@ -77,7 +90,14 @@ export function LocaleSwitcher({ restaurant, variant, onSwitch }: LocaleSwitcher
         <RestaurantAvatar name={restaurant.name} logoUrl={restaurant.logoUrl} size="sm" />
         <div className="flex min-w-0 flex-1 flex-col text-left">
           <b className="truncate text-sm">{restaurant.name}</b>
-          <span className="truncate text-xs text-muted">{publicMenuUrl(restaurant.slug)}</span>
+          {/* The sidebar card is narrow: the chip takes the link's line so the name keeps its width. */}
+          {restaurant.paused ? (
+            <span className="pt-0.5">
+              <PausedChip />
+            </span>
+          ) : (
+            <span className="truncate text-xs text-muted">{publicMenuUrl(restaurant.slug)}</span>
+          )}
         </div>
         {interactive && (
           <span aria-hidden="true" className="shrink-0 text-xs text-muted">
@@ -89,6 +109,7 @@ export function LocaleSwitcher({ restaurant, variant, onSwitch }: LocaleSwitcher
       <>
         <RestaurantAvatar name={restaurant.name} logoUrl={restaurant.logoUrl} size="sm" />
         <b className="min-w-0 truncate text-[15px]">{restaurant.name}</b>
+        {restaurant.paused && <PausedChip />}
         {interactive && (
           <span aria-hidden="true" className="shrink-0 text-xs text-muted">
             {open ? "▴" : "▾"}
@@ -154,6 +175,7 @@ export function LocaleSwitcher({ restaurant, variant, onSwitch }: LocaleSwitcher
                       <span className="truncate text-sm font-bold">{locale.name}</span>
                       <span className="truncate text-xs text-muted">{publicMenuUrl(locale.slug)}</span>
                     </span>
+                    {locale.paused && <PausedChip />}
                     {active && (
                       <span aria-hidden="true" className="shrink-0 text-sm font-bold text-primary">
                         ✓
@@ -170,17 +192,21 @@ export function LocaleSwitcher({ restaurant, variant, onSwitch }: LocaleSwitcher
               <button
                 type="button"
                 role="menuitem"
+                disabled={addAction === "contact"}
                 onClick={() => {
                   setOpen(false);
-                  setAdding(true);
+                  if (addAction === "upgrade") navigate("/plan");
+                  else setAdding(true);
                 }}
-                className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-xl px-3 text-left text-sm font-bold text-primary hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-primary"
+                className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-xl px-3 text-left text-sm font-bold text-primary hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:text-muted disabled:hover:bg-transparent"
               >
                 <span aria-hidden="true">+</span>
                 Agregar local
+                {addAction === "upgrade" && <ProBadge />}
               </button>
               <p className="m-0 px-3 pt-1 pb-1 text-[11px] text-muted">
-                Tu plan {planName(restaurant.account.plan)} cubre todos tus locales
+                {addAction === "contact" && "Escribinos para sumar más locales. "}
+                Locales: {used} de {max ?? "ilimitados"}
               </p>
             </div>
           )}

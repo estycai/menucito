@@ -55,6 +55,7 @@ import {
   ExportTooLargeError,
   FulfillmentNotOfferedError,
   InvalidTransitionError,
+  LocalPausedError,
   OrderNotFoundError,
   OrderNumberConflictError,
   OrderSettledError,
@@ -428,6 +429,8 @@ export function createPublicOrdersService({
       // 2. Restaurant lookup
       const restaurant = await restaurants.findBySlug(slug);
       if (!restaurant) throw new MenuNotFoundError();
+      // A locale paused by a plan downgrade takes no orders (diner wording: the owner's plan is not their business).
+      if (restaurant.pausedAt) throw new LocalPausedError("Este local no está disponible por ahora");
 
       // 3. Idempotency: a known clientOrderId replays the stored order
       const existing = await orders.findByToken(restaurant.id, req.clientOrderId);

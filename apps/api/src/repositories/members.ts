@@ -6,6 +6,7 @@ import {
   restaurantAppearance,
   restaurantMembers,
   restaurants,
+  localePaused,
   rolePermissions,
   roles,
   user,
@@ -138,6 +139,7 @@ export function createMembersRepository(d1: D1Database): MembersRepository {
           name: restaurants.name,
           slug: restaurants.slug,
           logoUrl: restaurantAppearance.logoUrl,
+          paused: localePaused,
         })
         .from(restaurants)
         .innerJoin(restaurantAppearance, eq(restaurantAppearance.restaurantId, restaurants.id))
@@ -151,6 +153,7 @@ export function createMembersRepository(d1: D1Database): MembersRepository {
         name: restaurants.name,
         slug: restaurants.slug,
         logoUrl: restaurantAppearance.logoUrl,
+          paused: localePaused,
       })
       .from(memberRestaurants)
       .innerJoin(restaurants, eq(restaurants.id, memberRestaurants.restaurantId))

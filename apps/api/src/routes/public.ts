@@ -53,7 +53,8 @@ export const publicRoutes = new Hono<AppEnv>()
 
   .get("/menus/:slug", async (c) => {
     const menu = await publicMenuServiceFor(c.env.DB).getBySlug(c.req.param("slug"));
-    c.header("Cache-Control", MENU_CACHE);
+    // A paused locale must show as paused right away when the owner upgrades again, so it is never cached.
+    c.header("Cache-Control", "paused" in menu ? "no-store" : MENU_CACHE);
     return c.json(menu);
   })
 

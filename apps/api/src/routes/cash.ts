@@ -78,7 +78,8 @@ export const cashRoutes = new Hono<AppEnv>()
     return c.json(ok, 201);
   })
 
-  .post("/current/close", requirePermission("cash.close"), async (c) => {
+  // Allowed on a paused locale: an open cash must not stay open until the owner upgrades again.
+  .post("/current/close", requirePermission("cash.close", { allowWhenPaused: true }), async (c) => {
     const body = await parseJsonBody(c, closeCashSessionSchema);
     if ("response" in body) return body.response;
     return c.json(await cashServiceFor(c.env.DB).close(c.get("member").restaurantId, c.get("member"), body.data));

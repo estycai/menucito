@@ -6,6 +6,7 @@ import {
   planLimitsFor,
   type PublicMenu,
   type PublicMenuCategory,
+  type PublicMenuPaused,
   type PublicMenuPaymentMethod,
   type PublicMenuProduct,
 } from "@menucito/shared";
@@ -70,12 +71,13 @@ export function createPublicMenuService({
   hours,
 }: PublicMenuDependencies) {
   return {
-    /** Throws `MenuNotFoundError` for a malformed, reserved or unknown slug. */
-    async getBySlug(slug: string): Promise<PublicMenu> {
+    /** Throws `MenuNotFoundError` for a malformed, reserved or unknown slug. A paused locale answers who it is, no menu. */
+    async getBySlug(slug: string): Promise<PublicMenu | PublicMenuPaused> {
       // Malformed and reserved slugs cannot exist, so skip the database.
       if (checkSlug(slug)) throw new MenuNotFoundError();
       const restaurant = await restaurants.findBySlug(slug);
       if (!restaurant) throw new MenuNotFoundError();
+      if (restaurant.pausedAt) return { paused: true, name: restaurant.name, logoUrl: restaurant.logoUrl };
 
       // Ingredients saved before a downgrade stay in the database but are never published on a plan
       // without customizable ingredients, so skip the query altogether.

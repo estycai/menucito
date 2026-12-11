@@ -45,7 +45,12 @@ describe("multi-local plan limits", () => {
 
     const me = (await (await owner.client.get("/api/restaurants/me")).json()) as MyRestaurant;
     expect(me.isOwner).toBe(true);
-    expect(me.account).toEqual({ plan: "pro", maxLocales: 2, localesCount: 2 });
+    expect(me.account).toEqual({
+      plan: "pro",
+      maxLocales: 2,
+      localesCount: 2,
+      localesUsage: { used: 2, max: 2, canAdd: false },
+    });
     expect(me.locales.map((l) => l.id)).toEqual([owner.restaurantId, local2.id]);
 
     const proBlocked = await owner.client.post("/api/restaurants", {
@@ -60,7 +65,12 @@ describe("multi-local plan limits", () => {
     await setMaxLocalesOverride(owner.restaurantId, 5);
     const local3 = await addLocale(owner, "Zona 3");
     const meAfter = (await (await owner.client.get("/api/restaurants/me")).json()) as MyRestaurant;
-    expect(meAfter.account).toEqual({ plan: "pro", maxLocales: 5, localesCount: 3 });
+    expect(meAfter.account).toEqual({
+      plan: "pro",
+      maxLocales: 5,
+      localesCount: 3,
+      localesUsage: { used: 3, max: 5, canAdd: true },
+    });
     expect(meAfter.locales.map((l) => l.id)).toContain(local3.id);
 
     // Plan switch updates every locale in the account.

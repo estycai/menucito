@@ -215,7 +215,15 @@ const featuredRowProps = featured?.products.some((product) => product.available)
       </main>
     </Layout>
   ) : (
-    <MenuProblem kind={result.status === "not-found" ? "not-found" : "unavailable"} />
+    result.status === "paused" ? (
+      <MenuProblem
+            kind="paused"
+            name={result.name}
+            logo={assetUrl(apiUrl, result.logoUrl)}
+          />
+    ) : (
+      <MenuProblem kind={result.status === "not-found" ? "not-found" : "unavailable"} />
+    )
   )
 }
 

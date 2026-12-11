@@ -64,3 +64,25 @@ export function planLimitsFor(plan: string): PlanLimits {
 export function maxLocalesFor(account: { plan: string; maxLocalesOverride?: number | null }): number | null {
   return account.maxLocalesOverride ?? planLimitsFor(account.plan).maxLocales;
 }
+
+/** How many locales an account uses against its cap; `max` is `null` when unlimited. */
+export interface LocalesUsage {
+  used: number;
+  max: number | null;
+  canAdd: boolean;
+}
+
+/** Paused locales do not count as used: they are the ones a downgrade switched off (spec 20c). */
+export function localesUsage(
+  account: { plan: string; maxLocalesOverride?: number | null },
+  locales: readonly { paused: boolean }[],
+): LocalesUsage {
+  const used = locales.filter((locale) => !locale.paused).length;
+  const max = maxLocalesFor(account);
+  return { used, max, canAdd: max === null || used < max };
+}
+
+/** The `max` oldest locales: what stays active by default. `locales` must come oldest first, as the API lists them. */
+export function pickLocalesToKeep<T extends { id: string }>(locales: readonly T[], max: number | null): string[] {
+  return (max === null ? locales : locales.slice(0, Math.max(0, max))).map((locale) => locale.id);
+}

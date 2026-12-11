@@ -1,4 +1,4 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { OWNER_ROLE_NAME, type LocaleSummary, type PlanId } from "@menucito/shared";
 import {
@@ -10,6 +10,7 @@ import {
   restaurants,
   roles,
   user,
+  localePaused,
   type AppearanceRow,
   type NewRestaurantRow,
   type OwnerAccountRow,
@@ -33,8 +34,9 @@ export interface AppearanceChanges {
 export interface RestaurantsRepository {
   findAccountById(accountId: string): Promise<OwnerAccountRow | null>;
   findAccountByOwnerUserId(ownerUserId: string): Promise<OwnerAccountRow | null>;
-  /** All locales of an account ordered by creation date, then id. */
+  /** All locales of an account (paused ones included) ordered by creation date, then id. */
   listByAccount(accountId: string): Promise<LocaleSummary[]>;
+  /** Locales of the account that count against the plan cap: the paused ones do not. */
   countByAccount(accountId: string): Promise<number>;
   findById(id: string): Promise<RestaurantRow | null>;
   /** Whether the user is already a member (owner or staff) of some account. */
@@ -57,8 +59,17 @@ export interface RestaurantsRepository {
   updateCoverUrl(id: string, coverUrl: string | null, updatedAt: Date): Promise<RestaurantRow | null>;
   /** Writes the given appearance fields of the restaurant `id`. Returns the updated row, or `null` if missing. */
   updateAppearance(id: string, changes: AppearanceChanges, updatedAt: Date): Promise<RestaurantRow | null>;
-  /** Sets the plan of the account `accountId` and returns the updated active restaurant `restaurantId`. */
-  updatePlan(accountId: string, restaurantId: string, plan: PlanId, updatedAt: Date): Promise<RestaurantRow | null>;
+  /**
+   * Sets the plan of the account `accountId`, pauses the locales in `pause` and resumes the ones in `resume`
+   * in one D1 batch, and returns the updated active restaurant `restaurantId`.
+   */
+  updatePlan(
+    accountId: string,
+    restaurantId: string,
+    plan: PlanId,
+    updatedAt: Date,
+    changes: { pause: readonly string[]; resume: readonly string[] },
+  ): Promise<RestaurantRow | null>;
 }
 
 export function createRestaurantsRepository(d1: D1Database): RestaurantsRepository {
@@ -158,6 +169,7 @@ export function createRestaurantsRepository(d1: D1Database): RestaurantsReposito
           name: restaurants.name,
           slug: restaurants.slug,
           logoUrl: restaurantAppearance.logoUrl,
+          paused: localePaused,
         })
         .from(restaurants)
         .innerJoin(restaurantAppearance, eq(restaurantAppearance.restaurantId, restaurants.id))
@@ -170,7 +182,7 @@ export function createRestaurantsRepository(d1: D1Database): RestaurantsReposito
       const row = await db
         .select({ count: sql<number>`count(*)` })
         .from(restaurants)
-        .where(eq(restaurants.accountId, accountId))
+        .where(and(eq(restaurants.accountId, accountId), isNull(restaurants.pausedAt)))
         .get();
       return Number(row?.count ?? 0);
     },
@@ -256,14 +268,18 @@ export function createRestaurantsRepository(d1: D1Database): RestaurantsReposito
       return writeAppearance(id, changes, updatedAt);
     },
 
-    async updatePlan(accountId, restaurantId, plan, updatedAt) {
-      const written = await db
-        .update(ownerAccounts)
-        .set({ plan, updatedAt })
-        .where(eq(ownerAccounts.id, accountId))
-        .returning({ id: ownerAccounts.id })
-        .get();
-      return written ? findById(restaurantId) : null;
+    async updatePlan(accountId, restaurantId, plan, updatedAt, changes) {
+      const statements = [
+        db.update(ownerAccounts).set({ plan, updatedAt }).where(eq(ownerAccounts.id, accountId)),
+        ...(changes.pause.length > 0
+          ? [db.update(restaurants).set({ pausedAt: updatedAt }).where(inArray(restaurants.id, [...changes.pause]))]
+          : []),
+        ...(changes.resume.length > 0
+          ? [db.update(restaurants).set({ pausedAt: null }).where(inArray(restaurants.id, [...changes.resume]))]
+          : []),
+      ];
+      const [written] = await db.batch(statements as [(typeof statements)[number], ...(typeof statements)[number][]]);
+      return written.meta.changes > 0 ? findById(restaurantId) : null;
     },
   };
 }

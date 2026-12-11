@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Access } from "./permissions";
-import { PLAN_IDS } from "./plans";
+import { PLAN_IDS, type LocalesUsage } from "./plans";
 import { normalizeHexColor } from "./theme";
 
 export const SLUG_MIN_LENGTH = 3;
@@ -176,8 +176,15 @@ export const createRestaurantSchema = z
 
 export type CreateRestaurantInput = z.infer<typeof createRestaurantSchema>;
 
-/** Body of `PUT /api/restaurants/me/plan`. The accepted values come from `PLAN_LIMITS`, so a new plan is never forgotten. */
-export const changePlanSchema = z.object({ plan: z.enum(PLAN_IDS) });
+/**
+ * Body of `PUT /api/restaurants/me/plan`. The accepted values come from `PLAN_LIMITS`, so a new plan is never
+ * forgotten. `keepRestaurantIds` (exactly the new cap) is required when the downgrade leaves more active
+ * locales than the plan allows; the rest are paused.
+ */
+export const changePlanSchema = z.object({
+  plan: z.enum(PLAN_IDS),
+  keepRestaurantIds: z.array(z.string().min(1)).optional(),
+});
 
 export type ChangePlanInput = z.infer<typeof changePlanSchema>;
 
@@ -233,6 +240,8 @@ export interface Restaurant {
   primaryColor: string | null;
   plan: string;
   status: string;
+  /** `true` when a plan downgrade paused this locale: read-only in the admin, unavailable for diners. */
+  paused: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -243,6 +252,7 @@ export interface LocaleSummary {
   name: string;
   slug: string;
   logoUrl: string | null;
+  paused: boolean;
 }
 
 /** Account-level plan and locale quota returned by `GET /api/restaurants/me`. */
@@ -250,6 +260,7 @@ export interface AccountSummary {
   plan: string;
   maxLocales: number | null;
   localesCount: number;
+  localesUsage: LocalesUsage;
 }
 
 /** Restaurant of `GET /api/restaurants/me`: the active locale plus access, account summary and available locales. */
@@ -280,5 +291,8 @@ export interface ApiErrorBody {
     memberCount?: number;
     /** On 409 `PHONE_IN_USE`: the customer that already has the phone. */
     name?: string;
+    /** On 409 `LOCALES_OVER_LIMIT`: the account's locales (oldest first) and how many the new plan keeps active. */
+    locales?: LocaleSummary[];
+    maxLocales?: number;
   };
 }

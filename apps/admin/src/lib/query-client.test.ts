@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import { ApiError, RESTAURANT_KEY } from "./restaurant";
-import { createQueryClient, isAccessError, isRevokedLocaleError, isUnauthorizedError } from "./query-client";
+import { createQueryClient, isAccessError, isLocalPausedError, isRevokedLocaleError, isUnauthorizedError } from "./query-client";
 import { ACTIVE_ORDERS_KEY, DELIVERED_TODAY_KEY, ORDERS_KEY } from "./orders";
 import { SESSION_KEY, clearSession } from "./session";
 
@@ -100,6 +101,21 @@ describe("access errors", () => {
     });
     await expect(mutation.execute(undefined)).rejects.toThrow();
     expect(client.getQueryState([...RESTAURANT_KEY, "u1"])?.isInvalidated).toBe(true);
+  });
+
+  it("says why and refreshes the restaurant when a write hits a paused locale (spec 20c)", async () => {
+    const spy = vi.spyOn(toast, "error").mockImplementation(() => "local-paused");
+    const client = createQueryClient();
+    client.setQueryData([...RESTAURANT_KEY, "u1"], { id: "r1" });
+    const mutation = client.getMutationCache().build(client, {
+      mutationFn: () => Promise.reject(new ApiError(403, "LOCAL_PAUSED", "Este local está pausado.")),
+    });
+    await expect(mutation.execute(undefined)).rejects.toThrow();
+    expect(isLocalPausedError(new ApiError(403, "LOCAL_PAUSED", "x"))).toBe(true);
+    expect(isAccessError(new ApiError(403, "LOCAL_PAUSED", "x"))).toBe(false);
+    expect(spy).toHaveBeenCalledWith("Este local está pausado.", { id: "local-paused" });
+    expect(client.getQueryState([...RESTAURANT_KEY, "u1"])?.isInvalidated).toBe(true);
+    spy.mockRestore();
   });
 });
 

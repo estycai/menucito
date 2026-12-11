@@ -6,6 +6,7 @@ import type {
   OrderDelivery,
   PaymentMethod,
   PublicMenu,
+  PublicMenuPaused,
 } from "@menucito/shared";
 import type { OrderFormValues } from "./order-form";
 import { pesosInputCents } from "./order-form";
@@ -109,7 +110,9 @@ export async function refreshMenu(
       cache: "no-store",
     });
     if (!res.ok) return null;
-    return (await res.json()) as PublicMenu;
+    const body = (await res.json()) as PublicMenu | PublicMenuPaused;
+    // A locale paused in the meantime has no menu to reconcile with.
+    return "paused" in body ? null : body;
   } catch {
     return null;
   }
@@ -150,7 +153,9 @@ export function orderFailureAction(failure: { status: number; code: string }): O
       return { kind: "refreshMenu" };
     case "OUT_OF_COVERAGE":
       return { kind: "outOfCoverage" };
+    // LOCAL_PAUSED: the locale itself was paused by a plan downgrade; the pause notice covers it.
     case "STORE_PAUSED":
+    case "LOCAL_PAUSED":
       return { kind: "paused" };
     case "STORE_CLOSED":
       return { kind: "closed" };

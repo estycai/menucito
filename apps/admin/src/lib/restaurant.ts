@@ -6,6 +6,7 @@ import type {
   CoverUploadResult,
   CreateLocaleInput,
   CreateRestaurantInput,
+  LocaleSummary,
   LogoUploadResult,
   MyRestaurant,
   Restaurant,
@@ -148,6 +149,10 @@ export class ApiError extends Error {
     readonly code: string,
     message: string,
     readonly limit?: string,
+    /** On 409 `LOCALES_OVER_LIMIT`: the account's locales, to pick which ones stay active. */
+    readonly locales?: LocaleSummary[],
+    /** On 409 `LOCALES_OVER_LIMIT`: how many locales the new plan keeps active. */
+    readonly maxLocales?: number,
   ) {
     super(message);
   }
@@ -163,7 +168,14 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   });
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as ApiErrorBody | null;
-    throw new ApiError(res.status, body?.error?.code ?? "UNKNOWN", body?.error?.message ?? res.statusText, body?.error?.limit);
+    throw new ApiError(
+      res.status,
+      body?.error?.code ?? "UNKNOWN",
+      body?.error?.message ?? res.statusText,
+      body?.error?.limit,
+      body?.error?.locales,
+      body?.error?.maxLocales,
+    );
   }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;

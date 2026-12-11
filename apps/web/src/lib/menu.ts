@@ -1,4 +1,4 @@
-import { checkSlug, type PublicMenu } from "@menucito/shared";
+import { checkSlug, type PublicMenu, type PublicMenuPaused } from "@menucito/shared";
 
 export const DEFAULT_API_URL = "http://127.0.0.1:8787";
 
@@ -8,6 +8,8 @@ const API_TIMEOUT_MS = 5000;
 /** Result of resolving a menu page: the menu, or the reason there is nothing to show. */
 export type MenuResult =
   | { status: "ok"; menu: PublicMenu }
+  /** The locale exists but a plan downgrade paused it: no menu, only who it is (spec 20c). */
+  | { status: "paused"; name: string; logoUrl: string | null }
   | { status: "not-found" }
   | { status: "unavailable" }
   | { status: "redirect"; slug: string };
@@ -24,6 +26,8 @@ export function responseFor(result: Exclude<MenuResult, { status: "redirect" }>)
 } {
   if (result.status === "not-found") return { status: 404, cacheControl: "no-store" };
   if (result.status === "unavailable") return { status: 503, cacheControl: "no-store" };
+  // Resuming must show on the next visit, so a paused page is never cached either.
+  if (result.status === "paused") return { status: 200, cacheControl: "no-store" };
   return { status: 200, cacheControl: "private, no-cache" };
 }
 
@@ -41,7 +45,7 @@ export function assetUrl(apiUrl: string, path: string | null): string | null {
  * Decides what to show for the first path segment `slug`:
  * - a slug that can never exist (invalid or reserved) is "not-found" and never reaches the API;
  * - an uppercase variant of a valid slug is a "redirect" to the lowercase one;
- * - otherwise the API is asked: 200 is "ok", 404 is "not-found", anything else (5xx, network, timeout) is "unavailable".
+ * - otherwise the API is asked: 200 is "ok" (or "paused" for a paused locale), 404 is "not-found", anything else (5xx, network, timeout) is "unavailable".
  */
 export async function resolveMenu(
   slug: string,
@@ -61,7 +65,9 @@ export async function resolveMenu(
     });
     if (response.status === 404) return { status: "not-found" };
     if (!response.ok) return { status: "unavailable" };
-    return { status: "ok", menu: (await response.json()) as PublicMenu };
+    const body = (await response.json()) as PublicMenu | PublicMenuPaused;
+    if ("paused" in body) return { status: "paused", name: body.name, logoUrl: body.logoUrl };
+    return { status: "ok", menu: body };
   } catch {
     return { status: "unavailable" };
   }

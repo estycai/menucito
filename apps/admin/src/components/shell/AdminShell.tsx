@@ -6,6 +6,7 @@ import { MobileTopBar } from "./MobileTopBar";
 import { NavDrawer } from "./NavDrawer";
 import { NavPanel } from "./NavPanel";
 import { OrderToaster } from "./OrderToaster";
+import { PausedBanner } from "./PausedBanner";
 
 /**
  * Layout route of every admin page with a restaurant: sidebar from `lg`, top bar + drawer below it.
@@ -44,6 +45,7 @@ export function AdminShell() {
         <MobileTopBar open={drawerOpen} onOpen={() => setDrawerOpen(true)} menuButtonRef={menuButtonRef} />
         <NavDrawer open={drawerOpen} onClose={closeDrawer} />
         <main id="main" tabIndex={-1} className="px-4 py-6 outline-none sm:px-8 sm:py-8">
+          <PausedBanner />
           <Outlet />
         </main>
       </div>

@@ -99,11 +99,16 @@ export const restaurants = sqliteTable(
     whatsapp: text("whatsapp").notNull(),
     delivery: integer("delivery", { mode: "boolean" }).notNull(),
     takeaway: integer("takeaway", { mode: "boolean" }).notNull(),
+    // Set when a plan downgrade pauses the locale: read-only in the admin, "not available" for diners.
+    pausedAt: integer("paused_at", { mode: "timestamp_ms" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
   (t) => [index("restaurants_account_id_idx").on(t.accountId)],
 );
+
+/** `restaurants.paused_at is not null` as a boolean, for the queries that list locales. */
+export const localePaused = sql<boolean>`${restaurants.pausedAt} is not null`.mapWith(Boolean);
 
 // How the restaurant looks (1:1 with `restaurants`, created in the same batch as the restaurant).
 // `logo_url` and `cover_url` hold the public path of the image (the R2 key is derived from it).

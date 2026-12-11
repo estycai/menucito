@@ -58,6 +58,7 @@ export const requireMember = createMiddleware<AppEnv>(async (c, next) => {
     userId: member.userId,
     accountId: member.accountId,
     restaurantId: activeLocale.id,
+    localePaused: activeLocale.paused,
     isOwner: member.isOwner,
     isCourier: member.isCourier,
     allLocales: member.allLocales,
@@ -74,14 +75,29 @@ function guarded(guard: RouteGuard, check: MiddlewareHandler<AppEnv>): GuardedMi
 
 const INACTIVE_MESSAGE = "Tu usuario está desactivado. Hablá con el dueño del local.";
 
+const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/**
+ * A paused locale (plan downgrade) is read-only: any write is 403 `LOCAL_PAUSED`. It is checked in the guards
+ * every route must declare, so no route has to remember it. Owner-only routes (plan, users, roles) skip it
+ * because they do not depend on the locale. `allowWhenPaused` lets a route finish what was in progress.
+ */
+function pausedWrite(c: Parameters<MiddlewareHandler<AppEnv>>[0], allowWhenPaused: boolean): boolean {
+  return c.get("member").localePaused && !allowWhenPaused && !READ_METHODS.has(c.req.method);
+}
+
+const pausedResponse = (c: Parameters<MiddlewareHandler<AppEnv>>[0]) =>
+  forbidden(c, "LOCAL_PAUSED", "Este local está pausado. Pasá a Pro para reactivarlo.");
+
 /** 403 `MEMBER_INACTIVE` for a deactivated member, 403 `FORBIDDEN` (with the key) when the permission is missing. */
-export function requirePermission(permission: PermissionKey): GuardedMiddleware {
+export function requirePermission(permission: PermissionKey, options: { allowWhenPaused?: boolean } = {}): GuardedMiddleware {
   return guarded({ kind: "permission", permission }, async (c, next) => {
     const member = c.get("member");
     if (!member.active) return forbidden(c, "MEMBER_INACTIVE", INACTIVE_MESSAGE);
     if (!hasPermission(member, permission)) {
       return forbidden(c, "FORBIDDEN", "No tenés permiso para hacer esto", permission);
     }
+    if (pausedWrite(c, options.allowWhenPaused ?? false)) return pausedResponse(c);
     await next();
   });
 }
@@ -104,5 +120,6 @@ export const requireCourier: GuardedMiddleware = guarded({ kind: "courier" }, as
   const member = c.get("member");
   if (!member.active) return forbidden(c, "MEMBER_INACTIVE", INACTIVE_MESSAGE);
   if (!member.isCourier) return forbidden(c, "NOT_A_COURIER", "No estás marcado como repartidor");
+  if (pausedWrite(c, false)) return pausedResponse(c);
   await next();
 });

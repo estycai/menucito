@@ -133,7 +133,8 @@ export const ordersRoutes = new Hono<AppEnv>()
     return c.json(notification);
   })
 
-  .patch("/:id/status", requirePermission("orders.status"), async (c) => {
+  // Allowed on a paused locale: lets the staff finish the orders that were already in progress.
+  .patch("/:id/status", requirePermission("orders.status", { allowWhenPaused: true }), async (c) => {
     const body = await parseJsonBody(c, updateOrderStatusSchema);
     if ("response" in body) return body.response;
     const order = await ordersServiceFor(c.env.DB).updateStatus(

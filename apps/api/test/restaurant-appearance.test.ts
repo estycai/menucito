@@ -134,7 +134,10 @@ describe("restaurant_appearance storage", () => {
 
     const repository = createRestaurantsRepository(env.DB);
     const before = await repository.findById(restaurant.id);
-    const updated = await repository.updatePlan(before!.accountId, restaurant.id, "pro", new Date(Date.now() + 60_000));
+    const updated = await repository.updatePlan(before!.accountId, restaurant.id, "pro", new Date(Date.now() + 60_000), {
+      pause: [],
+      resume: [],
+    });
     expect(updated).toMatchObject({ plan: "pro", description: "Hola" });
     expect(updated!.updatedAt.getTime()).toBeGreaterThan(before!.updatedAt.getTime());
   });
@@ -144,7 +147,7 @@ describe("restaurant_appearance storage", () => {
     expect(await repository.updateLogoUrl("missing", "/x", new Date())).toBeNull();
     expect(await repository.updateCoverUrl("missing", "/x", new Date())).toBeNull();
     expect(await repository.updateAppearance("missing", { description: "x" }, new Date())).toBeNull();
-    expect(await repository.updatePlan("missing", "missing", "pro", new Date())).toBeNull();
+    expect(await repository.updatePlan("missing", "missing", "pro", new Date(), { pause: [], resume: [] })).toBeNull();
   });
 
   it("creates the store settings and default payment methods in the same batch (scenario 9)", async () => {

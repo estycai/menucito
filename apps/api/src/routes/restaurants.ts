@@ -70,7 +70,10 @@ export const restaurantsRoutes = new Hono<AppEnv>()
     // The flag is configuration, so it is read here and handed to the service as a plain boolean.
     const enabled = c.env.ALLOW_PLAN_SWITCH === "true";
     const { accountId, restaurantId } = c.get("member");
-    const restaurant = await restaurantsServiceFor(c.env.DB).changePlan(accountId, restaurantId, body.data.plan, { enabled });
+    const restaurant = await restaurantsServiceFor(c.env.DB).changePlan(accountId, restaurantId, body.data.plan, {
+      enabled,
+      keepRestaurantIds: body.data.keepRestaurantIds,
+    });
     return c.json(restaurant);
   })
 

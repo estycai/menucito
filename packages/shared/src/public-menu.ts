@@ -88,3 +88,11 @@ export interface PublicMenu {
   /** Every other category with products; never includes the featured one. */
   categories: PublicMenuCategory[];
 }
+
+/** What `GET /api/public/menus/:slug` answers for a paused locale: no menu, only who it is. */
+export interface PublicMenuPaused {
+  paused: true;
+  name: string;
+  /** Public path of the logo (served by `GET /api/media/*`), or `null`. */
+  logoUrl: string | null;
+}

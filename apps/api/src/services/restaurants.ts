@@ -1,7 +1,9 @@
 import {
   checkSlug,
+  localesUsage,
   maxLocalesFor,
   normalizeArWhatsapp,
+  pickLocalesToKeep,
   planLimitsFor,
   type Access,
   type CreateLocaleInput,
@@ -55,6 +57,16 @@ export class PlanSwitchDisabledError extends DomainError {
 
 export class InvalidRestaurantError extends ValidationError {}
 
+/** A downgrade would leave more active locales than the new plan allows: the owner must pick which ones stay. */
+export class LocalesOverLimitError extends DomainError {
+  readonly code = "LOCALES_OVER_LIMIT";
+  override readonly details: Readonly<Record<string, unknown>>;
+  constructor(locales: LocaleSummary[], maxLocales: number) {
+    super(`Tu nuevo plan permite hasta ${maxLocales} ${maxLocales === 1 ? "local activo" : "locales activos"}. Elegí cuáles siguen activos.`);
+    this.details = { locales, maxLocales };
+  }
+}
+
 function toRestaurant(row: RestaurantRow): Restaurant {
   return {
     id: row.id,
@@ -70,6 +82,7 @@ function toRestaurant(row: RestaurantRow): Restaurant {
     primaryColor: row.primaryColor,
     plan: row.plan,
     status: row.status,
+    paused: row.pausedAt !== null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -114,6 +127,7 @@ export function createRestaurantsService(
           plan: account.plan,
           maxLocales: maxLocalesFor(account),
           localesCount: allLocales.length,
+          localesUsage: localesUsage(account, allLocales),
         },
         isOwner: member.isOwner,
       };
@@ -145,14 +159,46 @@ export function createRestaurantsService(
     /**
      * Sets the plan of the owner's account, for free. Only a testing aid until payments exist, so it
      * is refused with `PlanSwitchDisabledError` unless `options.enabled`. Choosing the current plan is a
-     * no-op. Existing products and locales are never touched on a downgrade.
+     * no-op. Nothing is ever deleted: a downgrade that leaves more active locales than the new plan allows
+     * needs `keepRestaurantIds` (409 `LOCALES_OVER_LIMIT` without it) and pauses the rest in the same batch
+     * as the plan; an upgrade resumes the paused ones, oldest first, up to the new cap.
      */
-    async changePlan(accountId: string, restaurantId: string, plan: PlanId, options: { enabled: boolean }): Promise<Restaurant> {
+    async changePlan(
+      accountId: string,
+      restaurantId: string,
+      plan: PlanId,
+      options: { enabled: boolean; keepRestaurantIds?: readonly string[] },
+    ): Promise<Restaurant> {
       if (!options.enabled) throw new PlanSwitchDisabledError();
       const current = await repository.findById(restaurantId);
       if (!current || current.accountId !== accountId) throw new RestaurantNotFoundError();
       if (current.plan === plan) return toRestaurant(current);
-      const updated = await repository.updatePlan(accountId, current.id, plan, new Date());
+
+      const [account, locales] = await Promise.all([repository.findAccountById(accountId), repository.listByAccount(accountId)]);
+      if (!account) throw new RestaurantNotFoundError();
+      const max = account.maxLocalesOverride ?? limitsFor(plan).maxLocales;
+      const active = locales.filter((locale) => !locale.paused);
+
+      let keep: string[];
+      if (max !== null && active.length > max) {
+        const requested = options.keepRestaurantIds;
+        if (!requested) throw new LocalesOverLimitError(locales, max);
+        const known = new Set(locales.map((locale) => locale.id));
+        if (requested.length !== max || new Set(requested).size !== max || !requested.every((id) => known.has(id))) {
+          throw new ValidationError(`keepRestaurantIds: elegí exactamente ${max} ${max === 1 ? "local" : "locales"} de tu cuenta`);
+        }
+        keep = [...requested];
+      } else {
+        const room = max === null ? null : max - active.length;
+        keep = [...active.map((locale) => locale.id), ...pickLocalesToKeep(locales.filter((locale) => locale.paused), room)];
+      }
+
+      const kept = new Set(keep);
+      const changes = {
+        pause: active.filter((locale) => !kept.has(locale.id)).map((locale) => locale.id),
+        resume: locales.filter((locale) => locale.paused && kept.has(locale.id)).map((locale) => locale.id),
+      };
+      const updated = await repository.updatePlan(accountId, current.id, plan, new Date(), changes);
       if (!updated) throw new RestaurantNotFoundError();
       return toRestaurant(updated);
     },
