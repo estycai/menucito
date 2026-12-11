@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { type CartLine, type OrderDelivery } from "@menucito/shared";
+import { ORDER_ADDRESS_MAX_LENGTH, type CartLine, type OrderDelivery } from "@menucito/shared";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { QueryError } from "@/components/QueryError";
 import { NewOrderCartStep } from "@/components/orders/new-order/NewOrderCartStep";
@@ -13,6 +13,8 @@ import {
   newOrderDetailsSchema,
   shouldConfirmClose,
   type NewOrderFormValues,
+  addressWithBetweenStreets,
+  BETWEEN_STREETS_TOO_LONG_FLAT,
 } from "@/lib/new-order";
 import { useCreateManualOrder, useNewOrderMenu } from "@/lib/new-order-api";
 import { ApiError } from "@/lib/restaurant";
@@ -38,6 +40,7 @@ export function NewOrderDialog({ slug, onClose }: { slug: string | null; onClose
       customerName: "",
       customerPhone: "",
       address: "",
+      betweenStreets: "",
       source: "whatsapp",
       notes: "",
       whatsappConsent: false,
@@ -96,6 +99,14 @@ export function NewOrderDialog({ slug, onClose }: { slug: string | null; onClose
     }
     if (values.fulfillment === "delivery" && menu.data?.restaurant.deliveryMode === "zones" && !delivery) {
       form.setError("address", { message: "Elegí una dirección de la lista" });
+      return;
+    }
+    if (
+      values.fulfillment === "delivery" &&
+      !delivery &&
+      addressWithBetweenStreets(values.address, values.betweenStreets).length > ORDER_ADDRESS_MAX_LENGTH
+    ) {
+      form.setError("betweenStreets", { message: BETWEEN_STREETS_TOO_LONG_FLAT });
       return;
     }
     setError(null);

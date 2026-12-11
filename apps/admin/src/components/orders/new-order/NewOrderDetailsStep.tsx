@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import type { UseFormReturn } from "react-hook-form";
 import {
+  BETWEEN_STREETS_MAX_LENGTH,
   FULFILLMENT_LABELS,
   ORDER_NOTES_MAX_LENGTH,
   type OrderDelivery,
@@ -217,6 +218,16 @@ export function NewOrderDetailsStep({
               {...register("address")}
             />
           ))}
+        {fulfillment === "delivery" && (
+          <FormField
+            label="Entre calles (opcional)"
+            error={errors.betweenStreets?.message}
+            placeholder="ej: Belgrano y Moreno"
+            autoComplete="off"
+            maxLength={BETWEEN_STREETS_MAX_LENGTH}
+            {...register("betweenStreets")}
+          />
+        )}
       </section>
 
       <section className="flex flex-col gap-2">

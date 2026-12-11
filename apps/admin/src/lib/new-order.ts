@@ -1,4 +1,6 @@
 import {
+  BETWEEN_STREETS_MAX_LENGTH,
+  DELIVERY_ADDRESS_MESSAGES,
   FULFILLMENTS,
   MANUAL_ORDER_SOURCES,
   ORDER_ADDRESS_MAX_LENGTH,
@@ -31,6 +33,7 @@ export const newOrderDetailsSchema = z
       .min(1, ORDERS_MESSAGES.manualPhoneRequired)
       .refine((value) => value === "" || normalizeArWhatsapp(value) !== null, ORDERS_MESSAGES.phoneInvalid),
     address: z.string().trim().max(ORDER_ADDRESS_MAX_LENGTH, ORDER_MESSAGES.addressTooLong),
+    betweenStreets: z.string().trim().max(BETWEEN_STREETS_MAX_LENGTH, DELIVERY_ADDRESS_MESSAGES.betweenStreetsTooLong),
     source: z.enum(MANUAL_ORDER_SOURCES, ORDERS_MESSAGES.manualSourceInvalid),
     notes: z.string().trim().max(ORDER_NOTES_MAX_LENGTH, ORDERS_MESSAGES.notesTooLong),
     whatsappConsent: z.boolean(),
@@ -68,6 +71,17 @@ export function pesosToCents(value: string): number | null | undefined {
   return Number(trimmed) * 100;
 }
 
+/**
+ * The typed address of a `flat` store with its cross streets, which only `zones` orders store apart:
+ * "Mitre 123 (entre Belgrano y Moreno)".
+ */
+export function addressWithBetweenStreets(address: string, betweenStreets: string): string {
+  const between = betweenStreets.trim();
+  return between ? `${address.trim()} (entre ${between})` : address.trim();
+}
+
+export const BETWEEN_STREETS_TOO_LONG_FLAT = `La dirección y las entrecalles juntas pueden tener hasta ${ORDER_ADDRESS_MAX_LENGTH} caracteres`;
+
 export interface ManualOrderBodyInput {
   values: NewOrderFormValues;
   lines: readonly CartLine[];
@@ -92,7 +106,9 @@ export function buildManualOrderBody({
 }: ManualOrderBodyInput): CreateManualOrderRequestInput {
   const notes = values.notes.trim();
   const phone = values.customerPhone.trim();
-  const address = values.address.trim();
+  const between = values.betweenStreets.trim();
+  // A geocoded address keeps the cross streets in their own field; a typed one carries them inline.
+  const address = delivery ? values.address.trim() : addressWithBetweenStreets(values.address, between);
   return {
     items: lines.map((line) => ({
       productId: line.productId,
@@ -115,7 +131,9 @@ export function buildManualOrderBody({
     clientOrderId,
     expectedTotalCents: totalCents,
     tipCents,
-    ...(values.fulfillment === "delivery" && delivery ? { delivery } : {}),
+    ...(values.fulfillment === "delivery" && delivery
+      ? { delivery: { ...delivery, betweenStreets: between || null } }
+      : {}),
   };
 }
 

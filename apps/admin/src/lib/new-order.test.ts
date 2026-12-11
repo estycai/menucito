@@ -7,6 +7,7 @@ const values: NewOrderFormValues = {
   customerName: " Juan ",
   customerPhone: "11 5555-1234",
   address: "",
+  betweenStreets: "",
   source: "local",
   notes: "  timbre 2B  ",
   paymentMethod: "cash",
@@ -85,6 +86,36 @@ describe("15b: buildManualOrderBody", () => {
     });
     expect(body.delivery).toEqual(delivery);
     expect(body.customer.address).toBe("Av. Corrientes 1234");
+  });
+
+  it("stores the cross streets apart on a geocoded address and inline on a typed one", () => {
+    const base = {
+      lines: [line],
+      clientOrderId: "123e4567-e89b-12d3-a456-426614174000",
+      totalCents: 300_000,
+      tipCents: 0,
+      splitCashCents: null,
+      cashTenderedCents: null,
+    };
+    const geocoded = {
+      placeId: "ChIJ-1",
+      lat: -34.6,
+      lng: -58.4,
+      formattedAddress: "Mitre 123",
+      locality: null,
+      unit: null,
+      betweenStreets: null,
+      label: null,
+    };
+    const withBetween = { ...values, fulfillment: "delivery" as const, address: "Mitre 123", betweenStreets: " Belgrano y Moreno " };
+
+    const zones = buildManualOrderBody({ ...base, values: withBetween, delivery: geocoded });
+    expect(zones.delivery?.betweenStreets).toBe("Belgrano y Moreno");
+    expect(zones.customer.address).toBe("Mitre 123");
+
+    const flat = buildManualOrderBody({ ...base, values: withBetween, delivery: null });
+    expect(flat.customer.address).toBe("Mitre 123 (entre Belgrano y Moreno)");
+    expect(flat.delivery).toBeUndefined();
   });
 });
 
