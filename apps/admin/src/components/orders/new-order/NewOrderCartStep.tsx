@@ -91,7 +91,7 @@ export function NewOrderCartStep({
   const quote = useManualDeliveryQuote(
     quoteEnabled && delivery ? { lat: delivery.lat, lng: delivery.lng, subtotalCents } : null,
   );
-  const covered = !zones || quote.data?.covered === true;
+  const covered = fulfillment !== "delivery" || !zones || quote.data?.covered === true;
   const shippingCents =
     fulfillment === "takeaway"
       ? 0
@@ -146,14 +146,23 @@ export function NewOrderCartStep({
 
   const quoteFailed = quoteEnabled && quote.isError;
   const quotePending = quoteEnabled && quote.isLoading;
-  const canCreate =
-    lines.length > 0 &&
-    !paymentError &&
-    covered &&
-    !belowMinimum &&
-    !quoteFailed &&
-    !quotePending &&
-    !creating;
+  // First reason the order cannot be created yet; shown when the disabled-looking button is clicked.
+  const blockReason: string | null =
+    lines.length === 0
+      ? "Agregá al menos un producto."
+      : paymentError
+        ? paymentError
+        : quotePending
+          ? "Estamos calculando el envío. Esperá un momento."
+          : quoteFailed
+            ? "No pudimos calcular el envío. Probá de nuevo."
+            : !covered
+              ? "La dirección está fuera de la zona de entrega."
+              : belowMinimum && minOrderCents !== null
+                ? `El pedido mínimo es ${formatArs(minOrderCents)}. Te faltan ${formatArs(minOrderCents - subtotalCents)}.`
+                : null;
+  const canCreate = blockReason === null && !creating;
+  const [showBlockReason, setShowBlockReason] = useState(false);
 
   function addProduct(product: PublicMenuProduct, quantities: Quantities, quantity: number) {
     const result = addToCart(lines, product, quantities, quantity);
@@ -333,6 +342,7 @@ export function NewOrderCartStep({
       )}
       {paymentError && <p className="m-0 text-[13px] text-danger">{paymentError}</p>}
       {error && <Notice tone="error">{error}</Notice>}
+      {showBlockReason && blockReason && <Notice tone="error">{blockReason}</Notice>}
 
       <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-ink">
         <input type="checkbox" className="size-4 accent-primary" {...register("markPaid")} />
@@ -342,16 +352,21 @@ export function NewOrderCartStep({
       <div className="flex flex-col gap-2">
         <Button
           type="button"
-          disabled={!canCreate}
-          onClick={() =>
+          disabled={creating}
+          aria-disabled={!canCreate}
+          onClick={() => {
+            if (!canCreate) {
+              setShowBlockReason(true);
+              return;
+            }
             onCreate({
               totalCents: totals.totalCents,
               tipCents: totals.tipCents,
               splitCashCents: paymentMethod === "split" ? (splitCents ?? null) : null,
               cashTenderedCents: paymentMethod === "transfer" ? null : (tenderedCents ?? null),
-            })
-          }
-          className="min-h-12 w-full text-sm font-bold"
+            });
+          }}
+          className={cn("min-h-12 w-full text-sm font-bold", !canCreate && "opacity-60")}
         >
           {creating ? "Creando…" : "Crear"}
         </Button>
