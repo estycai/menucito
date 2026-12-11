@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { FULFILLMENT_LABELS, formatArs, type CreateOrderResponse } from "@menucito/shared";
+import { CopyButton } from "./CopyButton";
 
 /** Seconds the confirmation stays on screen before opening WhatsApp on its own. */
 const WHATSAPP_REDIRECT_SECONDS = 5;
@@ -80,8 +81,11 @@ export function OrderConfirmation({ response }: { response: CreateOrderResponse 
                 <strong>Datos para la transferencia:</strong>
               </p>
               {payment.alias && (
-                <p>
-                  Alias: <strong>{payment.alias}</strong>
+                <p class="transfer-alias">
+                  <span>
+                    Alias: <strong>{payment.alias}</strong>
+                  </span>
+                  <CopyButton text={payment.alias} label="Copiar alias" />
                 </p>
               )}
               {payment.holderName && (

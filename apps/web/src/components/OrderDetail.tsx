@@ -45,6 +45,7 @@ import { useOrderSubmit } from "../lib/use-order-submit";
 import { orderHoursNotice } from "../lib/store-hours";
 import { tipAllowed as tipAllowedFor, tipCentsFor, tipOtherError, type TipChoice } from "../lib/tip";
 import { AddressDialog } from "./AddressDialog";
+import { CopyButton } from "./CopyButton";
 import { CoverageDialog } from "./CoverageDialog";
 import { OrderConfirmation } from "./OrderConfirmation";
 import { Stepper } from "./Stepper";
@@ -609,20 +610,22 @@ export function OrderDetail({ slug, apiUrl, ...initialStore }: OrderDetailProps)
         {(values.payment === "transfer" || values.payment === "split") && (
           <div class="order-transfer-box">
             {transferMethod && (transferMethod.alias || transferMethod.holderName) ? (
-              <p>
-                Transferí a:{" "}
+              <>
+                <p>Transferí a:</p>
                 {transferMethod.alias && (
-                  <>
-                    Alias: <strong>{transferMethod.alias}</strong>
-                  </>
+                  <p class="transfer-alias">
+                    <span>
+                      Alias: <strong>{transferMethod.alias}</strong>
+                    </span>
+                    <CopyButton text={transferMethod.alias} label="Copiar alias" />
+                  </p>
                 )}
-                {transferMethod.alias && transferMethod.holderName && " · "}
                 {transferMethod.holderName && (
-                  <>
+                  <p>
                     Titular: <strong>{transferMethod.holderName}</strong>
-                  </>
+                  </p>
                 )}
-              </p>
+              </>
             ) : (
               <p>El local te pasa los datos por WhatsApp</p>
             )}
@@ -734,6 +737,7 @@ export function OrderDetail({ slug, apiUrl, ...initialStore }: OrderDetailProps)
           slug={slug}
           origin={storeLocation}
           initial={deliveryAddress}
+          subtotalCents={subtotalCents}
           onClose={() => setAddressOpen(false)}
           onConfirm={(address) => {
             setDeliveryAddress(address);

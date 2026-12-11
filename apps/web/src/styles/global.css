@@ -1212,6 +1212,45 @@ button:disabled {
   font-weight: 700;
 }
 
+.transfer-alias {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.transfer-alias strong {
+  overflow-wrap: anywhere;
+}
+
+.copy-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: white;
+  color: var(--color-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.copy-button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.copy-button-done {
+  border-color: #15803d;
+  color: #15803d;
+}
+
 .order-cash-fields {
   display: flex;
   flex-direction: column;
@@ -1513,6 +1552,17 @@ button:disabled {
 
 .coverage-badge-out {
   color: var(--color-danger);
+}
+
+.coverage-notice-out {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--color-danger);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-danger) 8%, white);
+  color: var(--color-danger);
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .coverage-badge .link-button {

@@ -25,6 +25,7 @@ import {
 } from "../lib/delivery-address";
 import { newToken } from "../lib/order-attempt";
 import { useModalDialog } from "../lib/use-modal-dialog";
+import { useDeliveryQuote } from "../lib/use-delivery-quote";
 import { AddressMap } from "./AddressMap";
 import { useBackdropClose } from "../lib/backdrop-close";
 
@@ -35,6 +36,8 @@ interface AddressDialogProps {
   origin: LatLng;
   /** The address confirmed before, if any: the map opens on it and its details are kept. */
   initial: OrderDelivery | null;
+  /** Products subtotal, to quote the chosen address before it is confirmed. */
+  subtotalCents: number;
   /** Called for every way of closing, including Escape. Idempotent. */
   onClose: () => void;
   onConfirm: (address: OrderDelivery) => void;
@@ -64,7 +67,7 @@ const TITLES: Record<View, string> = {
  * One Google session token covers a search flow: the autocomplete calls and the details of the chosen
  * result; a new flow starts after a result is resolved.
  */
-export function AddressDialog({ apiUrl, slug, origin, initial, onClose, onConfirm }: AddressDialogProps) {
+export function AddressDialog({ apiUrl, slug, origin, initial, subtotalCents, onClose, onConfirm }: AddressDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const session = useRef(newToken());
@@ -86,6 +89,16 @@ export function AddressDialog({ apiUrl, slug, origin, initial, onClose, onConfir
   const [label, setLabel] = useState<AddressLabel | null>(initial?.label ?? null);
   const [betweenStreets, setBetweenStreets] = useState(initial?.betweenStreets ?? "");
   const [unit, setUnit] = useState(initial?.unit ?? "");
+
+  // Coverage of the chosen address, known before confirming it: out of coverage it cannot be confirmed.
+  const { quote, retry: retryQuote } = useDeliveryQuote({
+    apiUrl,
+    slug,
+    point: place,
+    subtotalCents,
+    enabled: view === "details",
+  });
+  const outOfCoverage = quote.status === "ready" && !quote.quote.covered;
 
   // Each view announces itself: focus moves to its title (the first render keeps the browser's focus
   // on the search input).
@@ -169,7 +182,7 @@ export function AddressDialog({ apiUrl, slug, origin, initial, onClose, onConfir
   };
 
   const confirm = () => {
-    if (!place) return;
+    if (!place || outOfCoverage) return;
     onConfirm(toOrderDelivery(place, { label, betweenStreets, unit }));
     close();
   };
@@ -296,6 +309,7 @@ export function AddressDialog({ apiUrl, slug, origin, initial, onClose, onConfir
                 Cambiar
               </button>
             </div>
+            <AddressCoverage status={quote.status} covered={!outOfCoverage} onRetry={retryQuote} />
 
             <fieldset class="field">
               <legend>Etiqueta (opcional)</legend>
@@ -336,13 +350,49 @@ export function AddressDialog({ apiUrl, slug, origin, initial, onClose, onConfir
               />
             </div>
 
-            <button type="button" class="primary-button" onClick={confirm}>
-              Confirmar dirección
-            </button>
+            {outOfCoverage ? (
+              <button type="button" class="primary-button" onClick={() => setView("search")}>
+                Buscar otra dirección
+              </button>
+            ) : (
+              <button type="button" class="primary-button" disabled={quote.status === "loading"} onClick={confirm}>
+                Confirmar dirección
+              </button>
+            )}
           </>
         )}
       </div>
     </dialog>
+  );
+}
+
+/** Whether the store delivers to the chosen address; a failed check does not block confirming it. */
+function AddressCoverage({ status, covered, onRetry }: { status: string; covered: boolean; onRetry: () => void }) {
+  if (status === "ready") {
+    return covered ? (
+      <p class="coverage-badge coverage-badge-ok" role="status">
+        <span aria-hidden="true">●</span> ¡Llegamos a tu dirección!
+      </p>
+    ) : (
+      <p class="coverage-notice-out" role="alert">
+        No llegamos a esta dirección. Probá con otra o elegí retirar en el local.
+      </p>
+    );
+  }
+  if (status === "error") {
+    return (
+      <p class="coverage-badge coverage-badge-out" role="alert">
+        No pudimos verificar si llegamos.{" "}
+        <button type="button" class="link-button" onClick={onRetry}>
+          Reintentar
+        </button>
+      </p>
+    );
+  }
+  return (
+    <p class="coverage-badge" role="status">
+      <span class="spinner" aria-hidden="true" /> Verificando si llegamos…
+    </p>
   );
 }
 
