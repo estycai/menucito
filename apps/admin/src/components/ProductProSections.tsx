@@ -1,60 +1,126 @@
-import { describeIngredient, planLimitsFor, type Product } from "@menucito/shared";
-import { IngredientsEditor } from "@/components/IngredientsEditor";
+import { ADDON_GROUPS_MAX_PER_PRODUCT, formatArs, planLimitsFor, type AddonGroup, type Product } from "@menucito/shared";
 import { ProLock } from "@/components/ProLock";
-import type { DraftIngredient } from "@/lib/ingredient-form";
-
-/** Real-looking example shown (not editable) on plans without customizable ingredients. */
-const EXAMPLE_INGREDIENT = { name: "Bacon", includedQty: 1, minQty: 0, maxQty: 3, extraPriceCents: 150_000 };
+import { VariantsEditor } from "@/components/VariantsEditor";
+import { formatAddonGroupSummary } from "@/lib/addon-groups";
+import type { DraftVariant, VariantFieldErrors } from "@/lib/variant-form";
 
 /**
- * The Pro sections of the product editor: "Ingredientes" (editable on Pro, locked otherwise) and
- * "Extras y variantes" (a locked placeholder on every plan). Reads the flag from the plan limits.
- * The ingredient draft belongs to the editor page, which saves it together with the product.
+ * The Pro sections of the product editor:
+ * 1. "Variantes del producto" (editable on Pro; read-only on Basic when saved).
+ * 2. "Adicionales" (multi-select of restaurant addon groups on Pro; locked on Basic).
  */
 export function ProductProSections({
   product,
   plan,
-  ingredients,
-  onIngredientsChange,
+  variants,
+  variantErrors,
+  onVariantsChange,
+  addonGroups,
+  selectedAddonGroupIds,
+  onAddonGroupIdsChange,
 }: {
   product: Product | null;
   plan: string;
-  ingredients: DraftIngredient[];
-  onIngredientsChange: (next: DraftIngredient[]) => void;
+  variants: DraftVariant[];
+  variantErrors: Record<string, VariantFieldErrors>;
+  onVariantsChange: (next: DraftVariant[]) => void;
+  addonGroups: readonly AddonGroup[];
+  selectedAddonGroupIds: readonly string[];
+  onAddonGroupIdsChange: (next: string[]) => void;
 }) {
-  const canCustomize = planLimitsFor(plan).customIngredients;
+  const canCustomize = planLimitsFor(plan).variantsAndAddons;
+  const selectedSet = new Set(selectedAddonGroupIds);
+
+  function toggleGroup(id: string) {
+    if (selectedSet.has(id)) {
+      onAddonGroupIdsChange(selectedAddonGroupIds.filter((gid) => gid !== id));
+    } else if (selectedAddonGroupIds.length < ADDON_GROUPS_MAX_PER_PRODUCT) {
+      onAddonGroupIdsChange([...selectedAddonGroupIds, id]);
+    }
+  }
+
   return (
     <>
       {canCustomize ? (
-        <IngredientsEditor draft={ingredients} onChange={onIngredientsChange} />
+        <VariantsEditor draft={variants} errors={variantErrors} onChange={onVariantsChange} />
       ) : (
         <ProLock
-          title="Ingredientes"
-          description="Cada ingrediente trae unas unidades incluidas y suma un costo por cada unidad extra que pida el cliente."
+          title="Variantes del producto"
+          description={
+            (product?.variants.length ?? 0) > 0
+              ? "Pasá a Pro para editar variantes. Mientras tanto, tus clientes pueden seguir pidiendo las variantes guardadas."
+              : "Vendé el mismo producto en distintas opciones (ej. Simple, Doble, Triple), cada una con su precio y costo."
+          }
         >
-          <LockedIngredients saved={product?.ingredients ?? []} />
+          <LockedVariants saved={product?.variants ?? []} />
         </ProLock>
       )}
-      <ProLock
-        title="Extras y variantes"
-        description="Ofrecé opciones como el punto de la carne o el tamaño de las papas."
-        planLocked={!canCustomize}
-        comingSoon
-      />
+
+      {canCustomize ? (
+        <section className="flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-white p-4 sm:p-6">
+          <div className="flex flex-col gap-1">
+            <h2 className="m-0 font-display text-xl font-extrabold">Adicionales</h2>
+            <p className="m-0 text-sm text-muted">
+              Elegí qué grupos de adicionales se muestran en este producto.
+            </p>
+          </div>
+          {addonGroups.length === 0 ? (
+            <p className="m-0 text-sm text-muted">
+              Todavía no creaste grupos de adicionales. Crealos desde el botón «Adicionales» en Mi menú.
+            </p>
+          ) : (
+            <ul className="m-0 flex list-none flex-col divide-y divide-line rounded-xl border border-line p-0">
+              {addonGroups.map((group) => {
+                const checked = selectedSet.has(group.id);
+                const disabled = !checked && selectedAddonGroupIds.length >= ADDON_GROUPS_MAX_PER_PRODUCT;
+                return (
+                  <li key={group.id}>
+                    <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 px-3.5 py-2.5">
+                      <span className="flex min-w-0 items-center gap-3">
+                        <input
+                          type="checkbox"
+                          className="m-0 size-4 shrink-0 accent-primary"
+                          checked={checked}
+                          disabled={disabled}
+                          onChange={() => toggleGroup(group.id)}
+                        />
+                        <span className="truncate text-sm font-semibold text-ink">
+                          {group.title} · <span className="font-normal text-muted">{formatAddonGroupSummary(group)}</span>
+                        </span>
+                      </span>
+                      {!group.visible && <span className="shrink-0 text-xs font-bold text-muted">Oculto</span>}
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      ) : (
+        <ProLock
+          title="Adicionales"
+          description="Ofrecé bebidas, dips, combos o extras en tus productos, con selección obligatoria u opcional."
+        />
+      )}
     </>
   );
 }
 
-/** Saved ingredients stay readable after a downgrade; with none saved, a static example explains the feature. */
-function LockedIngredients({ saved }: { saved: Product["ingredients"] }) {
+/** Saved variants stay visible (read-only) after a downgrade; otherwise show a static example. */
+function LockedVariants({ saved }: { saved: Product["variants"] }) {
   if (saved.length > 0) {
     return (
       <div className="flex flex-col gap-2">
-        <p className="m-0 text-sm font-bold text-ink">Ingredientes guardados (solo lectura)</p>
+        <p className="m-0 text-sm font-bold text-ink">Variantes guardadas (solo lectura)</p>
         <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-[15px] text-ink">
-          {saved.map((ingredient, index) => (
-            <li key={`${index}-${ingredient.name}`} className="break-words">
-              {describeIngredient(ingredient)}
+          {saved.map((variant) => (
+            <li key={variant.id} className="flex items-center justify-between gap-2 break-words">
+              <span>
+                {variant.name}
+                {!variant.visible && " · Oculta"}
+                {!variant.available && " · Agotada"}
+              </span>
+              <span className="font-bold">{formatArs(variant.priceCents)}</span>
             </li>
           ))}
         </ul>
@@ -62,9 +128,16 @@ function LockedIngredients({ saved }: { saved: Product["ingredients"] }) {
     );
   }
   return (
-    <div inert className="flex flex-col gap-1 rounded-xl border border-line bg-white/60 p-3">
+    <div inert className="flex flex-col gap-1.5 rounded-xl border border-line bg-white/60 p-3 text-[15px] text-ink">
       <span className="text-xs font-bold tracking-[.05em] text-muted">EJEMPLO</span>
-      <span className="text-[15px] break-words text-ink">{describeIngredient(EXAMPLE_INGREDIENT)}</span>
+      <div className="flex justify-between">
+        <span>Simple</span>
+        <span className="font-bold">$10.099</span>
+      </div>
+      <div className="flex justify-between">
+        <span>Doble</span>
+        <span className="font-bold">$13.799</span>
+      </div>
     </div>
   );
 }

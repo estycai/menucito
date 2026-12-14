@@ -5,14 +5,16 @@ import {
   removeLine,
   setLineQuantity,
   type AddToCartResult,
+  type AddonSelection,
   type CartLine,
   type MenuProduct,
   type PricedProduct,
-  type Quantities,
+  type PriceChangeDetail,
+  type PublicAddonGroup,
 } from "@menucito/shared";
 
 /** Bump when the stored shape changes; an unknown version is treated as an empty cart. */
-export const CART_STORAGE_VERSION = 1;
+export const CART_STORAGE_VERSION = 2;
 
 /** One cart per restaurant: a diner may open two menus, and lines must never mix. */
 export const cartStorageKey = (slug: string) => `menucito:cart:${slug}`;
@@ -61,9 +63,11 @@ export interface CartState {
   lines: CartLine[];
   /** The stored cart was adjusted to a changed menu; the UI says so until dismissed. */
   notice: boolean;
+  /** Descriptive changes from the last reconciliation. */
+  changes: PriceChangeDetail[];
 }
 
-export const INITIAL_CART_STATE: CartState = { ready: false, lines: [], notice: false };
+export const INITIAL_CART_STATE: CartState = { ready: false, lines: [], notice: false, changes: [] };
 
 /**
  * The cart of one restaurant: the lines, persisted to `storage` on every change, with subscriptions
@@ -72,6 +76,7 @@ export const INITIAL_CART_STATE: CartState = { ready: false, lines: [], notice: 
 export function createCartStore(slug: string, storage: StorageLike | null) {
   let state: CartState = INITIAL_CART_STATE;
   let menu: ReadonlyMap<string, MenuProduct> | null = null;
+  let knownAddonGroups: readonly PublicAddonGroup[] = [];
   const listeners = new Set<() => void>();
 
   const update = (next: Partial<CartState>) => {
@@ -92,7 +97,7 @@ export function createCartStore(slug: string, storage: StorageLike | null) {
   /** Re-reads the stored cart (another tab changed it) and adapts it to the menu already known. */
   const sync = () => {
     const lines = readLines(storage, slug);
-    const result = menu ? reconcileCart(lines, menu) : { lines, changed: false };
+    const result = menu ? reconcileCart(lines, menu, knownAddonGroups) : { lines, changed: false, changes: [] };
     update({ ready: true, lines: result.lines });
     if (result.changed) writeLines(storage, slug, result.lines);
   };
@@ -111,23 +116,26 @@ export function createCartStore(slug: string, storage: StorageLike | null) {
     sync,
 
     /** Adapts the stored cart to the current menu; tells the diner once if something changed. */
-    reconcile(products: readonly MenuProduct[]) {
+    reconcile(products: readonly MenuProduct[], addonGroups: readonly PublicAddonGroup[] = []): PriceChangeDetail[] {
       load();
       menu = new Map(products.map((product) => [product.id, product]));
-      const result = reconcileCart(state.lines, menu);
+      knownAddonGroups = addonGroups;
+      const result = reconcileCart(state.lines, menu, addonGroups);
       if (result.changed) {
         commit(result.lines);
-        update({ notice: true });
+        update({ notice: true, changes: result.changes });
       }
+      return result.changes;
     },
 
     add(
       product: PricedProduct & { id: string },
-      quantities: Quantities,
+      options: { variantId?: string | null; addons?: readonly AddonSelection[]; notes?: string | null },
       quantity: number,
+      addonGroups: readonly PublicAddonGroup[] = [],
     ): AddToCartResult {
       load();
-      const result = addToCart(state.lines, product, quantities, quantity);
+      const result = addToCart(state.lines, product, options, quantity, addonGroups);
       if (result.ok) commit(result.lines);
       return result;
     },
@@ -145,7 +153,7 @@ export function createCartStore(slug: string, storage: StorageLike | null) {
     },
 
     dismissNotice() {
-      update({ notice: false });
+      update({ notice: false, changes: [] });
     },
   };
 }

@@ -464,7 +464,11 @@ export function createReportsRepository(d1: D1Database): ReportsRepository {
       // A deleted product (`product_id` NULL) is grouped by the snapshot of its name. `MAX(created_at)`
       // makes the bare name come from the latest order, so a renamed product keeps its newer name.
       return all<ProductSalesRow>(
-        `SELECT COALESCE(i.product_id, 'name:' || i.name) AS key,
+        `SELECT CASE
+                  WHEN i.product_id IS NOT NULL AND i.variant_id IS NOT NULL THEN i.product_id || ':' || i.variant_id
+                  WHEN i.product_id IS NOT NULL THEN i.product_id
+                  ELSE 'name:' || i.name
+                END AS key,
                 i.product_id AS productId,
                 c.name AS categoryName,
                 i.name AS name,

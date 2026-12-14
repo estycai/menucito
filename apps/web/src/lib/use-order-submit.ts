@@ -1,5 +1,5 @@
 import { useRef, useState } from "preact/hooks";
-import type { CreateOrderRequestInput, CreateOrderResponse, PublicMenu } from "@menucito/shared";
+import type { CreateOrderRequestInput, CreateOrderResponse, PriceChangeDetail, PublicMenu } from "@menucito/shared";
 import { browserStorage, type CartStore } from "./cart-store";
 import { toCatalog } from "./catalog";
 import { ORDER_SUBMIT_MESSAGES, orderFailureAction, refreshMenu, submitOrder } from "./order-api";
@@ -25,6 +25,8 @@ export interface OrderSubmit {
   successOrder: CreateOrderResponse | null;
   /** The cart was reconciled with a fresh menu after a price or availability conflict. */
   menuRefreshed: boolean;
+  /** Descriptive list of price/availability changes for the "Algunos productos cambiaron" dialog. */
+  priceChanges: PriceChangeDetail[];
   /** True while a request is on its way, even before the next render shows `submitting`. */
   isSending: () => boolean;
   clearError: () => void;
@@ -49,6 +51,7 @@ export function useOrderSubmit({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [successOrder, setSuccessOrder] = useState<CreateOrderResponse | null>(null);
   const [menuRefreshed, setMenuRefreshed] = useState(false);
+  const [priceChanges, setPriceChanges] = useState<PriceChangeDetail[]>([]);
 
   /** Fetches the menu without cache and adopts its rules; `null` when it could not be read. */
   const adoptFreshMenu = async (): Promise<PublicMenu | null> => {
@@ -58,7 +61,7 @@ export function useOrderSubmit({
   };
 
   /** Reacts to a rejected order (scenario 61). */
-  const handleFailure = async (failure: { status: number; code: string }) => {
+  const handleFailure = async (failure: { status: number; code: string; changes?: PriceChangeDetail[] }) => {
     const action = orderFailureAction(failure);
     switch (action.kind) {
       case "refreshMenu": {
@@ -67,7 +70,10 @@ export function useOrderSubmit({
           setSubmitError(ORDER_SUBMIT_MESSAGES.retry);
           return;
         }
-        cart.reconcile(toCatalog(menu));
+        const reconciledChanges = cart.reconcile(toCatalog(menu), menu.restaurant.addonGroups);
+        const serverChanges = failure.changes ?? [];
+        const combined = reconciledChanges.length > 0 ? reconciledChanges : serverChanges;
+        setPriceChanges(combined);
         setMenuRefreshed(true);
         return;
       }
@@ -104,6 +110,7 @@ export function useOrderSubmit({
     setSubmitting(true);
     setSubmitError(null);
     setMenuRefreshed(false);
+    setPriceChanges([]);
     try {
       const storage = browserStorage();
       const result = await submitOrder(apiUrl, slug, build(getOrCreateToken(storage, slug)));
@@ -129,9 +136,13 @@ export function useOrderSubmit({
     submitError,
     successOrder,
     menuRefreshed,
+    priceChanges,
     isSending: () => inFlight.current,
     clearError: () => setSubmitError(null),
-    dismissMenuRefreshed: () => setMenuRefreshed(false),
+    dismissMenuRefreshed: () => {
+      setMenuRefreshed(false);
+      setPriceChanges([]);
+    },
     send,
   };
 }

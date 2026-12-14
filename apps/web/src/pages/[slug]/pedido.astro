@@ -45,6 +45,7 @@ const menu = result.status === "ok" ? result.menu : null;
           delivery={menu.restaurant.delivery}
           takeaway={menu.restaurant.takeaway}
           products={toCatalog(menu)}
+          addonGroups={menu.restaurant.addonGroups}
           acceptingOrders={menu.restaurant.acceptingOrders}
           hours={menu.restaurant.hours}
           acceptOrdersOutsideHours={menu.restaurant.acceptOrdersOutsideHours}

@@ -1,5 +1,13 @@
 import { z } from "zod";
-import { PRODUCT_NAME_MAX_LENGTH, type Ingredient } from "./catalog";
+import { PRODUCT_NAME_MAX_LENGTH } from "./catalog";
+
+export interface MenuCopyVariant {
+  name: string;
+  priceCents: number;
+  costCents: number | null;
+  visible: boolean;
+  available: boolean;
+}
 
 /**
  * Normalizes a category or product name for cross-locale matching: lowercase, no diacritics,
@@ -21,7 +29,8 @@ export interface MenuCopyProduct {
   priceCents: number;
   imageUrl: string | null;
   available: boolean;
-  ingredients: readonly Ingredient[];
+  variants: readonly MenuCopyVariant[];
+  addonGroupIds?: readonly string[];
   position: number;
 }
 
@@ -62,7 +71,8 @@ export interface PlannedProductCreate {
   priceCents: number;
   available: boolean;
   sourceImageUrl: string | null;
-  ingredients: Ingredient[];
+  variants: MenuCopyVariant[];
+  sourceAddonGroupIds: string[];
   position: number;
 }
 
@@ -73,7 +83,8 @@ export interface PlannedProductUpdate {
   priceCents: number;
   sourceImageUrl: string | null;
   previousImageUrl: string | null;
-  ingredients: Ingredient[];
+  variants: MenuCopyVariant[];
+  sourceAddonGroupIds: string[];
 }
 
 export interface PlannedPhotoCopy {
@@ -224,7 +235,8 @@ export function planMenuCopy(
     for (const sourceProd of sourceProducts) {
       const normProd = normalizeMenuName(sourceProd.name);
       const existingProd = state.existingByNormName.get(normProd);
-      const clonedIngredients = sourceProd.ingredients.map((ing) => ({ ...ing }));
+      const clonedVariants = sourceProd.variants.map((v) => ({ ...v }));
+      const sourceAddonGroupIds = [...(sourceProd.addonGroupIds ?? [])];
 
       if (!existingProd) {
         const key = `prod-${newProdSeq++}`;
@@ -239,7 +251,8 @@ export function planMenuCopy(
           priceCents: sourceProd.priceCents,
           available: sourceProd.available,
           sourceImageUrl: sourceProd.imageUrl,
-          ingredients: clonedIngredients,
+          variants: clonedVariants,
+          sourceAddonGroupIds,
           position: state.nextProductPos++,
         });
         if (sourceProd.imageUrl) {
@@ -255,7 +268,8 @@ export function planMenuCopy(
           priceCents: sourceProd.priceCents,
           sourceImageUrl: sourceProd.imageUrl,
           previousImageUrl: existingProd.imageUrl,
-          ingredients: clonedIngredients,
+          variants: clonedVariants,
+          sourceAddonGroupIds,
         });
         if (sourceProd.imageUrl) {
           photosToCopy.push({ ownerKey: `update:${existingProd.id}`, sourceImageUrl: sourceProd.imageUrl });
@@ -273,7 +287,8 @@ export function planMenuCopy(
           priceCents: sourceProd.priceCents,
           available: sourceProd.available,
           sourceImageUrl: sourceProd.imageUrl,
-          ingredients: clonedIngredients,
+          variants: clonedVariants,
+          sourceAddonGroupIds,
           position: state.nextProductPos++,
         });
         if (sourceProd.imageUrl) {

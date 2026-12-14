@@ -3,7 +3,6 @@ import {
   PRODUCT_PHOTO_MAX_BYTES,
   createProductSchema,
   productCopySchema,
-  replaceIngredientsSchema,
   updateProductSchema,
 } from "@menucito/shared";
 import type { AppEnv } from "../env";
@@ -42,17 +41,6 @@ export const productsRoutes = new Hono<AppEnv>()
   .delete("/:id", requirePermission("menu.edit"), async (c) => {
     await catalogServiceFor(c.env.DB, c.env.MEDIA).deleteProduct(c.get("member").restaurantId, c.req.param("id"));
     return c.body(null, 204);
-  })
-
-  .put("/:id/ingredients", requirePermission("menu.edit"), async (c) => {
-    const body = await parseJsonBody(c, replaceIngredientsSchema);
-    if ("response" in body) return body.response;
-    const ingredients = await catalogServiceFor(c.env.DB, c.env.MEDIA).replaceIngredients(
-      c.get("member").restaurantId,
-      c.req.param("id"),
-      body.data.ingredients,
-    );
-    return c.json({ ingredients });
   })
 
   .put("/:id/photo", requirePermission("menu.edit"), uploadBodyLimit("photo", PRODUCT_PHOTO_MAX_BYTES), async (c) => {

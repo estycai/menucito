@@ -51,10 +51,17 @@ export const OWNER_ROUTES: readonly RouteExpectation[] = [
   route("GET", "/api/products/:id", "menu.view"),
   route("PATCH", "/api/products/:id", "menu.edit"),
   route("DELETE", "/api/products/:id", "menu.edit"),
-  route("PUT", "/api/products/:id/ingredients", "menu.edit"),
   route("PUT", "/api/products/:id/photo", "menu.edit"),
   route("DELETE", "/api/products/:id/photo", "menu.edit"),
   route("POST", "/api/products/:id/copy-to", "menu.edit"),
+
+  route("GET", "/api/addon-groups", "menu.view"),
+  route("POST", "/api/addon-groups", "menu.edit"),
+  route("PUT", "/api/addon-groups/order", "menu.edit"),
+  route("PUT", "/api/addon-groups/:id", "menu.edit"),
+  route("POST", "/api/addon-groups/:id/duplicate", "menu.edit"),
+  route("PATCH", "/api/addon-groups/:id/visible", "menu.edit"),
+  route("DELETE", "/api/addon-groups/:id", "menu.edit"),
 
   route("GET", "/api/menu/transfer-targets", "menu.view"),
   route("POST", "/api/menu/import", "menu.edit"),

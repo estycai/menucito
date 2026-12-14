@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { createAuth } from "./auth";
 import type { AppEnv } from "./env";
+import { addonGroupsRoutes } from "./routes/addon-groups";
 import { cashRoutes } from "./routes/cash";
 import { categoriesRoutes } from "./routes/categories";
 import { couriersRoutes } from "./routes/couriers";
@@ -38,6 +39,7 @@ app.on(["GET", "POST"], "/api/auth/*", (c) => {
 app.route("/api/restaurants", restaurantsRoutes);
 app.route("/api/categories", categoriesRoutes);
 app.route("/api/products", productsRoutes);
+app.route("/api/addon-groups", addonGroupsRoutes);
 app.route("/api/menu", menuRoutes);
 app.route("/api/media", mediaRoutes);
 app.route("/api/orders", ordersRoutes);

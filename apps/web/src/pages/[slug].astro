@@ -1,5 +1,5 @@
 ---
-import { formatArs } from "@menucito/shared";
+import { displayPriceCents, formatArs } from "@menucito/shared";
 import { AddControl } from "../components/AddControl";
 import { CartBar } from "../components/CartBar";
 import { HoursBadge, HoursNotice } from "../components/MenuHours";
@@ -25,6 +25,9 @@ Astro.response.headers.set("Cache-Control", cacheControl);
 const menu = result.status === "ok" ? result.menu : null;
 // The islands price and reconcile the cart with this data, embedded by the server render.
 const catalog = menu ? toCatalog(menu) : [];
+const addonGroupsById = new Map((menu?.restaurant.addonGroups ?? []).map((g) => [g.id, g]));
+const groupsFor = (ids: readonly string[]) =>
+  ids.map((id) => addonGroupsById.get(id)).filter((g): g is NonNullable<typeof g> => g !== undefined);
 const logo = menu ? assetUrl(apiUrl, menu.restaurant.logoUrl) : null;
 const cover = menu ? assetUrl(apiUrl, menu.restaurant.coverUrl) : null;
 const title = menu ? `${menu.restaurant.name} · Menucito` : "Menucito";
@@ -105,6 +108,7 @@ const featuredRowProps = featured?.products.some((product) => product.available)
                 <ul class="featured-row" {...featuredRowProps}>
                   {featured.products.map((product) => {
                     const photo = assetUrl(apiUrl, product.imageUrl);
+                    const price = displayPriceCents(product);
                     return (
                       <li class:list={["feature-card", { "is-sold-out": !product.available }]}>
                         {photo ? (
@@ -124,10 +128,17 @@ const featuredRowProps = featured?.products.some((product) => product.available)
                           <h3 class="product-name">{product.name}</h3>
                           {product.description && <p class="product-description">{product.description}</p>}
                           <div class="product-footer">
-                            <span class="product-price">{formatArs(product.priceCents)}</span>
+                            <span class="product-price">
+                              {price.fromPrice ? `desde ${formatArs(price.priceCents)}` : formatArs(price.priceCents)}
+                            </span>
                             {!product.available && <span class="sold-out-badge">Agotado</span>}
                             {product.available && (
-                              <AddControl client:load slug={menu.restaurant.slug} product={toCatalogProduct(product)} />
+                              <AddControl
+                                client:load
+                                slug={menu.restaurant.slug}
+                                product={toCatalogProduct(product)}
+                                addonGroups={groupsFor(product.addonGroupIds)}
+                              />
                             )}
                           </div>
                         </div>
@@ -178,6 +189,7 @@ const featuredRowProps = featured?.products.some((product) => product.available)
                 <ul class="products">
                   {category.products.map((product) => {
                     const photo = assetUrl(apiUrl, product.imageUrl);
+                    const price = displayPriceCents(product);
                     return (
                       <li class:list={["product", { "is-sold-out": !product.available }]}>
                         {photo && (
@@ -195,10 +207,17 @@ const featuredRowProps = featured?.products.some((product) => product.available)
                           <h3 class="product-name">{product.name}</h3>
                           {product.description && <p class="product-description">{product.description}</p>}
                           <div class="product-footer">
-                            <span class="product-price">{formatArs(product.priceCents)}</span>
+                            <span class="product-price">
+                              {price.fromPrice ? `desde ${formatArs(price.priceCents)}` : formatArs(price.priceCents)}
+                            </span>
                             {!product.available && <span class="sold-out-badge">Agotado</span>}
                             {product.available && (
-                              <AddControl client:load slug={menu.restaurant.slug} product={toCatalogProduct(product)} />
+                              <AddControl
+                                client:load
+                                slug={menu.restaurant.slug}
+                                product={toCatalogProduct(product)}
+                                addonGroups={groupsFor(product.addonGroupIds)}
+                              />
                             )}
                           </div>
                         </div>
@@ -209,7 +228,12 @@ const featuredRowProps = featured?.products.some((product) => product.available)
               </section>
             ))}
             <div class="menu-footer-space"></div>
-            <CartBar client:load slug={menu.restaurant.slug} products={catalog} />
+            <CartBar
+              client:load
+              slug={menu.restaurant.slug}
+              products={catalog}
+              addonGroups={menu.restaurant.addonGroups}
+            />
           </>
         )}
       </main>

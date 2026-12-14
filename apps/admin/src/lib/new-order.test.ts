@@ -21,8 +21,10 @@ const values: NewOrderFormValues = {
 const line: CartLine = {
   key: "prod-1",
   productId: "prod-1",
+  variantId: "v-doble",
+  addons: [],
   quantity: 2,
-  choices: { Bacon: 2 },
+  notes: "Sin sal",
   unitPriceCents: 100_000,
 };
 
@@ -38,7 +40,9 @@ describe("15b: buildManualOrderBody", () => {
       splitCashCents: null,
       cashTenderedCents: null,
     });
-    expect(body.items).toEqual([{ productId: "prod-1", quantity: 2, choices: { Bacon: 2 } }]);
+    expect(body.items).toEqual([
+      { productId: "prod-1", variantId: "v-doble", quantity: 2, notes: "Sin sal", expectedUnitPriceCents: 100_000 },
+    ]);
     expect(body.customer).toEqual({ name: "Juan", phone: "11 5555-1234" });
     expect(body.whatsappConsent).toBe(false);
     expect(body.notes).toBe("timbre 2B");

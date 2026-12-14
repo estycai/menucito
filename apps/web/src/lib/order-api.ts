@@ -5,6 +5,7 @@ import type {
   CreateOrderResponse,
   OrderDelivery,
   PaymentMethod,
+  PriceChangeDetail,
   PublicMenu,
   PublicMenuPaused,
 } from "@menucito/shared";
@@ -23,7 +24,7 @@ export const ORDER_SUBMIT_TIMEOUT_MS = 15000;
  */
 export function buildOrderRequest(
   values: OrderFormValues,
-  lines: ReadonlyArray<Pick<CartLine, "productId" | "quantity" | "choices">>,
+  lines: ReadonlyArray<Pick<CartLine, "productId" | "variantId" | "quantity" | "notes" | "unitPriceCents"> & { addons?: CartLine["addons"] }>,
   clientOrderId: string,
   expectedTotalCents: number,
   delivery: OrderDelivery | null = null,
@@ -42,7 +43,14 @@ export function buildOrderRequest(
     ...(values.fulfillment === "delivery" && (values.payment === "transfer" || values.payment === "split")
       ? { tipCents }
       : {}),
-    items: lines.map((line) => ({ productId: line.productId, quantity: line.quantity, choices: { ...line.choices } })),
+    items: lines.map((line) => ({
+      productId: line.productId,
+      variantId: line.variantId,
+      ...(line.addons && line.addons.length > 0 ? { addons: line.addons.map((a) => ({ ...a })) } : {}),
+      quantity: line.quantity,
+      notes: line.notes,
+      expectedUnitPriceCents: line.unitPriceCents,
+    })),
   };
   const name = values.name.trim();
   const phone = values.phone.trim();
@@ -56,7 +64,7 @@ export function buildOrderRequest(
 
 export type SubmitOrderResult =
   | { ok: true; status: 200 | 201; data: CreateOrderResponse }
-  | { ok: false; status: number; code: string; message?: string };
+  | { ok: false; status: number; code: string; message?: string; changes?: PriceChangeDetail[] };
 
 export async function submitOrder(
   apiUrl: string,
@@ -81,12 +89,13 @@ export async function submitOrder(
       return { ok: true, status: res.status as 200 | 201, data };
     }
 
-    const err = (await res.json().catch(() => null)) as ApiErrorBody | null;
+    const err = (await res.json().catch(() => null)) as (ApiErrorBody & { error?: { changes?: PriceChangeDetail[] } }) | null;
     return {
       ok: false,
       status: res.status,
       code: err?.error?.code ?? (res.status === 413 ? "BODY_TOO_LARGE" : "UNKNOWN"),
       message: err?.error?.message,
+      changes: Array.isArray(err?.error?.changes) ? err.error.changes : undefined,
     };
   } catch (error: unknown) {
     return {

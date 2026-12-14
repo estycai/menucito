@@ -1,24 +1,27 @@
 import {
   MEDIA_CONTENT_TYPE,
   PRODUCT_PHOTO_MAX_BYTES,
+  cheapestVisibleVariantPriceCents,
   planLimitsFor,
   type Catalog,
   type Category,
   type CreateProductInput,
-  type Ingredient,
   type PlanLimits,
   type Product,
   type ProductPhotoUploadResult,
+  type ProductVariant,
+  type ProductVariantInput,
   type UpdateProductInput,
 } from "@menucito/shared";
-import type { CategoryRow, IngredientRow, ProductRow } from "../db/schema";
+import type { CategoryRow, ProductRow, ProductVariantRow } from "../db/schema";
+import { createAddonGroupsRepository, type AddonGroupsRepository } from "../repositories/addon-groups";
 import { CATEGORY_NAME_UNIQUE_INDEX, createCategoriesRepository, type CategoriesRepository } from "../repositories/categories";
 import { ForeignKeyViolationError, UniqueViolationError } from "../repositories/errors";
-import { createIngredientsRepository, type IngredientsRepository } from "../repositories/ingredients";
 import { createProductsRepository, type ProductChanges, type ProductsRepository } from "../repositories/products";
 import { createRestaurantsRepository, type RestaurantsRepository } from "../repositories/restaurants";
+import { createVariantsRepository, type VariantsRepository } from "../repositories/variants";
 import { createMediaStorage, publicPathFor, type MediaStorage } from "../storage/media";
-import { DomainError, PlanFeatureError, PlanLimitError, RestaurantNotFoundError, ValidationError } from "./errors";
+import { AddonGroupNotFoundError, DomainError, PlanFeatureError, PlanLimitError, RestaurantNotFoundError, ValidationError } from "./errors";
 import { assertWebpUpload, deleteMediaQuietly, type ImageUpload } from "./uploads";
 
 // Moved to `errors.ts`; re-exported so existing imports keep working.
@@ -56,17 +59,23 @@ function toCategory(row: CategoryRow): Category {
   return { id: row.id, name: row.name, position: row.position, featured: row.isFeatured };
 }
 
-function toIngredient(row: IngredientRow): Ingredient {
+function toVariant(row: ProductVariantRow): ProductVariant {
   return {
+    id: row.id,
     name: row.name,
-    includedQty: row.includedQty,
-    minQty: row.minQty,
-    maxQty: row.maxQty,
-    extraPriceCents: row.extraPriceCents,
+    priceCents: row.priceCents,
+    costCents: row.costCents,
+    visible: row.visible,
+    available: row.available,
+    position: row.position,
   };
 }
 
-function toProduct(row: ProductRow, ingredients: readonly IngredientRow[] = []): Product {
+function toProduct(
+  row: ProductRow,
+  variants: readonly ProductVariantRow[] = [],
+  addonGroupIds: readonly string[] = [],
+): Product {
   return {
     id: row.id,
     categoryId: row.categoryId,
@@ -75,11 +84,30 @@ function toProduct(row: ProductRow, ingredients: readonly IngredientRow[] = []):
     priceCents: row.priceCents,
     imageUrl: row.imageUrl,
     available: row.available,
-    ingredients: ingredients.map(toIngredient),
+    variants: variants.map(toVariant),
+    addonGroupIds: [...addonGroupIds],
     position: row.position,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
+}
+
+function buildVariantRows(productId: string, list: readonly ProductVariantInput[], existingIds: ReadonlySet<string>) {
+  const used = new Set<string>();
+  return list.map((variant, position) => {
+    const keepId = variant.id && existingIds.has(variant.id) && !used.has(variant.id) ? variant.id : crypto.randomUUID();
+    used.add(keepId);
+    return {
+      id: keepId,
+      productId,
+      name: variant.name,
+      priceCents: variant.priceCents,
+      costCents: variant.costCents ?? null,
+      visible: variant.visible,
+      available: variant.available,
+      position,
+    };
+  });
 }
 
 const nextPosition = (max: number | null) => (max ?? -1) + 1;
@@ -101,7 +129,8 @@ export interface CatalogDependencies {
   restaurants: RestaurantsRepository;
   categories: CategoriesRepository;
   products: ProductsRepository;
-  ingredients: IngredientsRepository;
+  variants: VariantsRepository;
+  addonGroups?: AddonGroupsRepository;
   storage: MediaStorage;
   /** Plan limits lookup; injectable so tests can simulate other plans. */
   limitsFor?: (plan: string) => PlanLimits;
@@ -116,7 +145,8 @@ export function createCatalogService({
   restaurants,
   categories,
   products,
-  ingredients,
+  variants,
+  addonGroups,
   storage,
   limitsFor = planLimitsFor,
 }: CatalogDependencies) {
@@ -154,20 +184,32 @@ export function createCatalogService({
      */
     async getCatalog(restaurantId: string): Promise<Catalog> {
       const restaurant = await restaurantOf(restaurantId);
-      const [categoryRows, productRows, ingredientRows] = await Promise.all([
+      const [categoryRows, productRows, variantRows, groupRows, assignmentRows] = await Promise.all([
         categories.list(restaurant.id),
         products.list(restaurant.id),
-        ingredients.listByRestaurant(restaurant.id),
+        variants.listByRestaurant(restaurant.id),
+        addonGroups ? addonGroups.listGroups(restaurant.id) : Promise.resolve([]),
+        addonGroups ? addonGroups.listAssignmentsByRestaurant(restaurant.id) : Promise.resolve([]),
       ]);
-      const ingredientsByProduct = new Map<string, IngredientRow[]>();
-      for (const row of ingredientRows) {
-        const list = ingredientsByProduct.get(row.productId) ?? [];
+      const variantsByProduct = new Map<string, ProductVariantRow[]>();
+      for (const row of variantRows) {
+        const list = variantsByProduct.get(row.productId) ?? [];
         list.push(row);
-        ingredientsByProduct.set(row.productId, list);
+        variantsByProduct.set(row.productId, list);
+      }
+      const groupOrder = new Map(groupRows.map((g, idx) => [g.id, idx]));
+      const groupsByProduct = new Map<string, string[]>();
+      for (const link of assignmentRows) {
+        const list = groupsByProduct.get(link.productId) ?? [];
+        list.push(link.groupId);
+        groupsByProduct.set(link.productId, list);
+      }
+      for (const list of groupsByProduct.values()) {
+        list.sort((a, b) => (groupOrder.get(a) ?? 0) - (groupOrder.get(b) ?? 0));
       }
       const byCategory = new Map<string, Product[]>(categoryRows.map((row) => [row.id, []]));
       for (const row of productRows) {
-        byCategory.get(row.categoryId)?.push(toProduct(row, ingredientsByProduct.get(row.id)));
+        byCategory.get(row.categoryId)?.push(toProduct(row, variantsByProduct.get(row.id), groupsByProduct.get(row.id)));
       }
 
       const limits = limitsFor(restaurant.plan);
@@ -248,7 +290,14 @@ export function createCatalogService({
     async getProduct(restaurantId: string, id: string): Promise<Product> {
       const restaurant = await restaurantOf(restaurantId);
       const product = await productOf(restaurant.id, id);
-      return toProduct(product, await ingredients.listByProduct(product.id));
+      const [variantRows, groupRows, links] = await Promise.all([
+        variants.listByProduct(product.id),
+        addonGroups ? addonGroups.listGroups(restaurant.id) : Promise.resolve([]),
+        addonGroups ? addonGroups.listAssignmentsByProduct(product.id) : Promise.resolve([]),
+      ]);
+      const groupOrder = new Map(groupRows.map((g, idx) => [g.id, idx]));
+      const groupIds = links.map((l) => l.groupId).sort((a, b) => (groupOrder.get(a) ?? 0) - (groupOrder.get(b) ?? 0));
+      return toProduct(product, variantRows, groupIds);
     },
 
     /**
@@ -261,11 +310,19 @@ export function createCatalogService({
       const restaurant = await restaurantOf(restaurantId);
       await categoryOf(restaurant.id, input.categoryId);
 
-      const { maxProducts } = limitsFor(restaurant.plan);
-      if (maxProducts !== null && (await products.count(restaurant.id)) >= maxProducts) {
-        throw new PlanLimitError(`Your plan allows up to ${maxProducts} products`);
+      const limits = limitsFor(restaurant.plan);
+      if (limits.maxProducts !== null && (await products.count(restaurant.id)) >= limits.maxProducts) {
+        throw new PlanLimitError(`Your plan allows up to ${limits.maxProducts} products`);
+      }
+      if ((input.variants.length > 0 || input.addonGroupIds.length > 0) && !limits.variantsAndAddons) {
+        throw new PlanFeatureError("Product variants and addons are not included in your plan");
+      }
+      if (input.addonGroupIds.length > 0 && addonGroups) {
+        const owned = new Set((await addonGroups.listGroups(restaurant.id)).map((g) => g.id));
+        if (input.addonGroupIds.some((gid) => !owned.has(gid))) throw new AddonGroupNotFoundError();
       }
 
+      const effectivePriceCents = cheapestVisibleVariantPriceCents(input.variants) ?? input.priceCents;
       const now = new Date();
       const row = await products.insert({
         id: crypto.randomUUID(),
@@ -273,13 +330,24 @@ export function createCatalogService({
         categoryId: input.categoryId,
         name: input.name,
         description: input.description,
-        priceCents: input.priceCents,
+        priceCents: effectivePriceCents,
         available: input.available,
         position: nextPosition(await products.maxPosition(restaurant.id, input.categoryId)),
         createdAt: now,
         updatedAt: now,
       }).catch(translateMissingCategory);
-      return toProduct(row);
+
+      if (input.variants.length > 0) {
+        await variants.replace(row.id, buildVariantRows(row.id, input.variants, new Set()));
+      }
+      if (input.addonGroupIds.length > 0 && addonGroups) {
+        await addonGroups.replaceProductAssignments(row.id, input.addonGroupIds);
+      }
+      return toProduct(
+        row,
+        input.variants.length > 0 ? await variants.listByProduct(row.id) : [],
+        input.addonGroupIds,
+      );
     },
 
     /** Partial update. Changing the category moves the product to the end of the new one. */
@@ -287,39 +355,52 @@ export function createCatalogService({
       const restaurant = await restaurantOf(restaurantId);
       const current = await productOf(restaurant.id, id);
 
-      const changes: ProductChanges = { ...input };
+      if ((input.variants !== undefined || input.addonGroupIds !== undefined) && !limitsFor(restaurant.plan).variantsAndAddons) {
+        throw new PlanFeatureError("Product variants and addons are not included in your plan");
+      }
+      if (input.addonGroupIds !== undefined && addonGroups) {
+        const owned = new Set((await addonGroups.listGroups(restaurant.id)).map((g) => g.id));
+        if (input.addonGroupIds.some((gid) => !owned.has(gid))) throw new AddonGroupNotFoundError();
+      }
+
+      const changes: ProductChanges = {};
+      if (input.categoryId !== undefined) changes.categoryId = input.categoryId;
+      if (input.name !== undefined) changes.name = input.name;
+      if (input.description !== undefined) changes.description = input.description;
+      if (input.priceCents !== undefined) changes.priceCents = input.priceCents;
+      if (input.available !== undefined) changes.available = input.available;
+
       if (input.categoryId !== undefined && input.categoryId !== current.categoryId) {
         await categoryOf(restaurant.id, input.categoryId);
         changes.position = nextPosition(await products.maxPosition(restaurant.id, input.categoryId));
       }
 
+      if (input.variants !== undefined) {
+        const existing = await variants.listByProduct(id);
+        const existingIds = new Set(existing.map((v) => v.id));
+        await variants
+          .replace(id, buildVariantRows(id, input.variants, existingIds))
+          .catch((error: unknown) => {
+            throw error instanceof ForeignKeyViolationError ? new ProductNotFoundError() : error;
+          });
+        if (input.variants.length > 0) {
+          changes.priceCents = cheapestVisibleVariantPriceCents(input.variants) ?? current.priceCents;
+        }
+      }
+      if (input.addonGroupIds !== undefined && addonGroups) {
+        await addonGroups.replaceProductAssignments(id, input.addonGroupIds);
+      }
+
       const row = await products.update(restaurant.id, id, changes, new Date()).catch(translateMissingCategory);
       if (!row) throw new ProductNotFoundError();
-      return toProduct(row, await ingredients.listByProduct(row.id));
-    },
-
-    /**
-     * Replaces the product's whole ingredient list (the order of `list` is the display order).
-     * Only plans with `customIngredients` can write; reading is open to every plan, and a downgrade
-     * keeps the saved list (it just cannot be changed until the plan includes the feature again).
-     * `list` must already be validated (`replaceIngredientsSchema`).
-     */
-    async replaceIngredients(restaurantId: string, id: string, list: readonly Ingredient[]): Promise<Ingredient[]> {
-      const restaurant = await restaurantOf(restaurantId);
-      const product = await productOf(restaurant.id, id);
-      if (!limitsFor(restaurant.plan).customIngredients) {
-        throw new PlanFeatureError("Customizable ingredients are not included in your plan");
-      }
-      await ingredients
-        .replace(
-          product.id,
-          list.map((ingredient, position) => ({ id: crypto.randomUUID(), productId: product.id, ...ingredient, position })),
-        )
-        .catch((error: unknown) => {
-          // The product was deleted between the check and the write.
-          throw error instanceof ForeignKeyViolationError ? new ProductNotFoundError() : error;
-        });
-      return (await ingredients.listByProduct(product.id)).map(toIngredient);
+      const [variantRows, groupRows, links] = await Promise.all([
+        variants.listByProduct(row.id),
+        addonGroups ? addonGroups.listGroups(restaurant.id) : Promise.resolve([]),
+        addonGroups ? addonGroups.listAssignmentsByProduct(row.id) : Promise.resolve([]),
+      ]);
+      const groupOrder = new Map(groupRows.map((g, idx) => [g.id, idx]));
+      const groupIds = links.map((l) => l.groupId).sort((a, b) => (groupOrder.get(a) ?? 0) - (groupOrder.get(b) ?? 0));
+      return toProduct(row, variantRows, groupIds);
     },
 
     /** Deletes the product (its ingredients go with it), then its photo (best effort). */
@@ -383,7 +464,8 @@ export function catalogServiceFor(db: D1Database, bucket: R2Bucket): CatalogServ
     restaurants: createRestaurantsRepository(db),
     categories: createCategoriesRepository(db),
     products: createProductsRepository(db),
-    ingredients: createIngredientsRepository(db),
+    variants: createVariantsRepository(db),
+    addonGroups: createAddonGroupsRepository(db),
     storage: createMediaStorage(bucket),
   });
 }

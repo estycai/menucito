@@ -574,6 +574,8 @@ describe("GET /api/public/menus/:slug appearance (scenario 13)", () => {
       [
         "acceptOrdersOutsideHours",
         "acceptingOrders",
+        "addonGroupIds",
+        "addonGroups",
         "hours",
         "alias",
         "available",
@@ -588,7 +590,6 @@ describe("GET /api/public/menus/:slug appearance (scenario 13)", () => {
         "holderName",
         "id",
         "imageUrl",
-        "ingredients",
         "location",
         "logoUrl",
         "method",
@@ -602,6 +603,7 @@ describe("GET /api/public/menus/:slug appearance (scenario 13)", () => {
         "shippingCents",
         "slug",
         "takeaway",
+        "variants",
       ].sort(),
     );
     for (const secret of [restaurant.id, category.id, restaurant.whatsapp, "5491112345678", "bgColor", "primaryColor"]) {
@@ -630,7 +632,8 @@ describe("GET /api/public/menus/:slug featured category (scenario 14)", () => {
           priceCents: 900_000,
           imageUrl: null,
           available: true,
-          ingredients: [],
+          variants: [],
+          addonGroupIds: [],
         },
       ],
     });

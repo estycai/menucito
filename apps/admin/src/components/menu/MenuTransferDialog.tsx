@@ -443,7 +443,7 @@ export function MenuTransferDialog({ initialMode, activeCategories, onClose }: M
               <span className="flex min-w-0 flex-col gap-0.5">
                 <span className="font-bold text-ink">Actualizarlo</span>
                 <span className="text-xs text-muted">
-                  Pisa precio, descripción, foto e ingredientes. No cambia agotado ni el orden.
+                  Pisa precio, descripción, foto y variantes. No cambia agotado ni el orden.
                 </span>
               </span>
             </label>

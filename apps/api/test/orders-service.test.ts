@@ -8,7 +8,7 @@ import type { CashRepository } from "../src/repositories/cash";
 import type { DeliveryRepository } from "../src/repositories/delivery";
 import type { HoursRepository } from "../src/repositories/hours";
 import { UniqueViolationError } from "../src/repositories/errors";
-import type { IngredientsRepository } from "../src/repositories/ingredients";
+import type { VariantsRepository } from "../src/repositories/variants";
 import type { OrdersRepository } from "../src/repositories/orders";
 import type { ProductsRepository } from "../src/repositories/products";
 import type { RestaurantsRepository } from "../src/repositories/restaurants";
@@ -31,7 +31,7 @@ const restaurant = {
 const product = { id: "prod-1", name: "Burger", priceCents: 100_000, available: true } as ProductRow;
 
 const request: CreateOrderRequest = {
-  items: [{ productId: product.id, quantity: 1, choices: {} }],
+  items: [{ productId: product.id, variantId: null, addons: [], quantity: 1, notes: null }],
   customer: { name: "Juan", phone: "5491155551234", address: null },
   fulfillment: "takeaway",
   paymentMethod: "cash",
@@ -106,7 +106,7 @@ function serviceWith(outcomes: Array<OrderDetail | Error>, raced: OrderDetail | 
     } as unknown as SettingsRepository,
     orders,
     products: { list: async () => [product] } as unknown as ProductsRepository,
-    ingredients: { listByRestaurant: async () => [] } as unknown as IngredientsRepository,
+    variants: { listByRestaurant: async () => [] } as unknown as VariantsRepository,
     delivery: { findLocation: async () => null, listZones: async () => [] } as unknown as DeliveryRepository,
     hours: { listSlots: async () => hours.slots ?? [] } as unknown as HoursRepository,
     ...(hours.now ? { now: () => hours.now! } : {}),
@@ -252,7 +252,7 @@ describe("updatePaymentMethod race (no database)", () => {
       restaurants: {} as RestaurantsRepository,
       settings: {} as SettingsRepository,
       products: {} as ProductsRepository,
-      ingredients: {} as IngredientsRepository,
+      variants: {} as VariantsRepository,
       delivery: {} as DeliveryRepository,
     });
   };

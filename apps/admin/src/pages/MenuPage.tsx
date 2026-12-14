@@ -1,9 +1,18 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
-import { CATALOG_MESSAGES, formatArs, type CatalogUsage, type CategoryWithProducts, type Product } from "@menucito/shared";
+import {
+  CATALOG_MESSAGES,
+  PRODUCT_NAME_MAX_LENGTH,
+  formatArs,
+  planLimitsFor,
+  type CatalogUsage,
+  type CategoryWithProducts,
+  type Product,
+} from "@menucito/shared";
 import { Notice } from "@/components/AuthLayout";
 import { CategoryNameForm } from "@/components/CategoryNameForm";
 import { FeaturedToggle } from "@/components/FeaturedToggle";
+import { AddonGroupsDialog } from "@/components/menu/AddonGroupsDialog";
 import { CopyProductDialog } from "@/components/menu/CopyProductDialog";
 import { MenuTransferDialog, type MenuTransferMode } from "@/components/menu/MenuTransferDialog";
 import { ReorderButtons } from "@/components/ReorderButtons";
@@ -12,6 +21,7 @@ import { ActionsMenu, type ActionsMenuItem } from "@/components/users/ActionsMen
 import {
   useCatalog,
   useCreateCategory,
+  useCreateProduct,
   useDeleteCategory,
   useDeleteProduct,
   useRenameCategory,
@@ -53,9 +63,11 @@ export function MenuPage() {
   const selectedId = params.get("category");
   const setSelectedId = (id: string) => setParams({ category: id }, { replace: true });
   const [creating, setCreating] = useState(false);
+  const [addonsOpen, setAddonsOpen] = useState(false);
   const [transferMode, setTransferMode] = useState<MenuTransferMode | null>(null);
   const [copyingProduct, setCopyingProduct] = useState<{ product: Product; categoryName: string } | null>(null);
   const createCategory = useCreateCategory();
+  const createProduct = useCreateProduct();
 
   // The editor sends us here with `state.notice` after a save or a 404 (a fresh mount). Keep it in local state, then drop it
   // from the history entry (replace, same URL) so a refresh or a later visit does not repeat it.
@@ -106,12 +118,18 @@ export function MenuPage() {
           <h1 className="m-0 font-display text-[28px] font-extrabold sm:text-[32px]">Mi menú</h1>
           {usage && <span className="text-sm text-muted">{usageText(usage, restaurant.plan)}</span>}
         </div>
-        {(canEdit || canTransfer) && (
-          <div className="flex items-center gap-2">
-            {newProductButton("hidden md:inline-flex")}
-            {canTransfer && <ActionsMenu label="Opciones de menú" items={transferMenuItems} />}
-          </div>
-        )}
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-12 rounded-xl px-4 text-[15px]"
+            onClick={() => setAddonsOpen(true)}
+          >
+            Adicionales
+          </Button>
+          {newProductButton("hidden md:inline-flex")}
+          {canTransfer && <ActionsMenu label="Opciones de menú" items={transferMenuItems} />}
+        </div>
       </div>
 
       {!canEdit && <Notice tone="info">Solo podés ver el menú.</Notice>}
@@ -212,8 +230,34 @@ export function MenuPage() {
                   category={category}
                   categories={categories}
                   canEdit={canEdit}
+                  canDuplicate={canEdit && !atLimit}
                   canTransfer={canTransfer}
+                  plan={restaurant.plan}
                   onCopyProduct={(product) => setCopyingProduct({ product, categoryName: category.name })}
+                  onDuplicateProduct={async (product) => {
+                    const suffix = " (copia)";
+                    const dupName = `${product.name.slice(0, Math.max(1, PRODUCT_NAME_MAX_LENGTH - suffix.length)).trimEnd()}${suffix}`;
+                    const isPro = planLimitsFor(restaurant.plan).variantsAndAddons;
+                    await createProduct.mutateAsync({
+                      categoryId: product.categoryId,
+                      name: dupName,
+                      description: product.description,
+                      priceCents: product.priceCents,
+                      available: product.available,
+                      ...(isPro && product.variants.length > 0
+                        ? {
+                            variants: product.variants.map((v) => ({
+                              name: v.name,
+                              priceCents: v.priceCents,
+                              costCents: v.costCents,
+                              visible: v.visible,
+                              available: v.available,
+                            })),
+                          }
+                        : {}),
+                      ...(isPro && product.addonGroupIds.length > 0 ? { addonGroupIds: product.addonGroupIds } : {}),
+                    });
+                  }}
                 />
               ))}
             </div>
@@ -223,8 +267,34 @@ export function MenuPage() {
               category={selected}
               categories={categories}
               canEdit={canEdit}
+              canDuplicate={canEdit && !atLimit}
               canTransfer={canTransfer}
+              plan={restaurant.plan}
               onCopyProduct={(product) => setCopyingProduct({ product, categoryName: selected.name })}
+              onDuplicateProduct={async (product) => {
+                const suffix = " (copia)";
+                const dupName = `${product.name.slice(0, Math.max(1, PRODUCT_NAME_MAX_LENGTH - suffix.length)).trimEnd()}${suffix}`;
+                const isPro = planLimitsFor(restaurant.plan).variantsAndAddons;
+                await createProduct.mutateAsync({
+                  categoryId: product.categoryId,
+                  name: dupName,
+                  description: product.description,
+                  priceCents: product.priceCents,
+                  available: product.available,
+                  ...(isPro && product.variants.length > 0
+                    ? {
+                        variants: product.variants.map((v) => ({
+                          name: v.name,
+                          priceCents: v.priceCents,
+                          costCents: v.costCents,
+                          visible: v.visible,
+                          available: v.available,
+                        })),
+                      }
+                    : {}),
+                  ...(isPro && product.addonGroupIds.length > 0 ? { addonGroupIds: product.addonGroupIds } : {}),
+                });
+              }}
             />
           ) : (
             <section className="min-w-0 flex-1 rounded-2xl border border-line bg-white p-6">
@@ -260,6 +330,15 @@ export function MenuPage() {
           onClose={() => setCopyingProduct(null)}
         />
       )}
+
+      {addonsOpen && (
+        <AddonGroupsDialog
+          plan={restaurant.plan}
+          canEdit={canEdit}
+          categories={categories}
+          onClose={() => setAddonsOpen(false)}
+        />
+      )}
     </div>
   );
 }
@@ -268,14 +347,19 @@ function CategorySection({
   category,
   categories,
   canEdit,
+  canDuplicate,
   canTransfer,
   onCopyProduct,
+  onDuplicateProduct,
 }: {
   category: CategoryWithProducts;
   categories: CategoryWithProducts[];
   canEdit: boolean;
+  canDuplicate: boolean;
   canTransfer: boolean;
+  plan: string;
   onCopyProduct: (product: Product) => void;
+  onDuplicateProduct: (product: Product) => Promise<void>;
 }) {
   const [renaming, setRenaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -375,6 +459,14 @@ function CategorySection({
                 toggle.mutate({ id: product.id, available: !product.available }, { onError: onActionError });
               }}
               onCopyTo={canTransfer ? () => onCopyProduct(product) : undefined}
+              onDuplicate={
+                canDuplicate
+                  ? () => {
+                      setError(null);
+                      void onDuplicateProduct(product).catch(onActionError);
+                    }
+                  : undefined
+              }
               onDelete={() => {
                 if (!confirmDelete(product.name)) return;
                 setError(null);
@@ -396,6 +488,7 @@ function ProductRow({
   onMove,
   onToggle,
   onCopyTo,
+  onDuplicate,
   onDelete,
 }: {
   product: Product;
@@ -406,13 +499,15 @@ function ProductRow({
   onMove: (direction: -1 | 1) => void;
   onToggle: () => void;
   onCopyTo?: () => void;
+  onDuplicate?: () => void;
   onDelete: () => void;
 }) {
   const navigate = useNavigate();
-  const price = formatArs(product.priceCents);
+  const price = product.variants.length > 0 ? `desde ${formatArs(product.priceCents)}` : formatArs(product.priceCents);
   const menuItems: ActionsMenuItem[] = [
     { label: "Editar", onSelect: () => navigate(`/menu/products/${product.id}`) },
     { label: product.available ? "Marcar agotado" : "Marcar disponible", onSelect: onToggle },
+    ...(onDuplicate ? [{ label: "Duplicar", onSelect: onDuplicate }] : []),
     ...(onCopyTo ? [{ label: "Llevar a otro local", onSelect: onCopyTo }] : []),
     { label: "Eliminar", danger: true, onSelect: onDelete },
   ];

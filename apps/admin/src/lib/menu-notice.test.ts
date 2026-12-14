@@ -17,18 +17,16 @@ describe("menuNotice", () => {
 });
 
 describe("createdProductState", () => {
-  const bacon = { name: "Bacon", includedQty: 1, minQty: 0, maxQty: 3, extraPriceCents: 150_000 };
-
-  it("reads the photo flag and the carried ingredients", () => {
-    expect(createdProductState({ photoError: true, ingredients: [bacon] })).toEqual({ photoError: true, ingredients: [bacon] });
-    expect(createdProductState({ ingredients: [] })).toEqual({ photoError: false, ingredients: [] });
+  it("reads the photo flag", () => {
+    expect(createdProductState({ photoError: true })).toEqual({ photoError: true });
+    expect(createdProductState({ photoError: false })).toEqual({ photoError: false });
   });
 
   it("treats missing, foreign or malformed state as nothing", () => {
-    const nothing = { photoError: false, ingredients: null };
+    const nothing = { photoError: false };
     expect(createdProductState(null)).toEqual(nothing);
     expect(createdProductState("x")).toEqual(nothing);
     expect(createdProductState({ notice: "saved" })).toEqual(nothing);
-    expect(createdProductState({ photoError: "yes", ingredients: [{ name: 1 }] })).toEqual(nothing);
+    expect(createdProductState({ photoError: "yes" })).toEqual(nothing);
   });
 });

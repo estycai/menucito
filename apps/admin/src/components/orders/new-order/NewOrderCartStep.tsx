@@ -9,8 +9,9 @@ import {
   addToCart,
   canHaveTip,
   cartTotalCents,
-  describeChanges,
+  displayPriceCents,
   formatArs,
+  formatOrderItemName,
   orderTotals,
   removeLine,
   setLineQuantity,
@@ -21,12 +22,11 @@ import {
   type OrderDelivery,
   type PublicMenu,
   type PublicMenuProduct,
-  type Quantities,
 } from "@menucito/shared";
 import { Notice } from "@/components/AuthLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ManualProductDialog } from "@/components/orders/new-order/ManualProductDialog";
+import { ManualProductDialog, type ManualProductSelection } from "@/components/orders/new-order/ManualProductDialog";
 import { useManualDeliveryQuote } from "@/lib/new-order-api";
 import { pesosToCents, type NewOrderFormValues } from "@/lib/new-order";
 import { cn } from "@/lib/utils";
@@ -79,12 +79,20 @@ export function NewOrderCartStep({
   const [cartError, setCartError] = useState<string | null>(null);
   const [showSummary, setShowSummary] = useState(false);
 
+  const addonGroups = menu.restaurant.addonGroups ?? [];
+  const addonGroupsById = new Map(addonGroups.map((g) => [g.id, g]));
+  const addonsById = new Map(addonGroups.flatMap((g) => g.addons).map((a) => [a.id, a]));
+  const groupsFor = (product: PublicMenuProduct) =>
+    (product.addonGroupIds ?? [])
+      .map((id) => addonGroupsById.get(id))
+      .filter((g): g is NonNullable<typeof g> => g !== undefined);
+
   const groups = [
     ...(menu.featured ? [{ name: menu.featured.name, products: menu.featured.products }] : []),
     ...menu.categories,
   ];
   const products = new Map(groups.flatMap((group) => group.products).map((product) => [product.id, product]));
-  const subtotalCents = cartTotalCents(lines, products);
+  const subtotalCents = cartTotalCents(lines, products, addonGroups);
 
   const zones = menu.restaurant.deliveryMode === "zones";
   const quoteEnabled = fulfillment === "delivery" && zones && delivery !== null;
@@ -164,8 +172,8 @@ export function NewOrderCartStep({
   const canCreate = blockReason === null && !creating;
   const [showBlockReason, setShowBlockReason] = useState(false);
 
-  function addProduct(product: PublicMenuProduct, quantities: Quantities, quantity: number) {
-    const result = addToCart(lines, product, quantities, quantity);
+  function addProduct(product: PublicMenuProduct, selection: ManualProductSelection, quantity: number) {
+    const result = addToCart(lines, product, selection, quantity, addonGroups);
     if (!result.ok) setCartError(result.message);
     else {
       setCartError(null);
@@ -176,17 +184,17 @@ export function NewOrderCartStep({
   function handleProductClick(product: PublicMenuProduct) {
     if (!product.available) return;
     setCartError(null);
-    if (product.ingredients.length > 0) setProductDialog({ mode: "add", product });
-    else addProduct(product, {}, 1);
+    if (product.variants.length > 0 || groupsFor(product).length > 0) setProductDialog({ mode: "add", product });
+    else addProduct(product, { variantId: null, addons: [], notes: null }, 1);
   }
 
-  function handleDialogConfirm(quantities: Quantities, quantity: number) {
+  function handleDialogConfirm(selection: ManualProductSelection, quantity: number) {
     if (!productDialog) return;
     if (productDialog.mode === "add") {
-      addProduct(productDialog.product, quantities, quantity);
+      addProduct(productDialog.product, selection, quantity);
     } else {
       const withoutLine = removeLine(lines, productDialog.line.key);
-      const result = addToCart(withoutLine, productDialog.product, quantities, quantity);
+      const result = addToCart(withoutLine, productDialog.product, selection, quantity, addonGroups);
       if (!result.ok) setCartError(result.message);
       else {
         setCartError(null);
@@ -226,19 +234,29 @@ export function NewOrderCartStep({
           {lines.map((line) => {
             const product = products.get(line.productId);
             if (!product) return null;
-            const changes = describeChanges(product.ingredients, line.choices);
+            const variant = line.variantId ? product.variants.find((v) => v.id === line.variantId) : undefined;
+            const lineName = formatOrderItemName(product.name, variant?.name);
+            const addonTexts = (line.addons ?? []).flatMap((sel) => {
+              const addon = addonsById.get(sel.addonId);
+              if (!addon) return [];
+              const total = addon.priceCents * sel.quantity;
+              const qtyPrefix = sel.quantity > 1 ? `${sel.quantity}× ` : "";
+              const priceSuffix = total > 0 ? ` ${formatArs(total)}` : "";
+              return [`+ ${qtyPrefix}${addon.name}${priceSuffix}`];
+            });
             return (
               <li key={line.key} className="flex flex-col gap-1 py-2 text-sm">
                 <div className="flex items-start justify-between gap-2">
-                  <span className="font-semibold text-ink">{product.name}</span>
+                  <span className="font-semibold text-ink">{lineName}</span>
                   <span className="shrink-0 font-bold text-ink">
-                    {formatArs(lineTotalCents(product, line.choices, line.quantity))}
+                    {formatArs(lineTotalCents(product, line.variantId, line.quantity, line.addons, addonGroups))}
                   </span>
                 </div>
-                {changes.length > 0 && <span className="text-xs text-muted">{changes.join(", ")}</span>}
+                {addonTexts.length > 0 && <span className="text-xs text-muted">{addonTexts.join(", ")}</span>}
+                {line.notes && <span className="text-xs text-muted">{line.notes}</span>}
                 <div className="flex flex-wrap items-center gap-2">
                   <LineStepper line={line} lines={lines} onLinesChange={onLinesChange} />
-                  {product.ingredients.length > 0 && (
+                  {(product.variants.length > 0 || groupsFor(product).length > 0) && (
                     <button
                       type="button"
                       onClick={() => setProductDialog({ mode: "edit", product, line })}
@@ -427,7 +445,12 @@ export function NewOrderCartStep({
                           <span className="truncate text-sm font-semibold text-ink">{product.name}</span>
                           {!product.available && <span className="text-xs font-bold text-danger">Agotado</span>}
                         </span>
-                        <span className="shrink-0 text-sm font-bold text-ink">{formatArs(product.priceCents)}</span>
+                        <span className="shrink-0 text-sm font-bold text-ink">
+                          {(() => {
+                            const p = displayPriceCents(product);
+                            return p.fromPrice ? `desde ${formatArs(p.priceCents)}` : formatArs(p.priceCents);
+                          })()}
+                        </span>
                       </button>
                     </li>
                   ))}
@@ -464,7 +487,10 @@ export function NewOrderCartStep({
       {productDialog && (
         <ManualProductDialog
           product={productDialog.product}
-          initialChoices={productDialog.mode === "edit" ? productDialog.line.choices : {}}
+          addonGroups={groupsFor(productDialog.product)}
+          initialVariantId={productDialog.mode === "edit" ? productDialog.line.variantId : null}
+          initialAddons={productDialog.mode === "edit" ? productDialog.line.addons : []}
+          initialNotes={productDialog.mode === "edit" ? productDialog.line.notes : null}
           initialQuantity={productDialog.mode === "edit" ? productDialog.line.quantity : 1}
           onConfirm={handleDialogConfirm}
           onClose={() => setProductDialog(null)}

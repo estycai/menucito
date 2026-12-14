@@ -1,12 +1,19 @@
-import type { Ingredient } from "./catalog";
+import type { PublicAddonGroup } from "./addons";
 import type { DeliveryMode, LatLng } from "./delivery";
 import type { HoursSlot } from "./hours";
 import type { PaymentMethod } from "./order";
 
+/** Visible variant of a product in the public menu (cost is never exposed). */
+export interface PublicProductVariant {
+  id: string;
+  name: string;
+  priceCents: number;
+  available: boolean;
+}
+
 /**
  * Public, read-only menu of a restaurant, as returned by `GET /api/public/menus/:slug`.
- * Deliberately minimal: no owner, plan, status, WhatsApp or timestamps. The only ids are the ones of
- * the products, which are opaque and are the cart's keys.
+ * Deliberately minimal: no owner, plan, status, WhatsApp or timestamps.
  */
 export interface PublicMenuProduct {
   /** Opaque product id; the web cart uses it as the key. */
@@ -14,17 +21,16 @@ export interface PublicMenuProduct {
   name: string;
   /** Empty string when the product has no description. */
   description: string;
-  /** Price in ARS cents (integer). */
+  /** Price in ARS cents (integer). When `variants.length > 0`, cheapest visible available variant. */
   priceCents: number;
   /** Public path of the photo (served by `GET /api/media/*`), or `null`. */
   imageUrl: string | null;
   /** `false` means "Agotado" (sold out); the product is still listed. */
   available: boolean;
-  /**
-   * Customizable ingredients in display order. Always empty unless the restaurant's plan includes
-   * customizable ingredients, even when some were saved before a downgrade.
-   */
-  ingredients: Ingredient[];
+  /** Visible variants in display order (empty for single-price products). */
+  variants: PublicProductVariant[];
+  /** Assigned visible addon group ids in display order (empty on Basic or when none). */
+  addonGroupIds: string[];
 }
 
 export interface PublicMenuCategory {
@@ -79,6 +85,8 @@ export interface PublicMenuRestaurant {
   location: LatLng | null;
   /** Enabled payment methods. */
   paymentMethods: PublicMenuPaymentMethod[];
+  /** Visible addon groups (required first, then optional), without costs. Empty on Basic. */
+  addonGroups: PublicAddonGroup[];
 }
 
 export interface PublicMenu {

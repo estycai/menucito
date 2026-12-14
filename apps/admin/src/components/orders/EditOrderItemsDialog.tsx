@@ -2,16 +2,16 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   MAX_LINE_QUANTITY,
+  displayPriceCents,
   formatArs,
   type EditOrderItemsRequest,
   type OrderDetail,
   type OrderEditPreview,
   type PublicMenuProduct,
-  type Quantities,
 } from "@menucito/shared";
 import { Notice } from "@/components/AuthLayout";
 import { QueryError } from "@/components/QueryError";
-import { ManualProductDialog } from "@/components/orders/new-order/ManualProductDialog";
+import { ManualProductDialog, type ManualProductSelection } from "@/components/orders/new-order/ManualProductDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useBackdropClose } from "@/lib/backdrop-close";
@@ -99,8 +99,15 @@ export function EditOrderItemsDialog({ order, onClose }: { order: OrderDetail; o
         .filter((group) => group.products.length > 0)
     : [];
 
-  function addProduct(product: PublicMenuProduct, choices: Quantities, quantity: number) {
-    const result = addEditLine(lines, product, choices, quantity);
+  const addonGroups = menu.data?.restaurant.addonGroups ?? [];
+  const addonGroupsById = new Map(addonGroups.map((g) => [g.id, g]));
+  const groupsFor = (product: PublicMenuProduct) =>
+    (product.addonGroupIds ?? [])
+      .map((id) => addonGroupsById.get(id))
+      .filter((g): g is NonNullable<typeof g> => g !== undefined);
+
+  function addProduct(product: PublicMenuProduct, selection: ManualProductSelection, quantity: number) {
+    const result = addEditLine(lines, product, selection, quantity, addonGroups);
     if (!result.ok) setLineError(result.message);
     else {
       setLineError(null);
@@ -110,8 +117,8 @@ export function EditOrderItemsDialog({ order, onClose }: { order: OrderDetail; o
 
   function handleProductClick(product: PublicMenuProduct) {
     if (!product.available) return;
-    if (product.ingredients.length > 0) setProductDialog(product);
-    else addProduct(product, {}, 1);
+    if (product.variants.length > 0 || groupsFor(product).length > 0) setProductDialog(product);
+    else addProduct(product, { variantId: null, addons: [], notes: null }, 1);
   }
 
   async function submit() {
@@ -187,7 +194,12 @@ export function EditOrderItemsDialog({ order, onClose }: { order: OrderDetail; o
                               <span className="truncate text-sm font-semibold">{product.name}</span>
                               {!product.available && <span className="text-xs font-bold text-danger">Agotado</span>}
                             </span>
-                            <span className="shrink-0 text-sm font-bold">{formatArs(product.priceCents)}</span>
+                            <span className="shrink-0 text-sm font-bold">
+                              {(() => {
+                                const p = displayPriceCents(product);
+                                return p.fromPrice ? `desde ${formatArs(p.priceCents)}` : formatArs(p.priceCents);
+                              })()}
+                            </span>
                           </button>
                         </li>
                       ))}
@@ -298,10 +310,10 @@ export function EditOrderItemsDialog({ order, onClose }: { order: OrderDetail; o
       {productDialog && (
         <ManualProductDialog
           product={productDialog}
-          initialChoices={{}}
+          addonGroups={groupsFor(productDialog)}
           initialQuantity={1}
-          onConfirm={(choices, quantity) => {
-            addProduct(productDialog, choices, quantity);
+          onConfirm={(selection, quantity) => {
+            addProduct(productDialog, selection, quantity);
             setProductDialog(null);
           }}
           onClose={() => setProductDialog(null)}

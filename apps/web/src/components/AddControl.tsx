@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { MAX_LINE_QUANTITY, lineKey, type Quantities } from "@menucito/shared";
+import { MAX_LINE_QUANTITY, lineKey, type PublicAddonGroup } from "@menucito/shared";
 import type { CatalogProduct } from "../lib/catalog";
 import { useCart } from "../lib/use-cart";
 import { useMenuHours } from "../lib/use-menu-hours";
-import { IngredientSheet } from "./IngredientSheet";
+import { ProductSheet, type ProductSheetSelection } from "./ProductSheet";
 import { Stepper } from "./Stepper";
 
 const CLOSED_MESSAGE = "Ahora no tomamos pedidos.";
@@ -11,14 +11,14 @@ const CLOSED_MESSAGE = "Ahora no tomamos pedidos.";
 interface AddControlProps {
   slug: string;
   product: CatalogProduct;
+  addonGroups?: PublicAddonGroup[];
 }
 
 /**
- * The add control of one available product. A product without customizable ingredients gets an
- * "Agregar" button that turns into a − N + stepper; one with ingredients opens the sheet every time.
- * While the store is closed and takes no orders, nothing can be added (removing still works).
+ * The add control of one available product. A product without variants or addon groups gets an
+ * "Agregar" button that turns into a − N + stepper; one with variants or addon groups opens the sheet.
  */
-export function AddControl({ slug, product }: AddControlProps) {
+export function AddControl({ slug, product, addonGroups = [] }: AddControlProps) {
   const { state, store } = useCart(slug);
   const closed = useMenuHours()?.canOrder === false;
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -27,8 +27,8 @@ export function AddControl({ slug, product }: AddControlProps) {
   const stepperRef = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<"add" | "stepper" | null>(null);
 
-  const customizable = product.ingredients.length > 0;
-  const plainKey = lineKey(product.id, product.ingredients, {});
+  const customizable = product.variants.length > 0 || addonGroups.length > 0;
+  const plainKey = lineKey(product.id, null, null);
   const plainLine = state.lines.find((line) => line.key === plainKey);
   const inCart = state.lines.filter((line) => line.productId === product.id).reduce((sum, line) => sum + line.quantity, 0);
   const showStepper = !customizable && plainLine !== undefined;
@@ -40,10 +40,10 @@ export function AddControl({ slug, product }: AddControlProps) {
     pendingFocus.current = null;
   }, [showStepper]);
 
-  const tryAdd = (quantities: Quantities, units: number): string | null => {
+  const tryAdd = (selection: ProductSheetSelection, units: number): string | null => {
     // The sheet may have been open when the store closed.
     if (closed) return CLOSED_MESSAGE;
-    const result = store.add(product, quantities, units);
+    const result = store.add(product, selection, units, addonGroups);
     return result.ok ? null : result.message;
   };
 
@@ -85,7 +85,7 @@ export function AddControl({ slug, product }: AddControlProps) {
             setSheetOpen(true);
             return;
           }
-          const reason = tryAdd({}, 1);
+          const reason = tryAdd({ variantId: null, addons: [], notes: null }, 1);
           if (reason) setRefusal(reason);
           else pendingFocus.current = "stepper";
         }}
@@ -98,8 +98,9 @@ export function AddControl({ slug, product }: AddControlProps) {
         </p>
       )}
       {sheetOpen && (
-        <IngredientSheet
+        <ProductSheet
           product={product}
+          addonGroups={addonGroups}
           onConfirm={tryAdd}
           onClose={() => {
             setSheetOpen(false);

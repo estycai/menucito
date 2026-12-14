@@ -5,10 +5,8 @@ export const PRODUCT_NAME_MAX_LENGTH = 80;
 export const PRODUCT_DESCRIPTION_MAX_LENGTH = 300;
 /** Highest accepted price: $999.999,99 (in cents). */
 export const PRICE_MAX_CENTS = 99_999_999;
-export const INGREDIENT_NAME_MAX_LENGTH = 40;
-/** Highest quantity accepted for an ingredient's included, min and max. */
-export const INGREDIENT_QTY_MAX = 99;
-export const INGREDIENTS_MAX_PER_PRODUCT = 20;
+export const VARIANT_NAME_MAX_LENGTH = 40;
+export const VARIANTS_MAX_PER_PRODUCT = 20;
 
 export const CATALOG_MESSAGES = {
   categoryNameRequired: "Ingresá el nombre de la categoría",
@@ -21,15 +19,12 @@ export const CATALOG_MESSAGES = {
   descriptionTooLong: `La descripción puede tener hasta ${PRODUCT_DESCRIPTION_MAX_LENGTH} caracteres`,
   priceRequired: "Ingresá el precio",
   priceInvalid: "Precio inválido. Usá el formato 9.000 o 9.000,50 (hasta $999.999,99).",
-  ingredientNameRequired: "Ingresá el nombre del ingrediente",
-  ingredientNameTooLong: `El nombre puede tener hasta ${INGREDIENT_NAME_MAX_LENGTH} caracteres`,
-  ingredientNameTaken: "Ya hay un ingrediente con ese nombre en este producto",
-  ingredientQtyInvalid: `Usá un número entero de 0 a ${INGREDIENT_QTY_MAX}`,
-  ingredientMaxTooLow: "El máximo debe ser al menos 1",
-  ingredientMinAboveIncluded: "El mínimo no puede ser mayor que lo incluido",
-  ingredientIncludedAboveMax: "Lo incluido no puede ser mayor que el máximo",
-  ingredientExtraPriceInvalid: "Precio inválido. Usá $0 o más, con el formato 1.500 o 1.500,50.",
-  ingredientsTooMany: `Podés cargar hasta ${INGREDIENTS_MAX_PER_PRODUCT} ingredientes por producto`,
+  variantNameRequired: "Ingresá el nombre de la variante",
+  variantNameTooLong: `El nombre puede tener hasta ${VARIANT_NAME_MAX_LENGTH} caracteres`,
+  variantNameTaken: "Ya hay una variante con ese nombre en este producto",
+  variantPriceInvalid: "El precio debe ser mayor a $0 (hasta $999.999,99).",
+  variantCostInvalid: "Costo inválido. Usá $0 o más (hasta $999.999,99).",
+  variantsTooMany: `Podés cargar hasta ${VARIANTS_MAX_PER_PRODUCT} variantes por producto`,
 } as const;
 
 export const categoryNameSchema = z
@@ -48,6 +43,64 @@ export const featuredCategorySchema = z.object({ featured: z.boolean() });
 
 export type FeaturedCategoryInput = z.infer<typeof featuredCategorySchema>;
 
+/** Lowercase key used to detect duplicated variant names inside a product. */
+export const variantNameKey = (name: string) => name.trim().toLowerCase();
+
+export const productVariantInputSchema = z.object({
+  id: z.string().min(1).optional(),
+  name: z
+    .string()
+    .trim()
+    .min(1, CATALOG_MESSAGES.variantNameRequired)
+    .max(VARIANT_NAME_MAX_LENGTH, CATALOG_MESSAGES.variantNameTooLong),
+  priceCents: z
+    .number(CATALOG_MESSAGES.variantPriceInvalid)
+    .int(CATALOG_MESSAGES.variantPriceInvalid)
+    .min(1, CATALOG_MESSAGES.variantPriceInvalid)
+    .max(PRICE_MAX_CENTS, CATALOG_MESSAGES.variantPriceInvalid),
+  costCents: z
+    .number(CATALOG_MESSAGES.variantCostInvalid)
+    .int(CATALOG_MESSAGES.variantCostInvalid)
+    .min(0, CATALOG_MESSAGES.variantCostInvalid)
+    .max(PRICE_MAX_CENTS, CATALOG_MESSAGES.variantCostInvalid)
+    .nullable()
+    .optional()
+    .default(null),
+  visible: z.boolean().default(true),
+  available: z.boolean().default(true),
+});
+
+export type ProductVariantInput = z.infer<typeof productVariantInputSchema>;
+
+export const productVariantsSchema = z
+  .array(productVariantInputSchema)
+  .max(VARIANTS_MAX_PER_PRODUCT, CATALOG_MESSAGES.variantsTooMany)
+  .superRefine((variants, ctx) => {
+    const seen = new Set<string>();
+    variants.forEach((variant, index) => {
+      const key = variantNameKey(variant.name);
+      if (seen.has(key)) {
+        ctx.addIssue({
+          code: "custom",
+          message: CATALOG_MESSAGES.variantNameTaken,
+          path: [index, "name"],
+        });
+      }
+      seen.add(key);
+    });
+  });
+
+/** Variant as returned by the admin API. */
+export interface ProductVariant {
+  id: string;
+  name: string;
+  priceCents: number;
+  costCents: number | null;
+  visible: boolean;
+  available: boolean;
+  position: number;
+}
+
 const productFields = {
   categoryId: z.string().min(1, CATALOG_MESSAGES.categoryRequired),
   name: z
@@ -64,12 +117,39 @@ const productFields = {
   available: z.boolean(),
 };
 
+export const ADDON_GROUPS_MAX_PER_PRODUCT = 20;
+
+const productAddonGroupIdsSchema = z
+  .array(z.string().min(1))
+  .transform((ids) => [...new Set(ids)])
+  .refine(
+    (ids) => ids.length <= ADDON_GROUPS_MAX_PER_PRODUCT,
+    `Podés asignar hasta ${ADDON_GROUPS_MAX_PER_PRODUCT} grupos por producto`,
+  );
+
 /** Body of `POST /api/products`. */
-export const createProductSchema = z.object({
-  ...productFields,
-  description: productFields.description.default(""),
-  available: productFields.available.default(true),
-});
+export const createProductSchema = z
+  .object({
+    ...productFields,
+    description: productFields.description.default(""),
+    priceCents: productFields.priceCents.optional(),
+    available: productFields.available.default(true),
+    variants: productVariantsSchema.optional().default([]),
+    addonGroupIds: productAddonGroupIdsSchema.optional().default([]),
+  })
+  .superRefine((value, ctx) => {
+    if (value.variants.length === 0 && value.priceCents === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        message: CATALOG_MESSAGES.priceRequired,
+        path: ["priceCents"],
+      });
+    }
+  })
+  .transform((value) => ({
+    ...value,
+    priceCents: value.priceCents ?? 0,
+  }));
 
 /** Body of `PATCH /api/products/:id`: any subset of the create fields. */
 export const updateProductSchema = z.object({
@@ -78,10 +158,14 @@ export const updateProductSchema = z.object({
   description: productFields.description.optional(),
   priceCents: productFields.priceCents.optional(),
   available: productFields.available.optional(),
+  variants: productVariantsSchema.optional(),
+  addonGroupIds: productAddonGroupIdsSchema.optional(),
 });
 
 export type CreateProductInput = z.infer<typeof createProductSchema>;
+export type CreateProductRequest = z.input<typeof createProductSchema>;
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;
+export type UpdateProductRequest = z.input<typeof updateProductSchema>;
 
 /** Body of the reorder endpoints: the full ordered list of ids, each exactly once. */
 export const reorderSchema = z.object({
@@ -93,83 +177,48 @@ export const reorderSchema = z.object({
 
 export type ReorderInput = z.infer<typeof reorderSchema>;
 
-const ingredientQty = z
-  .number(CATALOG_MESSAGES.ingredientQtyInvalid)
-  .int(CATALOG_MESSAGES.ingredientQtyInvalid)
-  .min(0, CATALOG_MESSAGES.ingredientQtyInvalid)
-  .max(INGREDIENT_QTY_MAX, CATALOG_MESSAGES.ingredientQtyInvalid);
+/** Margin thresholds: < 30% low, >= 60% optimal, between is medium. */
+export type MarginLevel = "low" | "medium" | "optimal";
 
-/**
- * A customizable ingredient of a product. `extraPriceCents` is charged for each unit above
- * `includedQty`. The position in the product's list is the position in the array.
- * Cross-field rules run only when every field is valid on its own.
- */
-export const ingredientSchema = z
-  .object({
-    name: z
-      .string()
-      .trim()
-      .min(1, CATALOG_MESSAGES.ingredientNameRequired)
-      .max(INGREDIENT_NAME_MAX_LENGTH, CATALOG_MESSAGES.ingredientNameTooLong),
-    includedQty: ingredientQty,
-    minQty: ingredientQty,
-    maxQty: ingredientQty,
-    extraPriceCents: z
-      .number(CATALOG_MESSAGES.ingredientExtraPriceInvalid)
-      .int(CATALOG_MESSAGES.ingredientExtraPriceInvalid)
-      .min(0, CATALOG_MESSAGES.ingredientExtraPriceInvalid)
-      .max(PRICE_MAX_CENTS, CATALOG_MESSAGES.ingredientExtraPriceInvalid),
-  })
-  .refine((value) => value.maxQty >= 1, { message: CATALOG_MESSAGES.ingredientMaxTooLow, path: ["maxQty"] })
-  .refine((value) => value.minQty <= value.includedQty, {
-    message: CATALOG_MESSAGES.ingredientMinAboveIncluded,
-    path: ["minQty"],
-  })
-  .refine((value) => value.includedQty <= value.maxQty, {
-    message: CATALOG_MESSAGES.ingredientIncludedAboveMax,
-    path: ["includedQty"],
-  });
-
-export type Ingredient = z.infer<typeof ingredientSchema>;
-
-/** Lowercase key used to detect duplicated ingredient names inside a product. */
-export const ingredientNameKey = (name: string) => name.trim().toLowerCase();
-
-/**
- * Body of `PUT /api/products/:id/ingredients`: the whole ordered list (it replaces the saved one).
- * Names must be unique inside the list ignoring case; the error points at the repeated item.
- */
-export const replaceIngredientsSchema = z
-  .object({
-    ingredients: z.array(ingredientSchema).max(INGREDIENTS_MAX_PER_PRODUCT, CATALOG_MESSAGES.ingredientsTooMany),
-  })
-  .superRefine((value, ctx) => {
-    const seen = new Set<string>();
-    value.ingredients.forEach((ingredient, index) => {
-      const key = ingredientNameKey(ingredient.name);
-      if (seen.has(key)) {
-        ctx.addIssue({
-          code: "custom",
-          message: CATALOG_MESSAGES.ingredientNameTaken,
-          path: ["ingredients", index, "name"],
-        });
-      }
-      seen.add(key);
-    });
-  });
-
-export type ReplaceIngredientsInput = z.infer<typeof replaceIngredientsSchema>;
-
-/** Response of `PUT /api/products/:id/ingredients`: the saved list, in order. */
-export interface ReplaceIngredientsResult {
-  ingredients: Ingredient[];
+export interface MarginInfo {
+  percent: number;
+  level: MarginLevel;
+  label: string;
 }
 
-/** One-line summary: `Bacon · incluye 1 · mín 0 · máx 3 · +$1.500 c/u extra`. */
-export function describeIngredient(ingredient: Ingredient): string {
-  const extra =
-    ingredient.extraPriceCents > 0 ? `+${formatArs(ingredient.extraPriceCents)} c/u extra` : "sin costo extra";
-  return `${ingredient.name} · incluye ${ingredient.includedQty} · mín ${ingredient.minQty} · máx ${ingredient.maxQty} · ${extra}`;
+/** Profit margin `(price - cost) / price` when cost is set and price > 0. */
+export function computeMargin(priceCents: number, costCents: number | null | undefined): MarginInfo | null {
+  if (costCents == null || priceCents <= 0) return null;
+  const percent = ((priceCents - costCents) / priceCents) * 100;
+  if (percent < 30) return { percent, level: "low", label: "Margen bajo" };
+  if (percent >= 60) return { percent, level: "optimal", label: "Margen óptimo" };
+  return { percent, level: "medium", label: "Margen medio" };
+}
+
+/** Formats margin percent with one decimal and comma separator: `71.42` -> `"71,4%"`. */
+export function formatMarginPercent(percent: number): string {
+  const rounded = Math.round(percent * 10) / 10;
+  return `${rounded.toFixed(1).replace(".", ",")}%`;
+}
+
+/**
+ * Price stored in `products.price_cents` when a product has variants: cheapest visible & available
+ * variant, falling back to cheapest visible, then cheapest overall.
+ */
+export function cheapestVisibleVariantPriceCents(
+  variants: readonly Pick<ProductVariant, "priceCents" | "visible" | "available">[],
+): number | null {
+  if (variants.length === 0) return null;
+  const visibleAvailable = variants.filter((v) => v.visible && v.available);
+  if (visibleAvailable.length > 0) return Math.min(...visibleAvailable.map((v) => v.priceCents));
+  const visible = variants.filter((v) => v.visible);
+  if (visible.length > 0) return Math.min(...visible.map((v) => v.priceCents));
+  return Math.min(...variants.map((v) => v.priceCents));
+}
+
+/** Order item display name: `"CHEESE CO · Doble"` when a variant was chosen, else `"CHEESE CO"`. */
+export function formatOrderItemName(productName: string, variantName?: string | null): string {
+  return variantName ? `${productName} · ${variantName}` : productName;
 }
 
 /** Product as returned by the API (dates as ISO strings). */
@@ -178,14 +227,16 @@ export interface Product {
   categoryId: string;
   name: string;
   description: string;
-  /** Price in ARS cents (integer). */
+  /** Price in ARS cents (integer). Mirrors cheapest visible variant when `variants.length > 0`. */
   priceCents: number;
   /** Public path of the photo (served by `GET /api/media/*`), or `null`. */
   imageUrl: string | null;
   /** `false` means "Agotado" (sold out). */
   available: boolean;
-  /** Customizable ingredients in display order (empty when none; readable on every plan). */
-  ingredients: Ingredient[];
+  /** Product variants in display order (empty when single-price). */
+  variants: ProductVariant[];
+  /** Assigned addon group ids in display order (empty when none). */
+  addonGroupIds: string[];
   position: number;
   createdAt: string;
   updatedAt: string;

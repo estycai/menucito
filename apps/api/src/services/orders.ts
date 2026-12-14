@@ -8,15 +8,16 @@ import {
   hoursStatus,
   localDateKey,
   localDayRange,
+  normalizeAddonSelections,
   orderTotals,
   planLimitsFor,
   quoteDelivery,
   toPublicOrder,
-  unitPriceCents,
   CASH_TENDERED_MAX_CENTS,
   ORDER_EDIT_MESSAGES,
   PAYMENT_SPLIT_MESSAGES,
   formatArs,
+  formatOrderItemName,
   isOrderEditable,
   paymentBreakdown,
   splitCashProblem,
@@ -29,19 +30,21 @@ import {
   type CreateOrderResponse,
   type OrderDetail,
   type OrderFiltersQuery,
+  type OrderItemOption,
   type OrderPaymentInfo,
   type OrderSource,
   type OrderStatus,
   type PaymentStatus,
+  type PriceChangeDetail,
   type StoreSettings,
   type UpdateOrderPaymentMethodInput,
 } from "@menucito/shared";
-import type { IngredientRow, ProductRow, RestaurantRow } from "../db/schema";
+import type { AddonGroupRow, AddonRow, ProductRow, ProductVariantRow, RestaurantRow } from "../db/schema";
+import { createAddonGroupsRepository, type AddonGroupsRepository } from "../repositories/addon-groups";
 import { createCashRepository, type CashRepository } from "../repositories/cash";
 import { createDeliveryRepository, type DeliveryRepository } from "../repositories/delivery";
 import { createHoursRepository, type HoursRepository } from "../repositories/hours";
 import { UniqueViolationError } from "../repositories/errors";
-import { createIngredientsRepository, type IngredientsRepository } from "../repositories/ingredients";
 import {
   createOrdersRepository,
   type InsertOrderData,
@@ -53,7 +56,9 @@ import { createProductsRepository, type ProductsRepository } from "../repositori
 import { createMembersRepository, type MembersRepository } from "../repositories/members";
 import { createRestaurantsRepository, type RestaurantsRepository } from "../repositories/restaurants";
 import { createSettingsRepository, type SettingsRepository } from "../repositories/settings";
+import { createVariantsRepository, type VariantsRepository } from "../repositories/variants";
 import {
+  AddonSelectionError,
   BelowMinimumError,
   CashSessionClosedError,
   ConcurrentModificationError,
@@ -78,6 +83,7 @@ import {
   StorePausedError,
   TooManyOrdersError,
   ValidationError,
+  VariantRequiredError,
 } from "./errors";
 import { buildOrderSplitIncomeRows } from "./cash";
 import { deliversByZones } from "./delivery";
@@ -105,7 +111,8 @@ type OrderDraft = Pick<
 interface OrderWriteDependencies {
   orders: OrdersRepository;
   products: ProductsRepository;
-  ingredients: IngredientsRepository;
+  variants: VariantsRepository;
+  addonGroups?: AddonGroupsRepository;
   delivery: DeliveryRepository;
 }
 
@@ -143,25 +150,71 @@ function buildCreateOrderResponse(
   return { order: toPublicOrder(order), whatsappUrl, payment };
 }
 
+interface LoadedAddonContext {
+  groupsById: ReadonlyMap<string, AddonGroupRow>;
+  addonsByGroup: ReadonlyMap<string, AddonRow[]>;
+  groupIdsByProduct: ReadonlyMap<string, string[]>;
+  withAddons: boolean;
+}
+
+async function loadAddonContext(
+  addonGroups: AddonGroupsRepository | undefined,
+  restaurantId: string,
+  plan: string,
+): Promise<LoadedAddonContext> {
+  const withAddons = planLimitsFor(plan).variantsAndAddons && Boolean(addonGroups);
+  if (!withAddons) {
+    return { groupsById: new Map(), addonsByGroup: new Map(), groupIdsByProduct: new Map(), withAddons: false };
+  }
+  const [groups, allAddons, allLinks] = await Promise.all([
+    addonGroups!.listGroups(restaurantId),
+    addonGroups!.listAddonsByRestaurant(restaurantId),
+    addonGroups!.listAssignmentsByRestaurant(restaurantId),
+  ]);
+  const addonsByGroup = new Map<string, AddonRow[]>();
+  for (const row of allAddons) {
+    const list = addonsByGroup.get(row.groupId) ?? [];
+    list.push(row);
+    addonsByGroup.set(row.groupId, list);
+  }
+  const groupOrder = new Map(groups.map((g, idx) => [g.id, idx]));
+  const groupIdsByProduct = new Map<string, string[]>();
+  for (const link of allLinks) {
+    const list = groupIdsByProduct.get(link.productId) ?? [];
+    list.push(link.groupId);
+    groupIdsByProduct.set(link.productId, list);
+  }
+  for (const list of groupIdsByProduct.values()) {
+    list.sort((a, b) => (groupOrder.get(a) ?? 0) - (groupOrder.get(b) ?? 0));
+  }
+  return {
+    groupsById: new Map(groups.map((g) => [g.id, g])),
+    addonsByGroup,
+    groupIdsByProduct,
+    withAddons: true,
+  };
+}
+
 interface PriceItemsInput {
   items: CreateOrderRequest["items"];
   productsById: ReadonlyMap<string, ProductRow>;
-  ingredientsByProduct: ReadonlyMap<string, IngredientRow[]>;
-  /** Whether the plan lets the diner customize ingredients. */
-  withIngredients: boolean;
+  variantsByProduct: ReadonlyMap<string, ProductVariantRow[]>;
+  addons: LoadedAddonContext;
   generateId: () => string;
 }
 
 /**
  * Validates every requested line against the current menu and prices it from the database (never
- * from the client). Returns the item rows to insert and the subtotal.
+ * from the client). Returns the item rows to insert, the subtotal, and any descriptive price changes.
  */
-function priceItems({ items, productsById, ingredientsByProduct, withIngredients, generateId }: PriceItemsInput): {
+function priceItems({ items, productsById, variantsByProduct, addons, generateId }: PriceItemsInput): {
   items: InsertOrderData["items"];
   subtotalCents: number;
+  priceChanges: PriceChangeDetail[];
 } {
   let subtotalCents = 0;
   const rows: InsertOrderData["items"] = [];
+  const priceChanges: PriceChangeDetail[] = [];
 
   for (const [position, itemReq] of items.entries()) {
     const product = productsById.get(itemReq.productId);
@@ -169,62 +222,130 @@ function priceItems({ items, productsById, ingredientsByProduct, withIngredients
       throw new ProductUnavailableError(product ? product.name : "Producto no disponible");
     }
 
-    const prodIngredients = ingredientsByProduct.get(product.id) ?? [];
-    const ingredientsByName = new Map(prodIngredients.map((i) => [i.name, i]));
-    const choices = itemReq.choices ?? {};
+    const prodVariants = variantsByProduct.get(product.id) ?? [];
+    let unitPrice = product.priceCents;
+    let itemName = product.name;
+    let variantId: string | null = null;
 
-    if (!withIngredients) {
-      // On Basic plan, only empty choices (or choosing included quantity) are allowed
-      for (const [name, qty] of Object.entries(choices)) {
-        const ing = ingredientsByName.get(name);
-        if (ing && qty === ing.includedQty) {
-          continue;
-        }
-        throw new ValidationError("El plan no permite ingredientes personalizados");
+    if (prodVariants.length > 0) {
+      if (!itemReq.variantId) {
+        throw new VariantRequiredError(`Elegí una variante para ${product.name}`);
+      }
+      const variant = prodVariants.find((v) => v.id === itemReq.variantId);
+      if (!variant || !variant.visible || !variant.available) {
+        throw new ProductUnavailableError(
+          variant ? formatOrderItemName(product.name, variant.name) : product.name,
+        );
+      }
+      unitPrice = variant.priceCents;
+      itemName = formatOrderItemName(product.name, variant.name);
+      variantId = variant.id;
+    } else if (itemReq.variantId) {
+      throw new ProductUnavailableError(product.name);
+    }
+
+    // Validate & price addons (23b)
+    const requestedAddons = normalizeAddonSelections(itemReq.addons ?? []);
+    const optionsSnapshot: OrderItemOption[] = [];
+
+    if (!addons.withAddons) {
+      if (requestedAddons.length > 0) {
+        throw new AddonSelectionError("Este local no tiene adicionales habilitados");
       }
     } else {
-      // Validate choices against published ingredients
-      for (const [name, qty] of Object.entries(choices)) {
-        const ing = ingredientsByName.get(name);
-        if (!ing) {
-          throw new ValidationError(`El ingrediente "${name}" no existe en el producto`);
+      const assignedGroupIds = addons.groupIdsByProduct.get(product.id) ?? [];
+      // Active groups are visible and have at least 1 visible & available addon.
+      const activeGroups: { group: AddonGroupRow; items: AddonRow[] }[] = [];
+      const addonLookup = new Map<string, { group: AddonGroupRow; addon: AddonRow }>();
+      for (const gid of assignedGroupIds) {
+        const group = addons.groupsById.get(gid);
+        if (!group || !group.visible) continue;
+        const groupAddons = addons.addonsByGroup.get(gid) ?? [];
+        const hasVisibleAvailable = groupAddons.some((a) => a.visible && a.available);
+        if (!hasVisibleAvailable) continue;
+        activeGroups.push({ group, items: groupAddons });
+        for (const addon of groupAddons) {
+          addonLookup.set(addon.id, { group, addon });
         }
-        if (!Number.isInteger(qty) || qty < ing.minQty || qty > ing.maxQty) {
-          throw new ValidationError(`Cantidad inválida para "${name}"`);
+      }
+
+      const qtyByAddon = new Map<string, number>();
+      const qtyByGroup = new Map<string, number>();
+      for (const sel of requestedAddons) {
+        const found = addonLookup.get(sel.addonId);
+        if (!found) {
+          throw new AddonSelectionError("Elegiste un adicional que no corresponde a este producto");
+        }
+        if (!found.addon.visible || !found.addon.available) {
+          throw new ProductUnavailableError(`${found.addon.name} ya no está disponible`);
+        }
+        if (sel.quantity > found.addon.maxQty) {
+          throw new AddonSelectionError(`Podés elegir hasta ${found.addon.maxQty} de ${found.addon.name}`, {
+            groupId: found.group.id,
+            groupTitle: found.group.title,
+          });
+        }
+        qtyByAddon.set(found.addon.id, sel.quantity);
+        qtyByGroup.set(found.group.id, (qtyByGroup.get(found.group.id) ?? 0) + sel.quantity);
+      }
+
+      for (const { group, items: groupAddons } of activeGroups) {
+        const total = qtyByGroup.get(group.id) ?? 0;
+        if (group.required && total < group.minQty) {
+          throw new AddonSelectionError(`Elegí al menos ${group.minQty} en ${group.title}`, {
+            groupId: group.id,
+            groupTitle: group.title,
+          });
+        }
+        if (total > group.maxQty) {
+          throw new AddonSelectionError(`Elegí hasta ${group.maxQty} en ${group.title}`, {
+            groupId: group.id,
+            groupTitle: group.title,
+          });
+        }
+        for (const addon of groupAddons) {
+          const qty = qtyByAddon.get(addon.id);
+          if (!qty) continue;
+          unitPrice += addon.priceCents * qty;
+          optionsSnapshot.push({
+            kind: "addon",
+            group: group.title,
+            name: addon.name,
+            quantity: qty,
+            includedQty: 0,
+            extraPriceCents: addon.priceCents,
+          });
         }
       }
     }
 
-    // Calculate unit price from base + extra
-    const unitPrice = unitPriceCents({ priceCents: product.priceCents, ingredients: prodIngredients }, choices);
-
-    // Build options_json only for differing quantities
-    const differingOptions = prodIngredients
-      .filter((ing) => {
-        const chosen = choices[ing.name];
-        return chosen !== undefined && chosen !== ing.includedQty;
-      })
-      .map((ing) => ({
-        name: ing.name,
-        quantity: choices[ing.name]!,
-        includedQty: ing.includedQty,
-        extraPriceCents: ing.extraPriceCents,
-      }));
+    if (itemReq.expectedUnitPriceCents !== undefined && itemReq.expectedUnitPriceCents !== unitPrice) {
+      priceChanges.push({
+        productId: product.id,
+        variantId,
+        kind: "price",
+        name: itemName,
+        oldPriceCents: itemReq.expectedUnitPriceCents,
+        newPriceCents: unitPrice,
+      });
+    }
 
     rows.push({
       id: generateId(),
       productId: product.id,
+      variantId,
       position,
-      name: product.name,
+      name: itemName,
       unitPriceCents: unitPrice,
       quantity: itemReq.quantity,
-      optionsJson: differingOptions.length > 0 ? JSON.stringify(differingOptions) : null,
+      optionsJson: optionsSnapshot.length > 0 ? JSON.stringify(optionsSnapshot) : null,
+      notes: itemReq.notes ?? null,
     });
 
     subtotalCents += unitPrice * itemReq.quantity;
   }
 
-  return { items: rows, subtotalCents };
+  return { items: rows, subtotalCents, priceChanges };
 }
 
 /**
@@ -343,22 +464,24 @@ async function writeOrder(
   }
   if (!chosenMethod || !chosenMethod.enabled) throw new PaymentMethodNotAcceptedError();
 
-  // 3. Products and ingredient choices
-  const allProducts = await deps.products.list(restaurant.id);
-  const withIngredients = planLimitsFor(restaurant.plan).customIngredients;
-  const allIngredients = withIngredients ? await deps.ingredients.listByRestaurant(restaurant.id) : [];
-  const ingredientsByProduct = new Map<string, IngredientRow[]>();
-  for (const row of allIngredients) {
-    const list = ingredientsByProduct.get(row.productId) ?? [];
+  // 3. Products, variants and addons
+  const [allProducts, allVariants, addonCtx] = await Promise.all([
+    deps.products.list(restaurant.id),
+    deps.variants.listByRestaurant(restaurant.id),
+    loadAddonContext(deps.addonGroups, restaurant.id, restaurant.plan),
+  ]);
+  const variantsByProduct = new Map<string, ProductVariantRow[]>();
+  for (const row of allVariants) {
+    const list = variantsByProduct.get(row.productId) ?? [];
     list.push(row);
-    ingredientsByProduct.set(row.productId, list);
+    variantsByProduct.set(row.productId, list);
   }
 
   const priced = priceItems({
     items: req.items,
     productsById: new Map(allProducts.map((p) => [p.id, p])),
-    ingredientsByProduct,
-    withIngredients,
+    variantsByProduct,
+    addons: addonCtx,
     generateId,
   });
 
@@ -379,7 +502,9 @@ async function writeOrder(
     tipCents: req.tipCents,
     fulfillment: req.fulfillment,
   });
-  if (req.expectedTotalCents !== totals.totalCents) throw new PriceChangedError();
+  if (req.expectedTotalCents !== totals.totalCents) {
+    throw new PriceChangedError("Los precios del pedido cambiaron", priced.priceChanges);
+  }
   // The split is validated against the total recalculated from the database, not the client's.
   if (req.paymentMethod === "split") {
     const splitProblem =
@@ -421,7 +546,8 @@ export function createPublicOrdersService({
   settings,
   orders,
   products,
-  ingredients,
+  variants,
+  addonGroups,
   delivery,
   hours,
   now = () => new Date(),
@@ -475,7 +601,7 @@ export function createPublicOrdersService({
 
       // 6-12. Offered options, prices from the database, delivery terms, minimum, totals and insert.
       const { order, resent } = await writeOrder(
-        { orders, products, ingredients, delivery },
+        { orders, products, variants, addonGroups, delivery },
         restaurant,
         storeSettings,
         req,
@@ -498,7 +624,8 @@ export function publicOrdersServiceFor(db: D1Database): PublicOrdersService {
     settings: createSettingsRepository(db),
     orders: createOrdersRepository(db),
     products: createProductsRepository(db),
-    ingredients: createIngredientsRepository(db),
+    variants: createVariantsRepository(db),
+    addonGroups: createAddonGroupsRepository(db),
     delivery: createDeliveryRepository(db),
     hours: createHoursRepository(db),
   });
@@ -528,7 +655,8 @@ export function createOwnerOrdersService({
   restaurants,
   settings,
   products,
-  ingredients,
+  variants,
+  addonGroups,
   delivery,
   members,
   cash,
@@ -625,23 +753,36 @@ export function createOwnerOrdersService({
     const existingById = new Map(current.items.map((item) => [item.id, item]));
     const used = new Set<string>();
     const newRequests = input.items.flatMap((line) =>
-      line.productId ? [{ productId: line.productId, quantity: line.quantity, choices: line.choices }] : [],
+      line.productId
+        ? [
+            {
+              productId: line.productId,
+              variantId: line.variantId ?? null,
+              quantity: line.quantity,
+              addons: line.addons ?? [],
+              notes: line.notes ?? null,
+            },
+          ]
+        : [],
     );
     let pricedNew: InsertOrderData["items"] = [];
     if (newRequests.length > 0) {
-      const withIngredients = planLimitsFor(restaurant.plan).customIngredients;
-      const allIngredients = withIngredients ? await ingredients.listByRestaurant(restaurantId) : [];
-      const ingredientsByProduct = new Map<string, IngredientRow[]>();
-      for (const row of allIngredients) {
-        const list = ingredientsByProduct.get(row.productId) ?? [];
+      const [allProducts, allVariants, addonCtx] = await Promise.all([
+        products.list(restaurantId),
+        variants.listByRestaurant(restaurantId),
+        loadAddonContext(addonGroups, restaurantId, restaurant.plan),
+      ]);
+      const variantsByProduct = new Map<string, ProductVariantRow[]>();
+      for (const row of allVariants) {
+        const list = variantsByProduct.get(row.productId) ?? [];
         list.push(row);
-        ingredientsByProduct.set(row.productId, list);
+        variantsByProduct.set(row.productId, list);
       }
       pricedNew = priceItems({
         items: newRequests,
-        productsById: new Map((await products.list(restaurantId)).map((p) => [p.id, p])),
-        ingredientsByProduct,
-        withIngredients,
+        productsById: new Map(allProducts.map((p) => [p.id, p])),
+        variantsByProduct,
+        addons: addonCtx,
         generateId,
       }).items;
     }
@@ -657,6 +798,7 @@ export function createOwnerOrdersService({
         items.push({
           id: item.id,
           productId: item.productId,
+          variantId: item.variantId,
           position,
           name: item.name,
           unitPriceCents: item.unitPriceCents,
@@ -666,7 +808,7 @@ export function createOwnerOrdersService({
         });
       } else {
         const priced = pricedNew[nextNew++]!;
-        items.push({ ...priced, position, notes: null });
+        items.push({ ...priced, position });
       }
     }
     const subtotalCents = items.reduce((sum, item) => sum + item.unitPriceCents * item.quantity, 0);
@@ -912,7 +1054,7 @@ export function createOwnerOrdersService({
       const storeSettings = storedSettings ?? DEFAULT_SETTINGS;
 
       const { order, resent } = await writeOrder(
-        { orders, products, ingredients, delivery },
+        { orders, products, variants, addonGroups, delivery },
         restaurant,
         storeSettings,
         req,
@@ -1025,7 +1167,8 @@ export function ordersServiceFor(db: D1Database): OwnerOrdersService {
     restaurants: createRestaurantsRepository(db),
     settings: createSettingsRepository(db),
     products: createProductsRepository(db),
-    ingredients: createIngredientsRepository(db),
+    variants: createVariantsRepository(db),
+    addonGroups: createAddonGroupsRepository(db),
     delivery: createDeliveryRepository(db),
     members: createMembersRepository(db),
     cash: createCashRepository(db),

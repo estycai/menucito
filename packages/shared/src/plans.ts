@@ -9,8 +9,8 @@ export interface PlanLimits {
   maxProducts: number | null;
   /** Whether product photos can be uploaded (one photo per product on every plan). */
   productPhotos: boolean;
-  /** Whether products can have customizable ingredients (included quantity, min, max, extra price). */
-  customIngredients: boolean;
+  /** Whether products can have variants and addon groups. */
+  variantsAndAddons: boolean;
   /** Whether the menu can use custom background and primary colors (otherwise the Menucito defaults apply). */
   customColors: boolean;
   /** Whether the cash drawer and its arqueos are available. */
@@ -22,8 +22,8 @@ export interface PlanLimits {
 export type PlanId = "basic" | "pro";
 
 export const PLAN_LIMITS: Readonly<Record<PlanId, PlanLimits>> = {
-  basic: { maxLocales: 1, maxProducts: 40, productPhotos: true, customIngredients: false, customColors: false, cashRegister: true, reports: false },
-  pro: { maxLocales: 2, maxProducts: null, productPhotos: true, customIngredients: true, customColors: true, cashRegister: true, reports: true },
+  basic: { maxLocales: 1, maxProducts: 40, productPhotos: true, variantsAndAddons: false, customColors: false, cashRegister: true, reports: false },
+  pro: { maxLocales: 2, maxProducts: null, productPhotos: true, variantsAndAddons: true, customColors: true, cashRegister: true, reports: true },
 };
 
 /** Every plan id, derived from `PLAN_LIMITS` (a `Record<PlanId, ...>`, so it cannot miss one). */

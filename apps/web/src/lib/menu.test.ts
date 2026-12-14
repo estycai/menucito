@@ -23,6 +23,7 @@ const menu: PublicMenu = {
     deliveryMode: "flat",
     location: null,
     paymentMethods: [{ method: "cash", alias: null, holderName: null }],
+    addonGroups: [],
   },
   featured: null,
   categories: [],
@@ -102,27 +103,27 @@ describe("responseFor", () => {
 
 describe("toCatalog", () => {
   it("lists every product, sold out ones included, with only what the cart needs", () => {
-    const ingredients = [{ name: "Bacon", includedQty: 1, minQty: 0, maxQty: 3, extraPriceCents: 150_000 }];
+    const variants = [{ id: "v1", name: "Simple", priceCents: 900_000, available: true }];
     const catalog = toCatalog({
       ...menu,
       categories: [
         {
           name: "Comidas",
           products: [
-            { id: "p1", name: "Burger", description: "x", priceCents: 900_000, imageUrl: "/a", available: true, ingredients },
-            { id: "p2", name: "Flan", description: "", priceCents: 300_000, imageUrl: null, available: false, ingredients: [] },
+            { id: "p1", name: "Burger", description: "x", priceCents: 900_000, imageUrl: "/a", available: true, variants, addonGroupIds: [] },
+            { id: "p2", name: "Flan", description: "", priceCents: 300_000, imageUrl: null, available: false, variants: [], addonGroupIds: [] },
           ],
         },
-        { name: "Bebidas", products: [{ id: "p3", name: "Coca", description: "", priceCents: 1, imageUrl: null, available: true, ingredients: [] }] },
+        { name: "Bebidas", products: [{ id: "p3", name: "Coca", description: "", priceCents: 1, imageUrl: null, available: true, variants: [], addonGroupIds: [] }] },
       ],
     });
     expect(catalog.map((product) => product.id)).toEqual(["p1", "p2", "p3"]);
-    expect(catalog[0]).toEqual({ id: "p1", name: "Burger", priceCents: 900_000, available: true, ingredients });
+    expect(catalog[0]).toEqual({ id: "p1", name: "Burger", priceCents: 900_000, available: true, variants, addonGroupIds: [] });
     expect(catalog[1]?.available).toBe(false);
   });
 
   it("includes the featured products, which are not repeated in the categories", () => {
-    const product = { description: "", priceCents: 1, imageUrl: null, available: true, ingredients: [] };
+    const product = { description: "", priceCents: 1, imageUrl: null, available: true, variants: [], addonGroupIds: [] };
     const catalog = toCatalog({
       ...menu,
       featured: { name: "Promos", products: [{ id: "f1", name: "Combo", ...product }] },

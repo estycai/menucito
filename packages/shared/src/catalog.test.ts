@@ -3,13 +3,16 @@ import {
   CATALOG_MESSAGES,
   PRICE_MAX_CENTS,
   categoryNameSchema,
+  cheapestVisibleVariantPriceCents,
+  computeMargin,
   createProductSchema,
-  describeIngredient,
   formatArs,
-  ingredientSchema,
+  formatMarginPercent,
+  formatOrderItemName,
   parseArsPrice,
+  productVariantInputSchema,
+  productVariantsSchema,
   reorderSchema,
-  replaceIngredientsSchema,
   updateProductSchema,
 } from "./catalog";
 import { PLAN_LIMITS, planLimitsFor } from "./plans";
@@ -75,7 +78,13 @@ describe("createProductSchema / updateProductSchema", () => {
   const valid = { categoryId: "c1", name: " Hamburguesa completa ", description: " Con huevo ", priceCents: 900_000, available: true };
 
   it("trims texts and keeps the price in cents", () => {
-    expect(createProductSchema.parse(valid)).toEqual({ ...valid, name: "Hamburguesa completa", description: "Con huevo" });
+    expect(createProductSchema.parse(valid)).toEqual({
+      ...valid,
+      name: "Hamburguesa completa",
+      description: "Con huevo",
+      variants: [],
+      addonGroupIds: [],
+    });
   });
 
   it("defaults description to empty and available to true", () => {
@@ -112,91 +121,70 @@ describe("reorderSchema", () => {
   });
 });
 
-describe("ingredientSchema (scenario 5)", () => {
-  const bacon = { name: "Bacon", includedQty: 1, minQty: 0, maxQty: 3, extraPriceCents: 150_000 };
-  const messageFor = (patch: object) => {
-    const result = ingredientSchema.safeParse({ ...bacon, ...patch });
-    return result.success ? null : result.error.issues[0]?.message;
-  };
+describe("productVariantInputSchema and productVariantsSchema", () => {
+  const simple = { name: "Simple", priceCents: 1_009_900, costCents: 300_000, visible: true, available: true };
 
-  it("accepts a valid ingredient and trims the name", () => {
-    expect(ingredientSchema.parse({ ...bacon, name: "  Bacon " })).toEqual(bacon);
+  it("accepts a valid variant and trims the name", () => {
+    expect(productVariantInputSchema.parse({ ...simple, name: "  Simple " })).toEqual(simple);
+    expect(productVariantInputSchema.parse({ name: "Doble", priceCents: 1_300_000 })).toEqual({
+      name: "Doble",
+      priceCents: 1_300_000,
+      costCents: null,
+      visible: true,
+      available: true,
+    });
   });
 
-  it("accepts the limits: 40 characters, quantities 0..99, free extra", () => {
-    expect(ingredientSchema.safeParse({ ...bacon, name: "a".repeat(40) }).success).toBe(true);
-    expect(ingredientSchema.safeParse({ ...bacon, includedQty: 99, minQty: 99, maxQty: 99 }).success).toBe(true);
-    expect(ingredientSchema.safeParse({ ...bacon, includedQty: 0, minQty: 0, maxQty: 1, extraPriceCents: 0 }).success).toBe(true);
+  it("rejects empty name, too long name, price 0, negative cost", () => {
+    expect(productVariantInputSchema.safeParse({ ...simple, name: "   " }).success).toBe(false);
+    expect(productVariantInputSchema.safeParse({ ...simple, name: "a".repeat(41) }).success).toBe(false);
+    expect(productVariantInputSchema.safeParse({ ...simple, priceCents: 0 }).success).toBe(false);
+    expect(productVariantInputSchema.safeParse({ ...simple, priceCents: PRICE_MAX_CENTS + 1 }).success).toBe(false);
+    expect(productVariantInputSchema.safeParse({ ...simple, costCents: -1 }).success).toBe(false);
   });
 
-  it.each([
-    ["an empty name", { name: "   " }, CATALOG_MESSAGES.ingredientNameRequired],
-    ["a name over 40 characters", { name: "a".repeat(41) }, CATALOG_MESSAGES.ingredientNameTooLong],
-    ["a max of 0", { includedQty: 0, minQty: 0, maxQty: 0 }, CATALOG_MESSAGES.ingredientMaxTooLow],
-    ["min above included", { includedQty: 1, minQty: 2, maxQty: 3 }, CATALOG_MESSAGES.ingredientMinAboveIncluded],
-    ["included above max", { includedQty: 4, minQty: 0, maxQty: 3 }, CATALOG_MESSAGES.ingredientIncludedAboveMax],
-    ["a decimal quantity", { includedQty: 1.5 }, CATALOG_MESSAGES.ingredientQtyInvalid],
-    ["a negative quantity", { minQty: -1 }, CATALOG_MESSAGES.ingredientQtyInvalid],
-    ["a quantity over 99", { maxQty: 100 }, CATALOG_MESSAGES.ingredientQtyInvalid],
-    ["a text quantity", { maxQty: "3" }, CATALOG_MESSAGES.ingredientQtyInvalid],
-    ["a negative extra price", { extraPriceCents: -1 }, CATALOG_MESSAGES.ingredientExtraPriceInvalid],
-    ["a decimal extra price", { extraPriceCents: 1.5 }, CATALOG_MESSAGES.ingredientExtraPriceInvalid],
-    ["an extra price over the maximum", { extraPriceCents: PRICE_MAX_CENTS + 1 }, CATALOG_MESSAGES.ingredientExtraPriceInvalid],
-  ])("rejects %s with a Spanish message", (_label, patch, message) => {
-    expect(messageFor(patch)).toBe(message);
-  });
+  it("accepts 20 variants, rejects 21 and rejects duplicate names ignoring case", () => {
+    const twenty = Array.from({ length: 20 }, (_, i) => ({ name: `Var ${i}`, priceCents: 100_000 }));
+    expect(productVariantsSchema.safeParse(twenty).success).toBe(true);
+    const twentyOne = [...twenty, { name: "Var 20", priceCents: 100_000 }];
+    const over = productVariantsSchema.safeParse(twentyOne);
+    expect(over.success).toBe(false);
+    expect(over.success ? "" : over.error.issues[0]?.message).toBe(CATALOG_MESSAGES.variantsTooMany);
 
-  it("points cross-field errors at the field to fix", () => {
-    const result = ingredientSchema.safeParse({ ...bacon, includedQty: 4 });
-    expect(result.success ? [] : result.error.issues.map((issue) => issue.path)).toEqual([["includedQty"]]);
-  });
-});
-
-describe("replaceIngredientsSchema (scenario 5)", () => {
-  const item = (name: string) => ({ name, includedQty: 1, minQty: 0, maxQty: 3, extraPriceCents: 0 });
-
-  it("accepts an empty list (removes every ingredient) and keeps the order", () => {
-    expect(replaceIngredientsSchema.safeParse({ ingredients: [] }).success).toBe(true);
-    const parsed = replaceIngredientsSchema.parse({ ingredients: [item("Queso"), item("Bacon")] });
-    expect(parsed.ingredients.map((i) => i.name)).toEqual(["Queso", "Bacon"]);
-  });
-
-  it("accepts 20 ingredients and rejects 21", () => {
-    const names = Array.from({ length: 21 }, (_, i) => `Ingrediente ${i}`);
-    expect(replaceIngredientsSchema.safeParse({ ingredients: names.slice(0, 20).map(item) }).success).toBe(true);
-    const result = replaceIngredientsSchema.safeParse({ ingredients: names.map(item) });
-    expect(result.success).toBe(false);
-    expect(result.success ? "" : result.error.issues[0]?.message).toBe(CATALOG_MESSAGES.ingredientsTooMany);
-  });
-
-  it("rejects duplicated names ignoring case and spaces, pointing at the repeated one", () => {
-    const result = replaceIngredientsSchema.safeParse({ ingredients: [item("Bacon"), item("Queso"), item(" bacon ")] });
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues).toHaveLength(1);
-      expect(result.error.issues[0]).toMatchObject({
-        message: CATALOG_MESSAGES.ingredientNameTaken,
-        path: ["ingredients", 2, "name"],
+    const dup = productVariantsSchema.safeParse([
+      { name: "Simple", priceCents: 100_000 },
+      { name: " simple ", priceCents: 120_000 },
+    ]);
+    expect(dup.success).toBe(false);
+    if (!dup.success) {
+      expect(dup.error.issues[0]).toMatchObject({
+        message: CATALOG_MESSAGES.variantNameTaken,
+        path: [1, "name"],
       });
     }
   });
-
-  it.each([[undefined], [null], [{}], [{ ingredients: "x" }]])("rejects the body %j", (body) => {
-    expect(replaceIngredientsSchema.safeParse(body).success).toBe(false);
-  });
 });
 
-describe("describeIngredient (scenario 4)", () => {
-  it("summarizes the rules of an ingredient", () => {
-    expect(describeIngredient({ name: "Bacon", includedQty: 1, minQty: 0, maxQty: 3, extraPriceCents: 150_000 })).toBe(
-      "Bacon · incluye 1 · mín 0 · máx 3 · +$1.500 c/u extra",
-    );
+describe("margin and variant helpers", () => {
+  it("computes margin levels and formats percent", () => {
+    expect(computeMargin(1_000_000, null)).toBeNull();
+    expect(computeMargin(0, 100_000)).toBeNull();
+    expect(computeMargin(1_000_000, 800_000)).toMatchObject({ level: "low", label: "Margen bajo" });
+    expect(computeMargin(1_000_000, 500_000)).toMatchObject({ level: "medium", label: "Margen medio" });
+    expect(computeMargin(1_000_000, 286_000)).toMatchObject({ level: "optimal", label: "Margen óptimo" });
+    expect(formatMarginPercent(71.42)).toBe("71,4%");
   });
 
-  it("says there is no extra cost when the extra price is zero", () => {
-    expect(describeIngredient({ name: "Queso", includedQty: 1, minQty: 1, maxQty: 2, extraPriceCents: 0 })).toBe(
-      "Queso · incluye 1 · mín 1 · máx 2 · sin costo extra",
-    );
+  it("picks cheapest visible available variant price and formats item name", () => {
+    expect(
+      cheapestVisibleVariantPriceCents([
+        { priceCents: 900_000, visible: false, available: true },
+        { priceCents: 1_000_000, visible: true, available: false },
+        { priceCents: 1_200_000, visible: true, available: true },
+      ]),
+    ).toBe(1_200_000);
+    expect(formatOrderItemName("CHEESE CO", "Doble")).toBe("CHEESE CO · Doble");
+    expect(formatOrderItemName("Papas", null)).toBe("Papas");
   });
 });
 
@@ -216,10 +204,10 @@ describe("planLimitsFor", () => {
     expect(PLAN_LIMITS.pro.maxProducts).toBeNull();
   });
 
-  it("allows customizable ingredients on Pro only (unknown plans included)", () => {
-    expect(PLAN_LIMITS.basic.customIngredients).toBe(false);
-    expect(PLAN_LIMITS.pro.customIngredients).toBe(true);
-    expect(planLimitsFor("enterprise").customIngredients).toBe(false);
+  it("allows variants and addons on Pro only (unknown plans included)", () => {
+    expect(PLAN_LIMITS.basic.variantsAndAddons).toBe(false);
+    expect(PLAN_LIMITS.pro.variantsAndAddons).toBe(true);
+    expect(planLimitsFor("enterprise").variantsAndAddons).toBe(false);
   });
 });
 

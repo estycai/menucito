@@ -112,8 +112,11 @@ export function buildManualOrderBody({
   return {
     items: lines.map((line) => ({
       productId: line.productId,
+      variantId: line.variantId,
+      ...(line.addons && line.addons.length > 0 ? { addons: line.addons.map((a) => ({ ...a })) } : {}),
       quantity: line.quantity,
-      choices: line.choices,
+      notes: line.notes,
+      expectedUnitPriceCents: line.unitPriceCents,
     })),
     customer: {
       name: values.customerName.trim(),

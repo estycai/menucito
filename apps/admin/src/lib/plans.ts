@@ -46,7 +46,7 @@ export function planFeatures(plan: PlanId): string[] {
     return features;
   }
   if (limits.maxLocales !== 1) features.push(localesText(limits.maxLocales));
-  if (limits.customIngredients) features.push("Ingredientes personalizables con precio extra");
+  if (limits.variantsAndAddons) features.push("Variantes y adicionales");
   if (limits.customColors) features.push("Colores propios en tu menú público");
   features.push("Reportes de ventas, repartidores y cajas");
   return features;
@@ -80,7 +80,7 @@ export function planComparison(): ComparisonRow[] {
     { label: "Cajas y arqueos", free: free.cashRegister, premium: premium.cashRegister },
     { label: "Repartidores y propinas", free: true, premium: true },
     { label: "Usuarios y roles", free: true, premium: true },
-    { label: "Ingredientes personalizables", free: free.customIngredients, premium: premium.customIngredients },
+    { label: "Variantes y adicionales", free: free.variantsAndAddons, premium: premium.variantsAndAddons },
     { label: "Colores propios del menú", free: free.customColors, premium: premium.customColors },
     { label: "Reportes de ventas", free: false, premium: true },
     { label: "Stock y recetas", free: false, premium: "soon" },

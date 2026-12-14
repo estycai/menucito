@@ -20,10 +20,11 @@ import {
   type TransferTarget,
   type TransferTargetsResponse,
 } from "@menucito/shared";
-import type { NewCategoryRow, NewIngredientRow, NewProductRow } from "../db/schema";
+import type { NewAddonGroupRow, NewAddonRow, NewCategoryRow, NewProductRow, NewProductVariantRow } from "../db/schema";
 import type { MemberContext } from "../env";
 import {
   createLocaleCopyRepository,
+  type AddonGroupCopySnapshot,
   type InitialLocaleCopyBatch,
   type LocaleCopyRepository,
   type ResolvedMenuCopyBatch,
@@ -107,6 +108,10 @@ export function createMenuTransferService({
     plan: MenuCopyPlan,
     at: Date,
     createdMediaUrls: string[],
+    addonCopy?: {
+      sourceGroups: readonly AddonGroupCopySnapshot[];
+      targetGroups: readonly AddonGroupCopySnapshot[];
+    },
   ): Promise<{ batch: ResolvedMenuCopyBatch; obsoleteTargetUrls: string[] }> {
     const copiedPhotoByOwner = new Map<string, string | null>();
     for (const photo of plan.photosToCopy) {
@@ -138,7 +143,62 @@ export function createMenuTransferService({
           : (newCatIdByKey.get(plan.featuredCategory.key) ?? null);
     }
 
-    const ingredientsToInsert: NewIngredientRow[] = [];
+    // Copy addon groups when requested (full menu copy / import / export) and build sourceId -> targetId map.
+    const addonGroupsToInsert: NewAddonGroupRow[] = [];
+    const addonsToInsert: NewAddonRow[] = [];
+    const targetGroupIdBySourceId = new Map<string, string>();
+    if (addonCopy && addonCopy.sourceGroups.length > 0) {
+      const targetByNormTitle = new Map<string, string>();
+      let nextReqPos = 0;
+      let nextOptPos = 0;
+      for (const tg of addonCopy.targetGroups) {
+        const key = normalizeMenuName(tg.group.title);
+        if (!targetByNormTitle.has(key)) targetByNormTitle.set(key, tg.group.id);
+        if (tg.group.required && tg.group.position >= nextReqPos) nextReqPos = tg.group.position + 1;
+        if (!tg.group.required && tg.group.position >= nextOptPos) nextOptPos = tg.group.position + 1;
+      }
+      for (const sg of addonCopy.sourceGroups) {
+        const key = normalizeMenuName(sg.group.title);
+        const existingId = targetByNormTitle.get(key);
+        if (existingId) {
+          targetGroupIdBySourceId.set(sg.group.id, existingId);
+          continue;
+        }
+        const newGroupId = generateId();
+        targetByNormTitle.set(key, newGroupId);
+        targetGroupIdBySourceId.set(sg.group.id, newGroupId);
+        addonGroupsToInsert.push({
+          id: newGroupId,
+          restaurantId: targetRestaurantId,
+          title: sg.group.title,
+          required: sg.group.required,
+          minQty: sg.group.minQty,
+          maxQty: sg.group.maxQty,
+          visible: sg.group.visible,
+          position: sg.group.required ? nextReqPos++ : nextOptPos++,
+          createdAt: at,
+          updatedAt: at,
+        });
+        sg.addons.forEach((addon, idx) => {
+          addonsToInsert.push({
+            id: generateId(),
+            groupId: newGroupId,
+            name: addon.name,
+            priceCents: addon.priceCents,
+            costCents: addon.costCents,
+            maxQty: addon.maxQty,
+            visible: addon.visible,
+            available: addon.available,
+            position: idx,
+          });
+        });
+      }
+    }
+
+    const productAddonGroupsToReplaceProductIds: string[] = [];
+    const productAddonGroupsToInsert: { productId: string; groupId: string }[] = [];
+
+    const variantsToInsert: NewProductVariantRow[] = [];
     const productsToInsert: NewProductRow[] = plan.productsToCreate.map((prod) => {
       const id = generateId();
       const categoryId =
@@ -147,18 +207,23 @@ export function createMenuTransferService({
           : newCatIdByKey.get(prod.targetCategory.key)!;
       const imageUrl = prod.sourceImageUrl ? (copiedPhotoByOwner.get(`create:${prod.key}`) ?? null) : null;
 
-      prod.ingredients.forEach((ing, position) => {
-        ingredientsToInsert.push({
+      prod.variants.forEach((variant, position) => {
+        variantsToInsert.push({
           id: generateId(),
           productId: id,
-          name: ing.name,
-          includedQty: ing.includedQty,
-          minQty: ing.minQty,
-          maxQty: ing.maxQty,
-          extraPriceCents: ing.extraPriceCents,
+          name: variant.name,
+          priceCents: variant.priceCents,
+          costCents: variant.costCents,
+          visible: variant.visible,
+          available: variant.available,
           position,
         });
       });
+
+      for (const srcGroupId of prod.sourceAddonGroupIds) {
+        const mappedGroupId = targetGroupIdBySourceId.get(srcGroupId);
+        if (mappedGroupId) productAddonGroupsToInsert.push({ productId: id, groupId: mappedGroupId });
+      }
 
       return {
         id,
@@ -176,24 +241,32 @@ export function createMenuTransferService({
     });
 
     const obsoleteTargetUrls: string[] = [];
-    const ingredientsToReplaceProductIds: string[] = [];
+    const variantsToReplaceProductIds: string[] = [];
     const productsToUpdate = plan.productsToUpdate.map((upd) => {
       const imageUrl = upd.sourceImageUrl ? (copiedPhotoByOwner.get(`update:${upd.targetProductId}`) ?? null) : null;
       if (upd.previousImageUrl) obsoleteTargetUrls.push(upd.previousImageUrl);
-      ingredientsToReplaceProductIds.push(upd.targetProductId);
+      variantsToReplaceProductIds.push(upd.targetProductId);
 
-      upd.ingredients.forEach((ing, position) => {
-        ingredientsToInsert.push({
+      upd.variants.forEach((variant, position) => {
+        variantsToInsert.push({
           id: generateId(),
           productId: upd.targetProductId,
-          name: ing.name,
-          includedQty: ing.includedQty,
-          minQty: ing.minQty,
-          maxQty: ing.maxQty,
-          extraPriceCents: ing.extraPriceCents,
+          name: variant.name,
+          priceCents: variant.priceCents,
+          costCents: variant.costCents,
+          visible: variant.visible,
+          available: variant.available,
           position,
         });
       });
+
+      if (addonCopy) {
+        productAddonGroupsToReplaceProductIds.push(upd.targetProductId);
+        for (const srcGroupId of upd.sourceAddonGroupIds) {
+          const mappedGroupId = targetGroupIdBySourceId.get(srcGroupId);
+          if (mappedGroupId) productAddonGroupsToInsert.push({ productId: upd.targetProductId, groupId: mappedGroupId });
+        }
+      }
 
       return {
         id: upd.targetProductId,
@@ -209,19 +282,30 @@ export function createMenuTransferService({
         featuredCategoryId,
         productsToInsert,
         productsToUpdate,
-        ingredientsToReplaceProductIds,
-        ingredientsToInsert,
+        variantsToReplaceProductIds,
+        variantsToInsert,
+        addonGroupsToInsert,
+        addonsToInsert,
+        productAddonGroupsToReplaceProductIds,
+        productAddonGroupsToInsert,
       },
       obsoleteTargetUrls,
     };
   }
 
-  async function executeMenuPlan(targetRestaurantId: string, plan: MenuCopyPlan): Promise<void> {
+  async function executeMenuPlan(
+    targetRestaurantId: string,
+    plan: MenuCopyPlan,
+    addonCopy?: {
+      sourceGroups: readonly AddonGroupCopySnapshot[];
+      targetGroups: readonly AddonGroupCopySnapshot[];
+    },
+  ): Promise<void> {
     const at = now();
     const createdMediaUrls: string[] = [];
     let obsoleteTargetUrls: string[];
     try {
-      const resolved = await buildResolvedMenuBatch(targetRestaurantId, plan, at, createdMediaUrls);
+      const resolved = await buildResolvedMenuBatch(targetRestaurantId, plan, at, createdMediaUrls, addonCopy);
       obsoleteTargetUrls = resolved.obsoleteTargetUrls;
       await copyRepo.applyMenuCopyBatch(targetRestaurantId, resolved.batch, at);
     } catch (error) {
@@ -330,10 +414,12 @@ export function createMenuTransferService({
       const accessible = await accessibleLocalesMap(member);
       if (!accessible.has(input.fromRestaurantId)) throw new RestaurantNotFoundError();
 
-      const [targetRestaurant, sourceSnapshot, targetSnapshot] = await Promise.all([
+      const [targetRestaurant, sourceSnapshot, targetSnapshot, sourceGroups, targetGroups] = await Promise.all([
         restaurants.findById(member.restaurantId),
         copyRepo.readMenuSnapshot(input.fromRestaurantId),
         copyRepo.readMenuSnapshot(member.restaurantId),
+        copyRepo.readAddonGroupsSnapshot(input.fromRestaurantId),
+        copyRepo.readAddonGroupsSnapshot(member.restaurantId),
       ]);
       if (!targetRestaurant) throw new RestaurantNotFoundError();
       assertSourceCategories(sourceSnapshot, input.categoryIds);
@@ -344,7 +430,7 @@ export function createMenuTransferService({
       });
       assertProductLimit(targetRestaurant.plan, countProducts(targetSnapshot), plan.productsToCreate.length);
 
-      await executeMenuPlan(member.restaurantId, plan);
+      await executeMenuPlan(member.restaurantId, plan, { sourceGroups, targetGroups });
       return plan.counts;
     },
 
@@ -363,28 +449,32 @@ export function createMenuTransferService({
         if (target.paused) throw new LocalPausedError();
       }
 
-      const [activeRestaurant, sourceSnapshot] = await Promise.all([
+      const [activeRestaurant, sourceSnapshot, sourceGroups] = await Promise.all([
         restaurants.findById(member.restaurantId),
         copyRepo.readMenuSnapshot(member.restaurantId),
+        copyRepo.readAddonGroupsSnapshot(member.restaurantId),
       ]);
       if (!activeRestaurant) throw new RestaurantNotFoundError();
       assertSourceCategories(sourceSnapshot, input.categoryIds);
 
       const plannedTargets = await Promise.all(
         input.toRestaurantIds.map(async (targetId) => {
-          const targetSnapshot = await copyRepo.readMenuSnapshot(targetId);
+          const [targetSnapshot, targetGroups] = await Promise.all([
+            copyRepo.readMenuSnapshot(targetId),
+            copyRepo.readAddonGroupsSnapshot(targetId),
+          ]);
           const plan = planMenuCopy(sourceSnapshot, targetSnapshot, {
             categoryIds: input.categoryIds,
             onConflict: input.onConflict,
           });
           assertProductLimit(activeRestaurant.plan, countProducts(targetSnapshot), plan.productsToCreate.length);
-          return { target: accessible.get(targetId)!, plan };
+          return { target: accessible.get(targetId)!, plan, targetGroups };
         }),
       );
 
       const results: MenuExportTargetResult[] = [];
-      for (const { target, plan } of plannedTargets) {
-        await executeMenuPlan(target.id, plan);
+      for (const { target, plan, targetGroups } of plannedTargets) {
+        await executeMenuPlan(target.id, plan, { sourceGroups, targetGroups });
         results.push({ restaurantId: target.id, name: target.name, ...plan.counts });
       }
       return { results };
@@ -452,9 +542,10 @@ export function createMenuTransferService({
     ): Promise<void> {
       if (items.length === 0) return;
       const wanted = new Set(items);
-      const [sourceData, sourceMenu] = await Promise.all([
+      const [sourceData, sourceMenu, sourceGroups] = await Promise.all([
         copyRepo.readInitialCopySource(sourceRestaurantId),
         wanted.has("menu") ? copyRepo.readMenuSnapshot(sourceRestaurantId) : Promise.resolve(null),
+        wanted.has("menu") ? copyRepo.readAddonGroupsSnapshot(sourceRestaurantId) : Promise.resolve([]),
       ]);
       if (!sourceData) throw new RestaurantNotFoundError();
 
@@ -569,7 +660,10 @@ export function createMenuTransferService({
 
         if (sourceMenu) {
           const plan = planMenuCopy(sourceMenu, [], { onConflict: "skip" });
-          const resolved = await buildResolvedMenuBatch(targetRestaurantId, plan, at, createdMediaUrls);
+          const resolved = await buildResolvedMenuBatch(targetRestaurantId, plan, at, createdMediaUrls, {
+            sourceGroups,
+            targetGroups: [],
+          });
           data.menu = resolved.batch;
         }
 

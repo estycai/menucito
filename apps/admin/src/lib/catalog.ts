@@ -2,8 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/
 import type {
   Catalog,
   Category,
-  CreateProductInput,
-  Ingredient,
+  CreateProductRequest,
   MenuCopyCounts,
   MenuExportInput,
   MenuExportResponse,
@@ -12,11 +11,10 @@ import type {
   ProductCopyInput,
   ProductCopyResponse,
   ProductPhotoUploadResult,
-  ReplaceIngredientsResult,
   TransferTarget,
   TransferTargetCategory,
   TransferTargetsResponse,
-  UpdateProductInput,
+  UpdateProductRequest,
 } from "@menucito/shared";
 import { api, useActiveRestaurantId } from "./restaurant";
 import { useSession } from "./session";
@@ -84,24 +82,17 @@ export function useDeleteCategory() {
 }
 
 export function useCreateProduct() {
-  return useCatalogMutation((input: CreateProductInput) => api<Product>("/api/products", jsonBody("POST", input)));
+  return useCatalogMutation((input: CreateProductRequest) => api<Product>("/api/products", jsonBody("POST", input)));
 }
 
 export function useUpdateProduct() {
-  return useCatalogMutation(({ id, ...input }: UpdateProductInput & { id: string }) =>
+  return useCatalogMutation(({ id, ...input }: UpdateProductRequest & { id: string }) =>
     api<Product>(`/api/products/${id}`, jsonBody("PATCH", input)),
   );
 }
 
 export function useDeleteProduct() {
   return useCatalogMutation((id: string) => api<void>(`/api/products/${id}`, { method: "DELETE" }));
-}
-
-/** Replaces the whole ingredient list of a product (Pro only; the API answers 403 `PLAN_FEATURE` otherwise). */
-export function useReplaceIngredients() {
-  return useCatalogMutation(({ id, ingredients }: { id: string; ingredients: Ingredient[] }) =>
-    api<ReplaceIngredientsResult>(`/api/products/${id}/ingredients`, jsonBody("PUT", { ingredients })),
-  );
 }
 
 /** Uploads an already normalized WebP photo (see `normalizeProductPhoto`). */

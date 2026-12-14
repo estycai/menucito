@@ -89,11 +89,13 @@ export interface InsertOrderData {
   items: {
     id: string;
     productId: string | null;
+    variantId: string | null;
     position: number;
     name: string;
     unitPriceCents: number;
     quantity: number;
     optionsJson: string | null;
+    notes: string | null;
   }[];
 }
 
@@ -119,7 +121,7 @@ export interface ReplaceOrderItemsData {
   /** `updated_at` the edit was computed from; the write is refused if it changed. */
   expectedUpdatedAt: number;
   updatedAt: Date;
-  items: (InsertOrderData["items"][number] & { notes: string | null })[];
+  items: InsertOrderData["items"];
   subtotalCents: number;
   shippingCents: number;
   totalCents: number;
@@ -238,6 +240,7 @@ export function createOrdersRepository(d1: D1Database): OrdersRepository {
       id: row.id,
       orderId: row.orderId,
       productId: row.productId,
+      variantId: row.variantId,
       position: row.position,
       name: row.name,
       unitPriceCents: row.unitPriceCents,
@@ -581,11 +584,13 @@ export function createOrdersRepository(d1: D1Database): OrdersRepository {
             id: item.id,
             orderId: data.orderId,
             productId: item.productId,
+            variantId: item.variantId,
             position: item.position,
             name: item.name,
             unitPriceCents: item.unitPriceCents,
             quantity: item.quantity,
             optionsJson: item.optionsJson,
+            notes: item.notes,
           }),
         );
       }
@@ -808,6 +813,7 @@ export function createOrdersRepository(d1: D1Database): OrdersRepository {
             id: item.id,
             orderId,
             productId: item.productId,
+            variantId: item.variantId,
             position: item.position,
             name: item.name,
             unitPriceCents: item.unitPriceCents,

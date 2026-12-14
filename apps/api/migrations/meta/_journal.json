@@ -162,6 +162,20 @@
       "when": 1796959265973,
       "tag": "0022_restaurant_paused",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1797202072382,
+      "tag": "0023_variants",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1797203179998,
+      "tag": "0024_addon_groups",
+      "breakpoints": true
     }
   ]
 }

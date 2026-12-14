@@ -1,6 +1,3 @@
-import { z } from "zod";
-import { ingredientSchema, type Ingredient } from "@menucito/shared";
-
 /** Router location state the product editor sets when it leaves for the menu. */
 export interface MenuLocationState {
   /** `saved`: the product was fully saved; `gone`: it no longer exists (deleted elsewhere). */
@@ -20,21 +17,14 @@ export function menuNotice(state: unknown): MenuLocationState["notice"] | null {
   return notice === "saved" || notice === "gone" ? notice : null;
 }
 
-/**
- * Router location state of the editor after a new product was created but its photo or ingredients
- * failed. The ingredients travel along so the owner does not lose what was typed.
- */
+/** Router location state of the editor after a new product was created but its photo failed. */
 export interface CreatedProductState {
   photoError?: boolean;
-  ingredients?: Ingredient[];
 }
 
-const ingredientsSchema = z.array(ingredientSchema);
-
-/** What a location state carries for the editor; unknown shapes (or invalid ingredients) count as nothing. */
-export function createdProductState(state: unknown): { photoError: boolean; ingredients: Ingredient[] | null } {
-  if (typeof state !== "object" || state === null) return { photoError: false, ingredients: null };
+/** What a location state carries for the editor; unknown shapes count as nothing. */
+export function createdProductState(state: unknown): { photoError: boolean } {
+  if (typeof state !== "object" || state === null) return { photoError: false };
   const raw = state as CreatedProductState;
-  const ingredients = ingredientsSchema.safeParse(raw.ingredients);
-  return { photoError: raw.photoError === true, ingredients: ingredients.success ? ingredients.data : null };
+  return { photoError: raw.photoError === true };
 }

@@ -12,7 +12,8 @@ export function toCatalogProduct(product: PublicMenuProduct): CatalogProduct {
     name: product.name,
     priceCents: product.priceCents,
     available: product.available,
-    ingredients: product.ingredients,
+    variants: product.variants,
+    addonGroupIds: product.addonGroupIds,
   };
 }
 

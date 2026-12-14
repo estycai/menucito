@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { Category, Ingredient, Product, Restaurant } from "@menucito/shared";
+import type { Category, Product, Restaurant } from "@menucito/shared";
 import { Client, captureEmails } from "./helpers";
 
 let sink: ReturnType<typeof captureEmails>;
@@ -66,12 +66,13 @@ const setPlan = (restaurantId: string, plan: "basic" | "pro") =>
     .bind(plan, restaurantId)
     .run();
 
-async function putIngredients(client: Client, productId: string, ingredients: Ingredient[]) {
-  const res = await client.request(`/api/products/${productId}/ingredients`, {
-    method: "PUT",
-    body: JSON.stringify({ ingredients }),
+async function setVariants(client: Client, productId: string, variants: unknown[]) {
+  const res = await client.request(`/api/products/${productId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ variants }),
   });
   expect(res.status).toBe(200);
+  return (await res.json()) as Product;
 }
 
 /** Internal id of the order with `number`: the public response never carries ids. */
@@ -192,107 +193,41 @@ describe("POST /api/public/menus/:slug/orders (scenarios 14-30)", () => {
     expect(customers?.c).toBe(0);
   });
 
-  it("calculates unit prices with ingredients on Pro plan and snapshots options_json (scenario 16)", async () => {
+  it("prices items using the chosen variant and formats the order item name (23a)", async () => {
     const { client, restaurant } = await owner();
     await setPlan(restaurant.id, "pro");
     const cat = await createCategory(client, "Burgers");
-    const prod = await createProduct(client, cat.id, { priceCents: 900_000 });
-
-    const bacon: Ingredient = { name: "Bacon", includedQty: 1, minQty: 0, maxQty: 3, extraPriceCents: 150_000 };
-    const onion: Ingredient = { name: "Cebolla", includedQty: 1, minQty: 0, maxQty: 2, extraPriceCents: 0 };
-    await putIngredients(client, prod.id, [bacon, onion]);
+    const prod = await createProduct(client, cat.id, { name: "CHEESE CO", priceCents: 900_000 });
+    const updated = await setVariants(client, prod.id, [
+      { name: "Simple", priceCents: 1_000_000, visible: true, available: true },
+      { name: "Doble", priceCents: 1_300_000, visible: true, available: true },
+    ]);
+    const dobleId = updated.variants[1]!.id;
 
     const clientOrderId = sampleUuid();
     const publicClient = new Client();
-    // Unit price = 900_000 + (2 - 1) * 150_000 + (0 - 1)*0 = 1_050_000
-    // Total for 2 units = 2 * 1_050_000 = 2_100_000
     const res = await publicClient.post(`/api/public/menus/${restaurant.slug}/orders`, {
-      items: [{
-        productId: prod.id,
-        quantity: 2,
-        choices: { Bacon: 2, Cebolla: 0 },
-      }],
+      items: [{ productId: prod.id, variantId: dobleId, quantity: 2, notes: "Sin sal" }],
       customer: { name: "Juan", phone: "11 5555 1234", address: "Calle 1" },
       fulfillment: "delivery",
       paymentMethod: "cash",
       clientOrderId,
-      expectedTotalCents: 2_100_000,
+      expectedTotalCents: 2_600_000,
     });
 
     expect(res.status).toBe(201);
     const data = (await res.json()) as { order: Record<string, unknown> };
     const items = data.order.items as Array<Record<string, unknown>>;
-    expect(items[0]!.unitPriceCents).toBe(1_050_000);
+    expect(items[0]!.name).toBe("CHEESE CO · Doble");
+    expect(items[0]!.unitPriceCents).toBe(1_300_000);
     expect(items[0]!.quantity).toBe(2);
-    expect(data.order.subtotalCents).toBe(2_100_000);
+    expect(data.order.subtotalCents).toBe(2_600_000);
 
-    // Verify DB options_json snapshot
-    const itemRow = await env.DB.prepare("SELECT * FROM order_items WHERE order_id = ?").bind(await orderIdByNumber(restaurant.id, data.order.number)).first<Record<string, unknown>>();
-    const parsedOptions = JSON.parse(itemRow?.options_json as string);
-    expect(parsedOptions).toEqual([
-      { name: "Bacon", quantity: 2, includedQty: 1, extraPriceCents: 150_000 },
-      { name: "Cebolla", quantity: 0, includedQty: 1, extraPriceCents: 0 },
-    ]);
-  });
-
-  it("validates choices strictly: 422 for invalid ingredients or on Basic plan (scenario 17)", async () => {
-    const { client, restaurant } = await owner();
-    const cat = await createCategory(client, "Burgers");
-    const prod = await createProduct(client, cat.id, { priceCents: 900_000 });
-
-    const publicClient = new Client();
-
-    // 1. Basic plan rejects non-empty choices
-    const res1 = await publicClient.post(`/api/public/menus/${restaurant.slug}/orders`, {
-      items: [{ productId: prod.id, quantity: 1, choices: { Bacon: 2 } }],
-      customer: { name: "Juan", phone: "11 5555 1234", address: "Calle 1" },
-      fulfillment: "delivery",
-      paymentMethod: "cash",
-      clientOrderId: sampleUuid(),
-      expectedTotalCents: 900_000,
-    });
-    expect(res1.status).toBe(422);
-
-    // Switch to Pro
-    await setPlan(restaurant.id, "pro");
-    const bacon: Ingredient = { name: "Bacon", includedQty: 1, minQty: 0, maxQty: 3, extraPriceCents: 150_000 };
-    await putIngredients(client, prod.id, [bacon]);
-
-    // 2. Pro plan rejects non-existent ingredient
-    const res2 = await publicClient.post(`/api/public/menus/${restaurant.slug}/orders`, {
-      items: [{ productId: prod.id, quantity: 1, choices: { Cheddar: 1 } }],
-      customer: { name: "Juan", phone: "11 5555 1234", address: "Calle 1" },
-      fulfillment: "delivery",
-      paymentMethod: "cash",
-      clientOrderId: sampleUuid(),
-      expectedTotalCents: 900_000,
-    });
-    expect(res2.status).toBe(422);
-
-    // 3. Pro plan rejects qty > maxQty
-    const res3 = await publicClient.post(`/api/public/menus/${restaurant.slug}/orders`, {
-      items: [{ productId: prod.id, quantity: 1, choices: { Bacon: 5 } }],
-      customer: { name: "Juan", phone: "11 5555 1234", address: "Calle 1" },
-      fulfillment: "delivery",
-      paymentMethod: "cash",
-      clientOrderId: sampleUuid(),
-      expectedTotalCents: 900_000,
-    });
-    expect(res3.status).toBe(422);
-
-    // 4. Choosing included quantity is valid and options_json is NULL
-    const res4 = await publicClient.post(`/api/public/menus/${restaurant.slug}/orders`, {
-      items: [{ productId: prod.id, quantity: 1, choices: { Bacon: 1 } }],
-      customer: { name: "Juan", phone: "11 5555 1234", address: "Calle 1" },
-      fulfillment: "delivery",
-      paymentMethod: "cash",
-      clientOrderId: sampleUuid(),
-      expectedTotalCents: 900_000,
-    });
-    expect(res4.status).toBe(201);
-    const orderData = (await res4.json()) as { order: Record<string, unknown> };
-    const itemRow = await env.DB.prepare("SELECT options_json FROM order_items WHERE order_id = ?").bind(await orderIdByNumber(restaurant.id, orderData.order.number)).first<Record<string, unknown>>();
-    expect(itemRow?.options_json).toBeNull();
+    const itemRow = await env.DB.prepare("SELECT variant_id, notes FROM order_items WHERE order_id = ?")
+      .bind(await orderIdByNumber(restaurant.id, data.order.number))
+      .first<Record<string, unknown>>();
+    expect(itemRow?.variant_id).toBe(dobleId);
+    expect(itemRow?.notes).toBe("Sin sal");
   });
 
   it("rejects unavailable, deleted or foreign products with 409 PRODUCT_UNAVAILABLE (scenario 18)", async () => {

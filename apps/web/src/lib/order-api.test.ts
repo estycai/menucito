@@ -10,7 +10,7 @@ import {
 } from "./order-api";
 
 const sampleBody: CreateOrderRequestInput = {
-  items: [{ productId: "p1", quantity: 1, choices: {} }],
+  items: [{ productId: "p1", variantId: null, quantity: 1, notes: null }],
   customer: { name: "Juan", phone: "5491155551234", address: "Calle 1" },
   fulfillment: "delivery",
   paymentMethod: "cash",
@@ -185,7 +185,7 @@ describe("submitOrder timeout", () => {
 });
 
 describe("buildOrderRequest", () => {
-  const lines = [{ productId: "p1", quantity: 2, choices: { Queso: 2 } }];
+  const lines = [{ productId: "p1", variantId: "v-doble", quantity: 2, notes: "Sin sal", unitPriceCents: 61_500 }];
   const token = "10000000-0000-4000-8000-000000000001";
 
   it("builds a delivery order with trimmed text and the address", () => {
@@ -196,7 +196,7 @@ describe("buildOrderRequest", () => {
       fulfillment: "delivery",
       paymentMethod: "cash",
       expectedTotalCents: 123_000,
-      items: [{ productId: "p1", quantity: 2, choices: { Queso: 2 } }],
+      items: [{ productId: "p1", variantId: "v-doble", quantity: 2, notes: "Sin sal", expectedUnitPriceCents: 61_500 }],
       delivery: null,
     });
   });
@@ -233,11 +233,16 @@ describe("buildOrderRequest", () => {
     expect(request.paymentMethod).toBe("transfer");
   });
 
-  it("copies the choices instead of sharing the cart object", () => {
+  it("includes variantId, notes and expectedUnitPriceCents on each item", () => {
     const values = { name: "Juan", phone: "1155551234", fulfillment: "takeaway", address: "", payment: "cash", splitCash: "", cashTendered: "" } as const;
     const request = buildOrderRequest(values, lines, token, 100);
-    expect(request.items[0]?.choices).toEqual(lines[0]?.choices);
-    expect(request.items[0]?.choices).not.toBe(lines[0]?.choices);
+    expect(request.items[0]).toEqual({
+      productId: "p1",
+      variantId: "v-doble",
+      quantity: 2,
+      notes: "Sin sal",
+      expectedUnitPriceCents: 61_500,
+    });
   });
 
   it("sends the tip the diner picked (13 scenario 35)", () => {

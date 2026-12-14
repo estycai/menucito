@@ -42,18 +42,10 @@ export async function addCategory(store: Store, name: string): Promise<string> {
   return ((await res.json()) as { id: string }).id;
 }
 
-export interface IngredientFixture {
-  name: string;
-  includedQty: number;
-  minQty: number;
-  maxQty: number;
-  extraPriceCents: number;
-}
-
 export async function addProduct(
   store: Store,
   name: string,
-  options: { priceCents?: number; categoryId?: string; ingredients?: IngredientFixture[] } = {},
+  options: { priceCents?: number; categoryId?: string } = {},
 ): Promise<string> {
   const categoryId = options.categoryId ?? (await addCategory(store, `Cat ${uuid()}`));
   const res = await store.client.post("/api/products", {
@@ -63,12 +55,6 @@ export async function addProduct(
   });
   expect(res.status).toBe(201);
   const product = (await res.json()) as { id: string };
-  if (options.ingredients) {
-    const ingredients = await store.client.put(`/api/products/${product.id}/ingredients`, {
-      ingredients: options.ingredients,
-    });
-    expect(ingredients.status).toBe(200);
-  }
   return product.id;
 }
 
@@ -91,7 +77,8 @@ export interface SeedOptions {
   phone?: string;
   customerName?: string;
   productId?: string;
-  choices?: Record<string, number>;
+  /** Optional raw options_json snapshot stamped onto the order item (for addon report tests). */
+  itemOptions?: { name: string; quantity: number; includedQty: number; extraPriceCents: number }[];
 }
 
 /** Creates an order through the public menu and then stamps it as the report test needs. */
@@ -105,20 +92,16 @@ export async function seed(store: Store, options: SeedOptions = {}) {
   const product = await env.DB.prepare("SELECT price_cents AS priceCents FROM products WHERE id = ?")
     .bind(productId)
     .first<{ priceCents: number }>();
-  // The public menu prices the extras into the unit price; this is the total it will validate.
-  const ingredients = await env.DB.prepare(
-    "SELECT name, included_qty AS includedQty, extra_price_cents AS extraPriceCents FROM ingredients WHERE product_id = ?",
-  )
-    .bind(productId)
-    .all<{ name: string; includedQty: number; extraPriceCents: number }>();
-  const extrasPerUnit = ingredients.results.reduce((sum, ingredient) => {
-    const chosen = options.choices?.[ingredient.name];
-    return sum + (chosen === undefined ? 0 : Math.max(0, chosen - ingredient.includedQty) * ingredient.extraPriceCents);
-  }, 0);
-  const subtotal = ((product?.priceCents ?? PRICE) + extrasPerUnit) * quantity;
+  const baseUnitPrice = product?.priceCents ?? PRICE;
+  const extrasPerUnit = (options.itemOptions ?? []).reduce(
+    (sum, opt) => sum + Math.max(0, opt.quantity - opt.includedQty) * opt.extraPriceCents,
+    0,
+  );
+  const baseSubtotal = baseUnitPrice * quantity;
+  const subtotal = (baseUnitPrice + extrasPerUnit) * quantity;
   const token = uuid();
   const res = await new Client().post(`/api/public/menus/${store.slug}/orders`, {
-    items: [{ productId, quantity, ...(options.choices ? { choices: options.choices } : {}) }],
+    items: [{ productId, quantity }],
     customer: {
       name: options.customerName ?? "Ana",
       phone: options.phone ?? nextPhone(),
@@ -127,9 +110,9 @@ export async function seed(store: Store, options: SeedOptions = {}) {
     fulfillment,
     paymentMethod,
     clientOrderId: token,
-    ...(paymentMethod === "split" ? { splitCashCents: options.splitCashCents ?? Math.floor(subtotal / 2) } : {}),
+    ...(paymentMethod === "split" ? { splitCashCents: options.splitCashCents ?? Math.floor(baseSubtotal / 2) } : {}),
     ...(tip > 0 ? { tipCents: tip } : {}),
-    expectedTotalCents: subtotal + tip,
+    expectedTotalCents: baseSubtotal + tip,
   });
   expect(res.status).toBe(201);
 
@@ -158,6 +141,12 @@ export async function seed(store: Store, options: SeedOptions = {}) {
     )
     .run();
   const row = await env.DB.prepare("SELECT id FROM orders WHERE client_token = ?").bind(token).first<{ id: string }>();
+  if (options.itemOptions && options.itemOptions.length > 0) {
+    await env.DB.prepare("UPDATE order_items SET unit_price_cents = ?, options_json = ? WHERE order_id = ?")
+      .bind(baseUnitPrice + extrasPerUnit, JSON.stringify(options.itemOptions), row!.id)
+      .run();
+    await env.DB.prepare("UPDATE orders SET subtotal_cents = ? WHERE id = ?").bind(subtotal, row!.id).run();
+  }
   await env.DB.prepare(
     `UPDATE customers SET first_order_at = ?
       WHERE id = (SELECT customer_id FROM orders WHERE client_token = ?)

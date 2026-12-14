@@ -2,14 +2,17 @@ import {
   CART_MESSAGES,
   MAX_CART_LINES,
   MAX_LINE_QUANTITY,
-  describeChanges,
   describeOrderOptions,
+  formatArs,
+  formatOrderItemName,
   lineKey,
+  normalizeAddonSelections,
   unitPriceCents,
+  type AddonSelection,
   type EditOrderItemsRequest,
   type OrderDetail,
+  type PublicAddonGroup,
   type PublicMenuProduct,
-  type Quantities,
 } from "@menucito/shared";
 
 /**
@@ -22,10 +25,12 @@ export type EditLine =
       kind: "new";
       key: string;
       productId: string;
+      variantId: string | null;
+      addons: AddonSelection[];
+      notes: string | null;
       name: string;
       unitPriceCents: number;
       quantity: number;
-      choices: Quantities;
       detail: string;
     };
 
@@ -37,26 +42,40 @@ export function linesFromOrder(order: Pick<OrderDetail, "items">): EditLine[] {
     name: item.name,
     unitPriceCents: item.unitPriceCents,
     quantity: item.quantity,
-    detail: describeOrderOptions(item.options).join(", "),
+    detail: [describeOrderOptions(item.options).join(", "), item.notes].filter(Boolean).join(" · "),
   }));
 }
 
 export type AddEditLineResult = { ok: true; lines: EditLine[] } | { ok: false; message: string };
 
-/** Adds a product; the same product with the same choices added again sums onto its new line. */
+/** Adds a product; the same product with the same variant, addons & note added again sums onto its new line. */
 export function addEditLine(
   lines: readonly EditLine[],
   product: PublicMenuProduct,
-  choices: Quantities,
+  options: { variantId?: string | null; addons?: readonly AddonSelection[]; notes?: string | null },
   quantity: number,
+  addonGroups: readonly PublicAddonGroup[] = [],
 ): AddEditLineResult {
-  const key = `new:${lineKey(product.id, product.ingredients, choices)}`;
+  const variantId = options.variantId ?? null;
+  const addons = normalizeAddonSelections(options.addons);
+  const notes = options.notes?.trim() || null;
+  const key = `new:${lineKey(product.id, variantId, notes, addons)}`;
   const existing = lines.find((line) => line.key === key);
   if (existing) {
     const next = Math.min(MAX_LINE_QUANTITY, existing.quantity + quantity);
     return { ok: true, lines: lines.map((line) => (line.key === key ? { ...line, quantity: next } : line)) };
   }
   if (lines.length >= MAX_CART_LINES) return { ok: false, message: CART_MESSAGES.cartLimit };
+  const variant = variantId ? product.variants.find((v) => v.id === variantId) : undefined;
+  const addonsById = new Map(addonGroups.flatMap((g) => g.addons).map((a) => [a.id, a]));
+  const addonTexts = addons.flatMap((sel) => {
+    const addon = addonsById.get(sel.addonId);
+    if (!addon) return [];
+    const total = addon.priceCents * sel.quantity;
+    const qtyPrefix = sel.quantity > 1 ? `${sel.quantity}× ` : "";
+    const priceSuffix = total > 0 ? ` ${formatArs(total)}` : "";
+    return [`+ ${qtyPrefix}${addon.name}${priceSuffix}`];
+  });
   return {
     ok: true,
     lines: [
@@ -65,11 +84,13 @@ export function addEditLine(
         kind: "new",
         key,
         productId: product.id,
-        name: product.name,
-        unitPriceCents: unitPriceCents(product, choices),
+        variantId,
+        addons,
+        notes,
+        name: formatOrderItemName(product.name, variant?.name),
+        unitPriceCents: unitPriceCents(product, variantId, addons, addonGroups),
         quantity: Math.min(MAX_LINE_QUANTITY, Math.max(1, quantity)),
-        choices,
-        detail: describeChanges(product.ingredients, choices).join(", "),
+        detail: [addonTexts.join(", "), notes].filter(Boolean).join(" · "),
       },
     ],
   };
@@ -104,6 +125,12 @@ export function editRequestItems(lines: readonly EditLine[]): EditOrderItemsRequ
   return lines.map((line) =>
     line.kind === "existing"
       ? { itemId: line.itemId, quantity: line.quantity }
-      : { productId: line.productId, quantity: line.quantity, choices: { ...line.choices } },
+      : {
+          productId: line.productId,
+          variantId: line.variantId,
+          ...(line.addons.length > 0 ? { addons: line.addons } : {}),
+          quantity: line.quantity,
+          notes: line.notes,
+        },
   );
 }

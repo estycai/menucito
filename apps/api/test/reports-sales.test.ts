@@ -13,10 +13,13 @@ describe("16b sales: products, categories and addons", () => {
     const pizza = await addProduct(store, "Pizza", {
       priceCents: 50_000,
       categoryId: pizzas,
-      ingredients: [{ name: "Bacon", includedQty: 1, minQty: 0, maxQty: 3, extraPriceCents: 10_000 }],
     });
     await seed(store, { date: "2026-06-02", quantity: 2 });
-    await seed(store, { date: "2026-06-02", productId: pizza, choices: { Bacon: 2 } });
+    await seed(store, {
+      date: "2026-06-02",
+      productId: pizza,
+      itemOptions: [{ name: "Bacon", quantity: 2, includedQty: 1, extraPriceCents: 10_000 }],
+    });
 
     const { widgets } = await sales(store.client);
 
@@ -74,13 +77,16 @@ describe("16b sales: products, categories and addons", () => {
 
   it("counts as addons only what goes above what is included", async () => {
     const store = await proStore();
-    const product = await addProduct(store, "Milanesa", {
-      ingredients: [
-        { name: "Queso", includedQty: 2, minQty: 0, maxQty: 4, extraPriceCents: 5_000 },
-        { name: "Cebolla", includedQty: 1, minQty: 0, maxQty: 3, extraPriceCents: 0 },
+    const product = await addProduct(store, "Milanesa");
+    await seed(store, {
+      date: "2026-06-02",
+      productId: product,
+      quantity: 2,
+      itemOptions: [
+        { name: "Queso", quantity: 3, includedQty: 2, extraPriceCents: 5_000 },
+        { name: "Cebolla", quantity: 0, includedQty: 1, extraPriceCents: 0 },
       ],
     });
-    await seed(store, { date: "2026-06-02", productId: product, quantity: 2, choices: { Queso: 3, Cebolla: 0 } });
 
     const { widgets } = await sales(store.client);
     expect(widgets.addons).toEqual([{ name: "Queso", units: 2, revenueCents: 10_000 }]);

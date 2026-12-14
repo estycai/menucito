@@ -10,7 +10,7 @@ import {
 } from "./menu-copy";
 import { DEFAULT_COPY_LOCALE_ITEMS, createLocaleSchema } from "./restaurant";
 
-const BACON = { name: "Bacon", includedQty: 1, minQty: 0, maxQty: 3, extraPriceCents: 150_000 };
+const SIMPLE_VARIANT = { name: "Simple", priceCents: 1_200_000, costCents: 400_000, visible: true, available: true };
 
 function sampleSource(): MenuCopyCategory[] {
   return [
@@ -27,7 +27,7 @@ function sampleSource(): MenuCopyCategory[] {
           priceCents: 1_200_000,
           imageUrl: "/api/media/products/r1/clasica.webp",
           available: true,
-          ingredients: [BACON],
+          variants: [SIMPLE_VARIANT],
           position: 0,
         },
         {
@@ -37,7 +37,7 @@ function sampleSource(): MenuCopyCategory[] {
           priceCents: 1_350_000,
           imageUrl: null,
           available: false,
-          ingredients: [],
+          variants: [],
           position: 1,
         },
       ],
@@ -55,7 +55,7 @@ function sampleSource(): MenuCopyCategory[] {
           priceCents: 600_000,
           imageUrl: "/api/media/products/r1/papas.webp",
           available: true,
-          ingredients: [],
+          variants: [],
           position: 0,
         },
       ],
@@ -107,7 +107,7 @@ describe("planMenuCopy", () => {
             priceCents: 900_000,
             imageUrl: "/api/media/products/r2/old.webp",
             available: false,
-            ingredients: [],
+            variants: [],
             position: 5,
           },
         ],
@@ -160,7 +160,7 @@ describe("planMenuCopy", () => {
             priceCents: 800_000,
             imageUrl: "/api/media/products/r2/old.webp",
             available: false,
-            ingredients: [],
+            variants: [],
             position: 4,
           },
         ],
@@ -186,7 +186,8 @@ describe("planMenuCopy", () => {
         priceCents: 1_200_000,
         sourceImageUrl: "/api/media/products/r1/clasica.webp",
         previousImageUrl: "/api/media/products/r2/old.webp",
-        ingredients: [BACON],
+        variants: [SIMPLE_VARIANT],
+        sourceAddonGroupIds: [],
       },
     ]);
     // Notice `available` and `position` are deliberately absent from `PlannedProductUpdate`.
@@ -213,7 +214,7 @@ describe("planMenuCopy", () => {
             priceCents: 1_000_000,
             imageUrl: null,
             available: true,
-            ingredients: [],
+            variants: [],
             position: 0,
           },
           {
@@ -223,7 +224,7 @@ describe("planMenuCopy", () => {
             priceCents: 1_000_000,
             imageUrl: null,
             available: true,
-            ingredients: [],
+            variants: [],
             position: 1,
           },
         ],

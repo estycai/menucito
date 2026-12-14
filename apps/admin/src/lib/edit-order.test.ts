@@ -16,6 +16,7 @@ const order: Pick<OrderDetail, "items"> = {
       id: "item-1",
       orderId: "order-1",
       productId: "burger",
+      variantId: null,
       position: 0,
       name: "Hamburguesa",
       unitPriceCents: 900_000,
@@ -33,8 +34,9 @@ const fries: PublicMenuProduct = {
   priceCents: 300_000,
   imageUrl: null,
   available: true,
-  ingredients: [],
-} as unknown as PublicMenuProduct;
+  variants: [],
+  addonGroupIds: [],
+};
 
 describe("22: edit order lines", () => {
   it("starts from the order's lines with their original price", () => {
@@ -45,7 +47,7 @@ describe("22: edit order lines", () => {
     expect(editLinesChanged(order, lines)).toBe(false);
   });
 
-  it("adds products, merging the same choices, and builds the request", () => {
+  it("adds products, merging identical selections, and builds the request", () => {
     let lines = linesFromOrder(order);
     const first = addEditLine(lines, fries, {}, 1);
     expect(first.ok).toBe(true);
@@ -59,7 +61,7 @@ describe("22: edit order lines", () => {
     expect(editLinesChanged(order, lines)).toBe(true);
     expect(editRequestItems(lines)).toEqual([
       { itemId: "item-1", quantity: 3 },
-      { productId: "fries", quantity: 3, choices: {} },
+      { productId: "fries", variantId: null, quantity: 3, notes: null },
     ]);
   });
 

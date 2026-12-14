@@ -1,3 +1,4 @@
+export * from "./addons";
 export * from "./auth";
 export * from "./cart";
 export * from "./cash";

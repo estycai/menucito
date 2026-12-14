@@ -9,8 +9,9 @@ import {
   PAYMENT_LABELS,
   TIP_PERCENTAGES,
   cartTotalCents,
-  describeChanges,
+  describePriceChange,
   formatArs,
+  formatOrderItemName,
   lineTotalCents,
   orderTotals,
   tipFromPercent,
@@ -20,6 +21,8 @@ import {
   type LatLng,
   type OrderDelivery,
   type PaymentMethod,
+  type PriceChangeDetail,
+  type PublicAddonGroup,
   type PublicMenu,
   type PublicMenuPaymentMethod,
 } from "@menucito/shared";
@@ -55,6 +58,7 @@ interface OrderDetailProps {
   delivery: boolean;
   takeaway: boolean;
   products: CatalogProduct[];
+  addonGroups: PublicAddonGroup[];
   acceptingOrders: boolean;
   hours: HoursSlot[];
   acceptOrdersOutsideHours: boolean;
@@ -71,6 +75,7 @@ interface LiveStore {
   delivery: boolean;
   takeaway: boolean;
   products: CatalogProduct[];
+  addonGroups: PublicAddonGroup[];
   acceptingOrders: boolean;
   hours: HoursSlot[];
   acceptOrdersOutsideHours: boolean;
@@ -87,6 +92,7 @@ function liveStoreFromMenu(menu: PublicMenu): LiveStore {
     delivery: restaurant.delivery,
     takeaway: restaurant.takeaway,
     products: toCatalog(menu),
+    addonGroups: restaurant.addonGroups,
     acceptingOrders: restaurant.acceptingOrders,
     hours: restaurant.hours,
     acceptOrdersOutsideHours: restaurant.acceptOrdersOutsideHours,
@@ -119,6 +125,7 @@ export function OrderDetail({ slug, apiUrl, ...initialStore }: OrderDetailProps)
     delivery,
     takeaway,
     products,
+    addonGroups,
     acceptingOrders,
     hours,
     acceptOrdersOutsideHours,
@@ -130,8 +137,12 @@ export function OrderDetail({ slug, apiUrl, ...initialStore }: OrderDetailProps)
   } = live;
   // `zones`: the diner picks a geocoded address and the API quotes it; `flat`: a typed address.
   const storeLocation = deliveryMode === "zones" ? location : null;
-  const { state, store } = useCart(slug, initialStore.products);
+  const { state, store } = useCart(slug, initialStore.products, initialStore.addonGroups);
   const priced = useMemo(() => new Map(products.map((product) => [product.id, product])), [products]);
+  const addonsById = useMemo(
+    () => new Map(addonGroups.flatMap((g) => g.addons).map((a) => [a.id, a])),
+    [addonGroups],
+  );
   const offered = useMemo(() => offeredFulfillments({ delivery, takeaway }), [delivery, takeaway]);
   const offeredMethods = useMemo(() => paymentMethods.map((p) => p.method), [paymentMethods]);
   const transferMethod = useMemo(() => paymentMethods.find((p) => p.method === "transfer"), [paymentMethods]);
@@ -215,7 +226,7 @@ export function OrderDetail({ slug, apiUrl, ...initialStore }: OrderDetailProps)
   });
   const { submitting, submitError, successOrder, menuRefreshed } = orderSubmit;
 
-  const subtotalCents = cartTotalCents(state.lines, priced);
+  const subtotalCents = cartTotalCents(state.lines, priced, addonGroups);
   const zonesDelivery = storeLocation !== null && values.fulfillment === "delivery";
   const { quote, retry: retryQuote } = useDeliveryQuote({
     apiUrl,
@@ -328,7 +339,17 @@ export function OrderDetail({ slug, apiUrl, ...initialStore }: OrderDetailProps)
         </aside>
       )}
 
-      {(state.notice || menuRefreshed) && (
+      {orderSubmit.priceChanges.length > 0 && (
+        <PriceChangesDialog
+          changes={orderSubmit.priceChanges}
+          onClose={() => {
+            store.dismissNotice();
+            orderSubmit.dismissMenuRefreshed();
+          }}
+        />
+      )}
+
+      {(state.notice || (menuRefreshed && orderSubmit.priceChanges.length === 0)) && (
         <Notice
           onDismiss={() => {
             store.dismissNotice();
@@ -341,34 +362,48 @@ export function OrderDetail({ slug, apiUrl, ...initialStore }: OrderDetailProps)
         {state.lines.map((line) => {
           const product = priced.get(line.productId);
           if (!product) return null;
-          const changes = describeChanges(product.ingredients, line.choices);
+          const variant = line.variantId ? product.variants.find((v) => v.id === line.variantId) : undefined;
+          const lineName = formatOrderItemName(product.name, variant?.name);
+          const addonLines = (line.addons ?? []).flatMap((sel) => {
+            const addon = addonsById.get(sel.addonId);
+            if (!addon) return [];
+            const total = addon.priceCents * sel.quantity;
+            const qtyPrefix = sel.quantity > 1 ? `${sel.quantity}× ` : "";
+            const priceSuffix = total > 0 ? ` ${formatArs(total)}` : "";
+            return [`+ ${qtyPrefix}${addon.name}${priceSuffix}`];
+          });
           return (
             <li class="order-line" key={line.key}>
               <div class="order-line-main">
-                <h3 class="order-line-name">{product.name}</h3>
-                {changes.length > 0 && (
+                <h3 class="order-line-name">{lineName}</h3>
+                {addonLines.length > 0 && (
                   <ul class="order-line-changes">
-                    {changes.map((change) => (
-                      <li key={change}>{change}</li>
+                    {addonLines.map((text) => (
+                      <li key={text}>{text}</li>
                     ))}
                   </ul>
+                )}
+                {line.notes && (
+                  <p class="order-line-changes" style={{ margin: "4px 0 0", fontSize: "0.85rem", opacity: 0.75 }}>
+                    {line.notes}
+                  </p>
                 )}
               </div>
               <div class="order-line-controls">
                 <Stepper
-                  name={product.name}
+                  name={lineName}
                   value={line.quantity}
                   min={1}
                   max={MAX_LINE_QUANTITY}
                   onChange={(value) => store.setQuantity(line.key, value)}
                 />
                 <span class="order-line-total" aria-live="polite" aria-atomic="true">
-                  {formatArs(lineTotalCents(product, line.choices, line.quantity))}
+                  {formatArs(lineTotalCents(product, line.variantId, line.quantity, line.addons, addonGroups))}
                 </span>
                 <button
                   type="button"
                   class="text-button"
-                  aria-label={`Quitar ${product.name} del pedido`}
+                  aria-label={`Quitar ${lineName} del pedido`}
                   onClick={() => {
                     store.remove(line.key);
                     regionRef.current?.focus();
@@ -852,6 +887,45 @@ function CoverageBadge({ quote, onRetry }: { quote: QuoteState; onRetry: () => v
   );
 }
 
+
+function PriceChangesDialog({
+  changes,
+  onClose,
+}: {
+  changes: readonly PriceChangeDetail[];
+  onClose: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
+
+  return (
+    <dialog ref={dialogRef} class="sheet" aria-labelledby="price-changes-title" onClose={onClose}>
+      <div class="sheet-panel">
+        <header class="sheet-header">
+          <h2 class="sheet-title" id="price-changes-title">
+            Algunos productos cambiaron
+          </h2>
+          <button type="button" class="icon-button" aria-label="Cerrar" onClick={onClose}>
+            <span aria-hidden="true">✕</span>
+          </button>
+        </header>
+        <ul style={{ margin: "12px 0 16px", paddingLeft: "18px", display: "grid", gap: "8px" }}>
+          {changes.map((change, index) => (
+            <li key={`${change.productId}-${change.variantId ?? ""}-${change.addonId ?? ""}-${index}`}>
+              {describePriceChange(change)}
+            </li>
+          ))}
+        </ul>
+        <button type="button" class="primary-button" onClick={onClose}>
+          Revisar y confirmar
+        </button>
+      </div>
+    </dialog>
+  );
+}
 
 function Notice({ onDismiss }: { onDismiss: () => void }) {
   return (

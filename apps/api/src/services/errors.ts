@@ -1,3 +1,5 @@
+import type { PriceChangeDetail } from "@menucito/shared";
+
 /** Base class for business rule violations; routes translate them to HTTP responses by `code`. */
 export abstract class DomainError extends Error {
   abstract readonly code: string;
@@ -88,10 +90,42 @@ export class ProductUnavailableError extends DomainError {
   }
 }
 
+export class VariantRequiredError extends DomainError {
+  readonly code = "VARIANT_REQUIRED";
+  constructor(message = "Elegí una variante para este producto") {
+    super(message);
+  }
+}
+
+export class AddonGroupNotFoundError extends DomainError {
+  readonly code = "ADDON_GROUP_NOT_FOUND";
+  constructor(message = "Grupo de adicionales no encontrado") {
+    super(message);
+  }
+}
+
+export class AddonGroupTitleTakenError extends DomainError {
+  readonly code = "ADDON_GROUP_TITLE_TAKEN";
+  constructor(message = "Ya tenés un grupo de adicionales con ese título") {
+    super(message);
+  }
+}
+
+export class AddonSelectionError extends DomainError {
+  readonly code = "ADDON_SELECTION_INVALID";
+  override readonly details: Readonly<Record<string, unknown>> | undefined;
+  constructor(message: string, details?: Readonly<Record<string, unknown>>) {
+    super(message);
+    this.details = details;
+  }
+}
+
 export class PriceChangedError extends DomainError {
   readonly code = "PRICE_CHANGED";
-  constructor(message = "Los precios del pedido cambiaron") {
+  override readonly details: { changes: PriceChangeDetail[] } | undefined;
+  constructor(message = "Los precios del pedido cambiaron", changes?: PriceChangeDetail[]) {
     super(message);
+    this.details = changes ? { changes } : undefined;
   }
 }
 

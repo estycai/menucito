@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { addonSelectionSchema } from "./addons";
 import { formatArs } from "./catalog";
 import {
   FULFILLMENTS,
@@ -206,13 +207,13 @@ export const ORDER_BODY_MAX_BYTES = 16384;
 export const ORDER_MAX_LINES = 30;
 export const ORDER_LINE_QUANTITY_MIN = 1;
 export const ORDER_LINE_QUANTITY_MAX = 20;
-export const ORDER_ITEM_CHOICES_MAX = 20;
+export const ORDER_ITEM_NOTES_MAX_LENGTH = 200;
 
 export const ORDERS_MESSAGES = {
   itemsEmpty: "El pedido debe tener al menos un producto",
   itemsTooMany: `El pedido puede tener hasta ${ORDER_MAX_LINES} productos distintos`,
   quantityInvalid: `Las unidades deben ser un número entero entre ${ORDER_LINE_QUANTITY_MIN} y ${ORDER_LINE_QUANTITY_MAX}`,
-  choicesTooMany: `Hasta ${ORDER_ITEM_CHOICES_MAX} ingredientes por producto`,
+  itemNotesTooLong: `La nota puede tener hasta ${ORDER_ITEM_NOTES_MAX_LENGTH} caracteres`,
   nameRequired: ORDER_MESSAGES.nameRequired,
   nameTooLong: ORDER_MESSAGES.nameTooLong,
   phoneRequired: "Ingresá tu teléfono",
@@ -230,22 +231,24 @@ export const ORDERS_MESSAGES = {
   notesTooLong: `El comentario puede tener hasta ${ORDER_NOTES_MAX_LENGTH} caracteres`,
 } as const;
 
-export const createOrderItemChoiceSchema = z
-  .record(z.string(), z.number().int())
-  .refine(
-    (choices) => Object.keys(choices).length <= ORDER_ITEM_CHOICES_MAX,
-    ORDERS_MESSAGES.choicesTooMany
-  )
-  .default({});
-
 export const createOrderItemSchema = z.object({
   productId: z.string().min(1, "El producto es obligatorio"),
+  variantId: z.string().min(1).nullable().optional().default(null),
   quantity: z
     .number()
     .int(ORDERS_MESSAGES.quantityInvalid)
     .min(ORDER_LINE_QUANTITY_MIN, ORDERS_MESSAGES.quantityInvalid)
     .max(ORDER_LINE_QUANTITY_MAX, ORDERS_MESSAGES.quantityInvalid),
-  choices: createOrderItemChoiceSchema.optional().default({}),
+  addons: z.array(addonSelectionSchema).max(60).optional().default([]),
+  notes: z
+    .string()
+    .trim()
+    .max(ORDER_ITEM_NOTES_MAX_LENGTH, ORDERS_MESSAGES.itemNotesTooLong)
+    .nullable()
+    .optional()
+    .transform((value) => (value && value.length > 0 ? value : null)),
+  /** Optional unit price the client saw, used to populate descriptive PRICE_CHANGED details. */
+  expectedUnitPriceCents: z.number().int().min(0).optional(),
 });
 
 export const createOrderCustomerSchema = z.object({
@@ -670,12 +673,20 @@ export const editOrderItemSchema = z
   .object({
     itemId: z.string().min(1).max(100).optional(),
     productId: z.string().min(1).max(100).optional(),
+    variantId: z.string().min(1).max(100).nullable().optional().default(null),
     quantity: z
       .number()
       .int(ORDERS_MESSAGES.quantityInvalid)
       .min(ORDER_LINE_QUANTITY_MIN, ORDERS_MESSAGES.quantityInvalid)
       .max(ORDER_LINE_QUANTITY_MAX, ORDERS_MESSAGES.quantityInvalid),
-    choices: createOrderItemChoiceSchema.optional().default({}),
+    addons: z.array(addonSelectionSchema).max(60).optional().default([]),
+    notes: z
+      .string()
+      .trim()
+      .max(ORDER_ITEM_NOTES_MAX_LENGTH, ORDERS_MESSAGES.itemNotesTooLong)
+      .nullable()
+      .optional()
+      .transform((value) => (value && value.length > 0 ? value : null)),
   })
   .refine((line) => (line.itemId === undefined) !== (line.productId === undefined), ORDER_EDIT_MESSAGES.lineInvalid);
 
@@ -761,7 +772,31 @@ export const courierSummaryQuerySchema = z
 
 export type CourierSummaryQuery = z.infer<typeof courierSummaryQuerySchema>;
 
+/** One descriptive item of a 409 `PRICE_CHANGED` response (or cart reconciliation). */
+export interface PriceChangeDetail {
+  productId: string;
+  variantId?: string | null;
+  addonId?: string | null;
+  kind: "price" | "unavailable" | "removed";
+  name: string;
+  oldPriceCents?: number;
+  newPriceCents?: number;
+}
+
+/** Human-readable Spanish line for the descriptive "Algunos productos cambiaron" dialog. */
+export function describePriceChange(change: PriceChangeDetail): string {
+  if (change.kind === "price" && change.oldPriceCents !== undefined && change.newPriceCents !== undefined) {
+    return `${change.name}: pasó de ${formatArs(change.oldPriceCents)} a ${formatArs(change.newPriceCents)}`;
+  }
+  if (change.kind === "unavailable") {
+    return `${change.name} ya no está disponible, lo sacamos de tu pedido`;
+  }
+  return `${change.name} ya no existe, lo sacamos de tu pedido`;
+}
+
 export interface OrderItemOption {
+  kind?: "addon";
+  group?: string;
   name: string;
   quantity: number;
   includedQty: number;
@@ -772,6 +807,7 @@ export interface OrderItem {
   id: string;
   orderId: string;
   productId: string | null;
+  variantId: string | null;
   position: number;
   name: string;
   unitPriceCents: number;
@@ -1036,6 +1072,13 @@ export function describeOrderOptions(options: readonly OrderItemOption[] | null 
   if (!options || options.length === 0) return [];
   const descriptions: string[] = [];
   for (const opt of options) {
+    if (opt.kind === "addon") {
+      const totalCents = opt.quantity * opt.extraPriceCents;
+      const qtyPrefix = opt.quantity > 1 ? `${opt.quantity}× ` : "";
+      const priceSuffix = totalCents > 0 ? ` ${formatArs(totalCents)}` : "";
+      descriptions.push(`+ ${qtyPrefix}${opt.name}${priceSuffix}`);
+      continue;
+    }
     if (opt.quantity === 0) {
       descriptions.push(`Sin ${opt.name.toLowerCase()}`);
     } else if (opt.quantity > opt.includedQty) {
@@ -1089,7 +1132,8 @@ export function buildOrderMessage(
     lines.push(`${item.quantity}x ${item.name} (${formatArs(lineTotal)})`);
     if (item.options && item.options.length > 0) {
       for (const opt of describeOrderOptions(item.options)) {
-        lines.push(`   - ${opt}`);
+        // Addons already read "+ Cheddar"; only other options get a bullet.
+        lines.push(opt.startsWith("+ ") ? `   ${opt}` : `   - ${opt}`);
       }
     }
   }

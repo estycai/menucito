@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { Category, Ingredient, Product, PublicMenu, Restaurant } from "@menucito/shared";
+import type { Category, Product, PublicMenu, Restaurant } from "@menucito/shared";
 import { Client, captureEmails } from "./helpers";
 
 let sink: ReturnType<typeof captureEmails>;
@@ -49,18 +49,18 @@ async function createProduct(client: Client, categoryId: string, overrides: Reco
   return (await res.json()) as Product;
 }
 
-const BACON: Ingredient = { name: "Bacon", includedQty: 1, minQty: 0, maxQty: 3, extraPriceCents: 150_000 };
-const ONION: Ingredient = { name: "Cebolla", includedQty: 1, minQty: 0, maxQty: 2, extraPriceCents: 0 };
+const SIMPLE_VARIANT = { name: "Simple", priceCents: 900_000, costCents: 300_000, visible: true, available: true };
+const DOBLE_VARIANT = { name: "Doble", priceCents: 1_200_000, costCents: 400_000, visible: true, available: true };
 
 const setPlan = (restaurantId: string, plan: "basic" | "pro") =>
   env.DB.prepare("UPDATE owner_accounts SET plan = ? WHERE id = (SELECT account_id FROM restaurants WHERE id = ?)")
     .bind(plan, restaurantId)
     .run();
 
-async function putIngredients(client: Client, productId: string, ingredients: Ingredient[]) {
-  const res = await client.request(`/api/products/${productId}/ingredients`, {
-    method: "PUT",
-    body: JSON.stringify({ ingredients }),
+async function setVariants(client: Client, productId: string, variants: unknown[]) {
+  const res = await client.request(`/api/products/${productId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ variants }),
   });
   expect(res.status).toBe(200);
 }
@@ -100,6 +100,7 @@ describe("GET /api/public/menus/:slug (scenarios 8 and 9)", () => {
         deliveryMode: "flat",
         location: null,
         paymentMethods: [{ method: "cash", alias: null, holderName: null }],
+        addonGroups: [],
       },
       featured: null,
       categories: [
@@ -113,7 +114,8 @@ describe("GET /api/public/menus/:slug (scenarios 8 and 9)", () => {
               priceCents: 350_000,
               imageUrl: null,
               available: false,
-              ingredients: [],
+              variants: [],
+              addonGroupIds: [],
             },
           ],
         },
@@ -126,7 +128,7 @@ describe("GET /api/public/menus/:slug (scenarios 8 and 9)", () => {
     const category = await createCategory(client, "Hamburguesas");
     const product = await createProduct(client, category.id);
     await setPlan(restaurant.id, "pro");
-    await putIngredients(client, product.id, [BACON]);
+    await setVariants(client, product.id, [SIMPLE_VARIANT]);
 
     const text = await (await getMenu(restaurant.slug)).text();
     const keys = new Set<string>();
@@ -145,6 +147,8 @@ describe("GET /api/public/menus/:slug (scenarios 8 and 9)", () => {
       [
         "acceptOrdersOutsideHours",
         "acceptingOrders",
+        "addonGroupIds",
+        "addonGroups",
         "hours",
         "alias",
         "available",
@@ -156,18 +160,13 @@ describe("GET /api/public/menus/:slug (scenarios 8 and 9)", () => {
         "deliveryMode",
         "description",
         "featured",
-        "extraPriceCents",
         "id",
         "imageUrl",
-        "includedQty",
-        "ingredients",
         "location",
         "logoUrl",
         "holderName",
-        "maxQty",
         "method",
         "minOrderCents",
-        "minQty",
         "name",
         "paymentMethods",
         "primary",
@@ -177,6 +176,7 @@ describe("GET /api/public/menus/:slug (scenarios 8 and 9)", () => {
         "shippingCents",
         "slug",
         "takeaway",
+        "variants",
       ].sort(),
     );
     // Product ids are public on purpose (the cart key); nothing else with an id is.
@@ -210,38 +210,38 @@ describe("GET /api/public/menus/:slug (scenarios 8 and 9)", () => {
     expect(menu.categories[1]?.products.map((product) => product.name)).toEqual(["C", "A", "B"]);
   });
 
-  it("returns the product id, the delivery flags and the ingredients of a Pro restaurant in order (scenarios 3 and 5)", async () => {
+  it("returns visible variants in order without costCents", async () => {
     const { client, restaurant } = await owner();
     const category = await createCategory(client, "Hamburguesas");
     const burger = await createProduct(client, category.id);
     const plain = await createProduct(client, category.id, { name: "Papas" });
     await setPlan(restaurant.id, "pro");
-    await putIngredients(client, burger.id, [BACON, ONION]);
+    await setVariants(client, burger.id, [SIMPLE_VARIANT, DOBLE_VARIANT]);
 
     const menu = (await (await getMenu(restaurant.slug)).json()) as PublicMenu;
     const [first, second] = menu.categories[0]?.products ?? [];
-    expect(first).toMatchObject({ id: burger.id, ingredients: [BACON, ONION] });
-    expect(second).toMatchObject({ id: plain.id, ingredients: [] });
+    expect(first?.variants).toMatchObject([
+      { name: "Simple", priceCents: 900_000, available: true },
+      { name: "Doble", priceCents: 1_200_000, available: true },
+    ]);
+    expect(JSON.stringify(menu)).not.toContain("costCents");
+    expect(second).toMatchObject({ id: plain.id, variants: [] });
     expect(menu.restaurant).toMatchObject({ delivery: true, takeaway: true });
   });
 
-  it("publishes no ingredients on Basic, even when some were saved before a downgrade (scenario 5)", async () => {
+  it("keeps variants sellable after downgrading to Basic (23a open decision)", async () => {
     const { client, restaurant } = await owner();
     const category = await createCategory(client, "Hamburguesas");
     const burger = await createProduct(client, category.id);
     await setPlan(restaurant.id, "pro");
-    await putIngredients(client, burger.id, [BACON]);
+    await setVariants(client, burger.id, [SIMPLE_VARIANT]);
     await setPlan(restaurant.id, "basic");
 
     const res = await getMenu(restaurant.slug);
     const menu = (await res.json()) as PublicMenu;
-    expect(menu.categories[0]?.products[0]?.ingredients).toEqual([]);
-    expect(JSON.stringify(menu)).not.toContain("Bacon");
-
-    // The owner still sees what was saved.
-    await setPlan(restaurant.id, "pro");
-    const back = (await (await getMenu(restaurant.slug)).json()) as PublicMenu;
-    expect(back.categories[0]?.products[0]?.ingredients).toEqual([BACON]);
+    expect(menu.categories[0]?.products[0]?.variants).toMatchObject([
+      { name: "Simple", priceCents: 900_000, available: true },
+    ]);
   });
 
   it("reflects delivery-only and takeaway-only restaurants", async () => {

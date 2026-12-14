@@ -149,18 +149,12 @@ describe("20b: copyFrom when creating a locale", () => {
         name: "Clásica",
         description: "Con queso",
         priceCents: 900_000,
+        variants: [{ name: "Simple", priceCents: 900_000, costCents: 300_000, visible: true, available: true }],
       })
     ).json()) as Product;
     const photoRes = await owner.client.request(`/api/products/${prod.id}/photo`, { method: "PUT", body: webpFile() });
     expect(photoRes.status).toBe(200);
     const { imageUrl: srcPhoto } = (await photoRes.json()) as { imageUrl: string };
-    expect(
-      (
-        await owner.client.put(`/api/products/${prod.id}/ingredients`, {
-          ingredients: [{ name: "Bacon", includedQty: 1, minQty: 0, maxQty: 2, extraPriceCents: 100_000 }],
-        })
-      ).status,
-    ).toBe(200);
 
     expect(
       (
@@ -171,7 +165,7 @@ describe("20b: copyFrom when creating a locale", () => {
           fulfillment: "takeaway",
           paymentMethod: "cash",
           expectedTotalCents: 900_000,
-          items: [{ productId: prod.id, quantity: 1 }],
+          items: [{ productId: prod.id, variantId: prod.variants[0]!.id, quantity: 1 }],
         })
       ).status,
     ).toBe(201);
@@ -193,7 +187,7 @@ describe("20b: copyFrom when creating a locale", () => {
 
     const h2 = headersFor(local2.id);
 
-    // Menu copied with featured, ingredients and distinct R2 photo key.
+    // Menu copied with featured, variants and distinct R2 photo key.
     const cat2 = await getCatalog(owner.client, local2.id);
     expect(cat2.categories).toHaveLength(1);
     expect(cat2.categories[0]).toMatchObject({ name: "Hamburguesas", featured: true });
@@ -202,8 +196,10 @@ describe("20b: copyFrom when creating a locale", () => {
       name: "Clásica",
       description: "Con queso",
       priceCents: 900_000,
-      ingredients: [{ name: "Bacon", includedQty: 1, minQty: 0, maxQty: 2, extraPriceCents: 100_000 }],
     });
+    expect(copiedProd.variants).toMatchObject([
+      { name: "Simple", priceCents: 900_000, costCents: 300_000, visible: true, available: true },
+    ]);
     expect(copiedProd.imageUrl).toBeTruthy();
     expect(copiedProd.imageUrl).not.toBe(srcPhoto);
 

@@ -1,30 +1,37 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
-import type { Ingredient, MenuCopyCategory, MenuCopyProduct } from "@menucito/shared";
+import type { MenuCopyCategory, MenuCopyProduct, MenuCopyVariant } from "@menucito/shared";
 import {
+  addonGroups,
+  addons,
   categories,
   customerTags,
   deliveryZones,
-  ingredients,
   orderMessageTemplates,
+  productAddonGroups,
+  productVariants,
   products,
   restaurantAppearance,
   restaurantHours,
   restaurantPaymentMethods,
   restaurantSettings,
   restaurants,
+  type AddonGroupRow,
+  type AddonRow,
   type AppearanceRow,
   type CustomerTagRow,
   type DeliveryZoneRow,
-  type IngredientRow,
+  type NewAddonGroupRow,
+  type NewAddonRow,
   type NewCategoryRow,
   type NewCustomerTagRow,
   type NewDeliveryZoneRow,
-  type NewIngredientRow,
   type NewPaymentMethodRow,
   type NewProductRow,
+  type NewProductVariantRow,
   type OrderMessageTemplateRow,
   type PaymentMethodRow,
+  type ProductVariantRow,
   type StoreSettingsRow,
 } from "../db/schema";
 
@@ -35,14 +42,23 @@ export interface ResolvedProductUpdate {
   imageUrl: string | null;
 }
 
+export interface AddonGroupCopySnapshot {
+  group: AddonGroupRow;
+  addons: AddonRow[];
+}
+
 export interface ResolvedMenuCopyBatch {
   categoriesToInsert: NewCategoryRow[];
   /** When set, unmarks any existing featured category in the target and marks this category id featured. */
   featuredCategoryId: string | null;
   productsToInsert: NewProductRow[];
   productsToUpdate: ResolvedProductUpdate[];
-  ingredientsToReplaceProductIds: string[];
-  ingredientsToInsert: NewIngredientRow[];
+  variantsToReplaceProductIds: string[];
+  variantsToInsert: NewProductVariantRow[];
+  addonGroupsToInsert?: NewAddonGroupRow[];
+  addonsToInsert?: NewAddonRow[];
+  productAddonGroupsToReplaceProductIds?: string[];
+  productAddonGroupsToInsert?: { productId: string; groupId: string }[];
 }
 
 export type HoursDbRow = typeof restaurantHours.$inferSelect;
@@ -85,19 +101,20 @@ export interface InitialLocaleCopyBatch {
 
 export interface LocaleCopyRepository {
   readMenuSnapshot(restaurantId: string): Promise<MenuCopyCategory[]>;
+  readAddonGroupsSnapshot(restaurantId: string): Promise<AddonGroupCopySnapshot[]>;
   applyMenuCopyBatch(targetRestaurantId: string, batch: ResolvedMenuCopyBatch, now: Date): Promise<void>;
   readInitialCopySource(sourceRestaurantId: string): Promise<InitialCopySourceData | null>;
   applyInitialLocaleCopyBatch(targetRestaurantId: string, data: InitialLocaleCopyBatch, now: Date): Promise<void>;
   deleteRestaurant(restaurantId: string): Promise<void>;
 }
 
-function toIngredient(row: IngredientRow): Ingredient {
+function toCopyVariant(row: ProductVariantRow): MenuCopyVariant {
   return {
     name: row.name,
-    includedQty: row.includedQty,
-    minQty: row.minQty,
-    maxQty: row.maxQty,
-    extraPriceCents: row.extraPriceCents,
+    priceCents: row.priceCents,
+    costCents: row.costCents,
+    visible: row.visible,
+    available: row.available,
   };
 }
 
@@ -152,13 +169,31 @@ export function createLocaleCopyRepository(d1: D1Database): LocaleCopyRepository
     }
 
     const DELETE_CHUNK = 80;
-    for (let start = 0; start < batch.ingredientsToReplaceProductIds.length; start += DELETE_CHUNK) {
-      const chunk = batch.ingredientsToReplaceProductIds.slice(start, start + DELETE_CHUNK);
-      statements.push(db.delete(ingredients).where(inArray(ingredients.productId, chunk)));
+    for (let start = 0; start < batch.variantsToReplaceProductIds.length; start += DELETE_CHUNK) {
+      const chunk = batch.variantsToReplaceProductIds.slice(start, start + DELETE_CHUNK);
+      statements.push(db.delete(productVariants).where(inArray(productVariants.productId, chunk)));
     }
 
-    for (const ing of batch.ingredientsToInsert) {
-      statements.push(db.insert(ingredients).values(ing));
+    for (const variant of batch.variantsToInsert) {
+      statements.push(db.insert(productVariants).values(variant));
+    }
+
+    for (const group of batch.addonGroupsToInsert ?? []) {
+      statements.push(db.insert(addonGroups).values(group));
+    }
+
+    for (const addon of batch.addonsToInsert ?? []) {
+      statements.push(db.insert(addons).values(addon));
+    }
+
+    const replaceAddonProdIds = batch.productAddonGroupsToReplaceProductIds ?? [];
+    for (let start = 0; start < replaceAddonProdIds.length; start += DELETE_CHUNK) {
+      const chunk = replaceAddonProdIds.slice(start, start + DELETE_CHUNK);
+      statements.push(db.delete(productAddonGroups).where(inArray(productAddonGroups.productId, chunk)));
+    }
+
+    for (const link of batch.productAddonGroupsToInsert ?? []) {
+      statements.push(db.insert(productAddonGroups).values(link));
     }
 
     return statements;
@@ -166,7 +201,7 @@ export function createLocaleCopyRepository(d1: D1Database): LocaleCopyRepository
 
   return {
     async readMenuSnapshot(restaurantId) {
-      const [catRows, prodRows, ingRows] = await Promise.all([
+      const [catRows, prodRows, variantRows, addonLinkRows] = await Promise.all([
         db
           .select()
           .from(categories)
@@ -180,19 +215,32 @@ export function createLocaleCopyRepository(d1: D1Database): LocaleCopyRepository
           .orderBy(asc(products.position), asc(products.createdAt))
           .all(),
         db
-          .select({ ingredient: ingredients })
-          .from(ingredients)
-          .innerJoin(products, eq(ingredients.productId, products.id))
+          .select({ variant: productVariants })
+          .from(productVariants)
+          .innerJoin(products, eq(productVariants.productId, products.id))
           .where(eq(products.restaurantId, restaurantId))
-          .orderBy(asc(ingredients.productId), asc(ingredients.position))
+          .orderBy(asc(productVariants.productId), asc(productVariants.position))
+          .all(),
+        db
+          .select({ link: productAddonGroups })
+          .from(productAddonGroups)
+          .innerJoin(products, eq(productAddonGroups.productId, products.id))
+          .where(eq(products.restaurantId, restaurantId))
           .all(),
       ]);
 
-      const ingByProduct = new Map<string, Ingredient[]>();
-      for (const { ingredient } of ingRows) {
-        const list = ingByProduct.get(ingredient.productId) ?? [];
-        list.push(toIngredient(ingredient));
-        ingByProduct.set(ingredient.productId, list);
+      const variantsByProduct = new Map<string, MenuCopyVariant[]>();
+      for (const { variant } of variantRows) {
+        const list = variantsByProduct.get(variant.productId) ?? [];
+        list.push(toCopyVariant(variant));
+        variantsByProduct.set(variant.productId, list);
+      }
+
+      const addonGroupsByProduct = new Map<string, string[]>();
+      for (const { link } of addonLinkRows) {
+        const list = addonGroupsByProduct.get(link.productId) ?? [];
+        list.push(link.groupId);
+        addonGroupsByProduct.set(link.productId, list);
       }
 
       const prodByCategory = new Map<string, MenuCopyProduct[]>(catRows.map((c) => [c.id, []]));
@@ -204,7 +252,8 @@ export function createLocaleCopyRepository(d1: D1Database): LocaleCopyRepository
           priceCents: prod.priceCents,
           imageUrl: prod.imageUrl,
           available: prod.available,
-          ingredients: ingByProduct.get(prod.id) ?? [],
+          variants: variantsByProduct.get(prod.id) ?? [],
+          addonGroupIds: addonGroupsByProduct.get(prod.id) ?? [],
           position: prod.position,
         });
       }
@@ -216,6 +265,31 @@ export function createLocaleCopyRepository(d1: D1Database): LocaleCopyRepository
         position: cat.position,
         products: prodByCategory.get(cat.id) ?? [],
       }));
+    },
+
+    async readAddonGroupsSnapshot(restaurantId) {
+      const [groups, addonRows] = await Promise.all([
+        db
+          .select()
+          .from(addonGroups)
+          .where(eq(addonGroups.restaurantId, restaurantId))
+          .orderBy(desc(addonGroups.required), asc(addonGroups.position), asc(addonGroups.createdAt))
+          .all(),
+        db
+          .select({ addon: addons })
+          .from(addons)
+          .innerJoin(addonGroups, eq(addons.groupId, addonGroups.id))
+          .where(eq(addonGroups.restaurantId, restaurantId))
+          .orderBy(asc(addons.groupId), asc(addons.position))
+          .all(),
+      ]);
+      const byGroup = new Map<string, AddonRow[]>();
+      for (const { addon } of addonRows) {
+        const list = byGroup.get(addon.groupId) ?? [];
+        list.push(addon);
+        byGroup.set(addon.groupId, list);
+      }
+      return groups.map((group) => ({ group, addons: byGroup.get(group.id) ?? [] }));
     },
 
     async applyMenuCopyBatch(targetRestaurantId, batch, now) {

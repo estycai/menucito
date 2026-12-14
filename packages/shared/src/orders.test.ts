@@ -581,6 +581,32 @@ describe("Scenario 6: buildOrderMessage", () => {
     expect(encoded).toContain("%0A");
   });
 
+  it("lists addons without a second bullet", () => {
+    const message = buildOrderMessage({
+      number: 3,
+      subtotalCents: 1560000,
+      shippingCents: 0,
+      totalCents: 1560000,
+      fulfillment: "takeaway" as const,
+      paymentMethod: "cash" as const,
+      customerName: "Ana",
+      customerPhone: "5491155551234",
+      deliveryAddress: null,
+      items: [
+        {
+          quantity: 1,
+          name: "Cheese Co · Doble",
+          unitPriceCents: 1560000,
+          options: [
+            { kind: "addon" as const, group: "Salsa", name: "Barbacoa", quantity: 1, includedQty: 0, extraPriceCents: 40000 },
+            { kind: "addon" as const, group: "Dip", name: "Cheddar", quantity: 2, includedQty: 0, extraPriceCents: 50000 },
+          ],
+        },
+      ],
+    });
+    expect(message).toContain("1x Cheese Co · Doble ($15.600)\n   + Barbacoa $400\n   + 2× Cheddar $1.000\n");
+  });
+
   it("formats takeaway and free shipping correctly", () => {
     const order = {
       number: 5,

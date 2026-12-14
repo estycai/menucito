@@ -230,25 +230,84 @@ export const products = sqliteTable(
   (t) => [index("products_restaurant_category_position_idx").on(t.restaurantId, t.categoryId, t.position)],
 );
 
-// Customizable ingredients of a product (Pro). `position` is the 0-based order inside the product.
-// `extra_price_cents` is charged per unit above `included_qty`. The list is always replaced as a
-// whole, so there is no per-ingredient uniqueness constraint (the service validates names).
-// Deleting a product deletes its ingredients.
-export const ingredients = sqliteTable(
-  "ingredients",
+// Product variants (Pro). `position` is the 0-based order inside the product.
+// `cost_cents` is optional (internal margin display only, never published). Deleting a product
+// deletes its variants.
+export const productVariants = sqliteTable(
+  "product_variants",
   {
     id: text("id").primaryKey(),
     productId: text("product_id")
       .notNull()
       .references(() => products.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
-    includedQty: integer("included_qty").notNull(),
-    minQty: integer("min_qty").notNull(),
-    maxQty: integer("max_qty").notNull(),
-    extraPriceCents: integer("extra_price_cents").notNull(),
+    priceCents: integer("price_cents").notNull(),
+    costCents: integer("cost_cents"),
+    visible: integer("visible", { mode: "boolean" }).notNull().default(true),
+    available: integer("available", { mode: "boolean" }).notNull().default(true),
     position: integer("position").notNull(),
   },
-  (t) => [index("ingredients_product_position_idx").on(t.productId, t.position)],
+  (t) => [index("product_variants_product_position_idx").on(t.productId, t.position)],
+);
+
+// Addon groups (Pro, spec 23b). Required groups are always shown before optional ones, each block
+// ordered by `position`. Titles are unique per restaurant ignoring case.
+export const addonGroups = sqliteTable(
+  "addon_groups",
+  {
+    id: text("id").primaryKey(),
+    restaurantId: text("restaurant_id")
+      .notNull()
+      .references(() => restaurants.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    required: integer("required", { mode: "boolean" }).notNull().default(false),
+    minQty: integer("min_qty").notNull().default(0),
+    maxQty: integer("max_qty").notNull().default(1),
+    visible: integer("visible", { mode: "boolean" }).notNull().default(true),
+    position: integer("position").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [
+    uniqueIndex("addon_groups_restaurant_title_unique").on(t.restaurantId, sql`lower(${t.title})`),
+    index("addon_groups_restaurant_required_position_idx").on(t.restaurantId, t.required, t.position),
+  ],
+);
+
+// Individual addon items belonging to an addon group.
+export const addons = sqliteTable(
+  "addons",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id")
+      .notNull()
+      .references(() => addonGroups.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    priceCents: integer("price_cents").notNull(),
+    costCents: integer("cost_cents"),
+    maxQty: integer("max_qty").notNull().default(1),
+    visible: integer("visible", { mode: "boolean" }).notNull().default(true),
+    available: integer("available", { mode: "boolean" }).notNull().default(true),
+    position: integer("position").notNull(),
+  },
+  (t) => [index("addons_group_position_idx").on(t.groupId, t.position)],
+);
+
+// N:M assignment between products and addon groups.
+export const productAddonGroups = sqliteTable(
+  "product_addon_groups",
+  {
+    productId: text("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    groupId: text("group_id")
+      .notNull()
+      .references(() => addonGroups.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.productId, t.groupId] }),
+    index("product_addon_groups_group_idx").on(t.groupId),
+  ],
 );
 
 // Customers table (find or create on first order by restaurant_id + phone).
@@ -505,6 +564,7 @@ export const orderItems = sqliteTable(
       .notNull()
       .references(() => orders.id, { onDelete: "cascade" }),
     productId: text("product_id").references(() => products.id, { onDelete: "set null" }),
+    variantId: text("variant_id"),
     position: integer("position").notNull(),
     name: text("name").notNull(),
     unitPriceCents: integer("unit_price_cents").notNull(),
@@ -607,8 +667,13 @@ export type CategoryRow = typeof categories.$inferSelect;
 export type NewCategoryRow = typeof categories.$inferInsert;
 export type ProductRow = typeof products.$inferSelect;
 export type NewProductRow = typeof products.$inferInsert;
-export type IngredientRow = typeof ingredients.$inferSelect;
-export type NewIngredientRow = typeof ingredients.$inferInsert;
+export type ProductVariantRow = typeof productVariants.$inferSelect;
+export type NewProductVariantRow = typeof productVariants.$inferInsert;
+export type AddonGroupRow = typeof addonGroups.$inferSelect;
+export type NewAddonGroupRow = typeof addonGroups.$inferInsert;
+export type AddonRow = typeof addons.$inferSelect;
+export type NewAddonRow = typeof addons.$inferInsert;
+export type ProductAddonGroupRow = typeof productAddonGroups.$inferSelect;
 export type CustomerRow = typeof customers.$inferSelect;
 export type NewCustomerRow = typeof customers.$inferInsert;
 export type CustomerTagRow = typeof customerTags.$inferSelect;

@@ -158,7 +158,7 @@ export function CopyProductDialog({ product, categoryName, onClose }: CopyProduc
               <span className="flex min-w-0 flex-col gap-0.5">
                 <span className="font-bold text-ink">Actualizar el de {selectedTarget.name}</span>
                 <span className="text-xs text-muted">
-                  Pisa precio, descripción, foto e ingredientes. Mantiene agotado y el orden.
+                  Pisa precio, descripción, foto y variantes. Mantiene agotado y el orden.
                 </span>
               </span>
             </label>

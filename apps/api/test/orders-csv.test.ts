@@ -55,6 +55,7 @@ describe("ordersToCsv (scenario 37)", () => {
               id: "i1",
               orderId: "o1",
               productId: null,
+              variantId: null,
               position: 0,
               name: "Hamburguesa",
               unitPriceCents: 1_050_000,
