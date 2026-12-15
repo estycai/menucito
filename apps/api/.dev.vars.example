@@ -22,3 +22,9 @@ META_ES_CONFIG_ID=
 WHATSAPP_WEBHOOK_VERIFY_TOKEN=
 # 32-byte AES-GCM key in base64 that encrypts the locals' tokens: openssl rand -base64 32
 WHATSAPP_TOKEN_KEY=
+# Mercado Pago plan billing (change 21c). Leave empty to answer 503 BILLING_UNAVAILABLE.
+# Local/staging: the PRODUCTION access token (APP_USR-...) of the app created inside the MP TEST SELLER user,
+# not the TEST-... credentials of the real account (MP requires this for subscriptions).
+MP_ACCESS_TOKEN=
+# Webhooks > "Clave secreta" of that same app; validates x-signature on POST /api/webhooks/mercadopago.
+MP_WEBHOOK_SECRET=
