@@ -24,6 +24,8 @@ import { Label } from "@/components/ui/label";
 import { memberFullName, parseFieldMessage, useCreateMember, useUpdateMember } from "@/lib/members";
 import { PHONE_PREFIXES, splitPhone } from "@/lib/phone";
 import { ApiError } from "@/lib/restaurant";
+import { PlansLink } from "@/components/PlansLink";
+import { MEMBERS_LIMIT_MESSAGE, isMembersLimit } from "@/lib/members";
 import { assignableRoles } from "@/lib/roles";
 import { USERS_TABS, usersTabPath } from "@/lib/users-tabs";
 
@@ -172,7 +174,9 @@ export function MemberFormDialog({ member, roles, locales, activeRestaurantId, o
       }
       onClose();
     } catch (cause) {
-      if (cause instanceof ApiError && cause.code === "EMAIL_IN_USE") {
+      if (isMembersLimit(cause)) {
+        setError("root", { message: MEMBERS_LIMIT_MESSAGE });
+      } else if (cause instanceof ApiError && cause.code === "EMAIL_IN_USE") {
         setError("email", { message: "Ya hay una cuenta con ese email." });
       } else if (cause instanceof ApiError && cause.code === "VALIDATION_ERROR") {
         const { field, text } = parseFieldMessage(cause.message);
@@ -376,7 +380,12 @@ export function MemberFormDialog({ member, roles, locales, activeRestaurantId, o
           </div>
         </div>
 
-        {errors.root?.message && <Notice tone="error">{errors.root.message}</Notice>}
+        {errors.root?.message && (
+          <Notice tone="error">
+            {errors.root.message}
+            {errors.root.message === MEMBERS_LIMIT_MESSAGE && <PlansLink />}
+          </Notice>
+        )}
 
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <Button type="button" variant="outline" disabled={isSubmitting} onClick={onClose} className="px-5">

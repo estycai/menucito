@@ -13,4 +13,8 @@ describe("actionFailure (13 scenario 33)", () => {
     expect(actionFailure(new ApiError(404, "MEMBER_NOT_FOUND", "x"), "eliminar")).toContain("Ya no existe");
     expect(actionFailure(new ApiError(403, "OWNER_IMMUTABLE", "x"), "desactivar")).toBe("El dueño no se puede modificar.");
   });
+
+  it("explains the plan's user cap (spec 25)", () => {
+    expect(actionFailure(new ApiError(403, "PLAN_LIMIT", "x", "members"), "activar")).toMatch(/máximo de usuarios/);
+  });
 });

@@ -215,7 +215,7 @@ export function createCatalogService({
       const limits = limitsFor(restaurant.plan);
       return {
         categories: categoryRows.map((row) => ({ ...toCategory(row), products: byCategory.get(row.id) ?? [] })),
-        usage: { products: productRows.length, maxProducts: limits.maxProducts, productPhotos: limits.productPhotos },
+        usage: { products: productRows.length, maxProducts: limits.maxProducts },
       };
     },
 
@@ -419,9 +419,6 @@ export function createCatalogService({
       assertWebpUpload(upload, "photo", PRODUCT_PHOTO_MAX_BYTES);
       const restaurant = await restaurantOf(restaurantId);
       const product = await productOf(restaurant.id, id);
-      if (!limitsFor(restaurant.plan).productPhotos) {
-        throw new PlanLimitError("Product photos are not included in your plan");
-      }
 
       // Random name per upload, so cached copies of an older photo never go stale.
       const key = `products/${restaurant.id}/${crypto.randomUUID()}.webp`;

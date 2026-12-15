@@ -153,6 +153,11 @@ const baseLocaleFields = {
 export const createLocaleSchema = z.object({
   ...baseLocaleFields,
   copyFrom: copyFromSchema.optional(),
+  /**
+   * The owner confirmed that this locale goes beyond the included ones and adds one extra locale to the plan
+   * (Pro only, spec 25). Without it, a locale over the cap answers 403 `PLAN_LIMIT`.
+   */
+  addExtraLocale: z.boolean().optional(),
 });
 
 export type CreateLocaleInput = z.infer<typeof createLocaleSchema>;
@@ -259,6 +264,8 @@ export interface LocaleSummary {
 /** Account-level plan and locale quota returned by `GET /api/restaurants/me`. */
 export interface AccountSummary {
   plan: string;
+  /** Locales contracted beyond the plan's included ones (Pro only). */
+  extraLocales: number;
   maxLocales: number | null;
   localesCount: number;
   localesUsage: LocalesUsage;
@@ -270,6 +277,10 @@ export interface MyRestaurant extends Restaurant {
   locales: LocaleSummary[];
   account: AccountSummary;
   isOwner: boolean;
+  /** Online orders of the active locale this calendar month (Buenos Aires), not cancelled. */
+  ordersThisMonth: number;
+  /** Plan cap of online orders per month, or `null` when unlimited. */
+  maxMonthlyOrders: number | null;
 }
 
 export type SlugUnavailableReason = SlugProblem | "taken";

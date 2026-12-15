@@ -61,7 +61,9 @@ export const restaurantsRoutes = new Hono<AppEnv>()
     }
     const body = await parseJsonBody(c, createLocaleSchema);
     if ("response" in body) return body.response;
-    return c.json(await service.createLocale(accountId, body.data), 201);
+    // Extra locales (Pro) are charged by billing (21c); until then they only work with the plan-switch aid.
+    const extraLocales = { enabled: c.env.ALLOW_PLAN_SWITCH === "true" };
+    return c.json(await service.createLocale(accountId, body.data, extraLocales), 201);
   })
 
   .put("/me/plan", requireOwner, async (c) => {

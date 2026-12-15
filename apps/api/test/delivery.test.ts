@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { DeliveryZoneList, Restaurant, StoreLocation } from "@menucito/shared";
-import { Client, captureEmails } from "./helpers";
+import { Client, captureEmails, setAccountPlan } from "./helpers";
 
 let sink: ReturnType<typeof captureEmails>;
 beforeEach(() => {
@@ -29,7 +29,10 @@ async function ownerWithRestaurant() {
     takeaway: true,
   });
   expect(res.status).toBe(201);
-  return { client, restaurant: (await res.json()) as Restaurant };
+  const restaurant = (await res.json()) as Restaurant;
+  // Zones need the Común plan or above (spec 25).
+  await setAccountPlan(restaurant.id, "basic");
+  return { client, restaurant };
 }
 
 const put = (client: Client, path: string, body: unknown) =>

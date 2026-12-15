@@ -195,7 +195,7 @@ describe("GET /api/restaurants/me (scenario 16)", () => {
   it("adds the access of the owner: the system role and every key of the catalog", async () => {
     const owner = await ownerWithRestaurant();
     const body = (await (await owner.client.get("/api/restaurants/me")).json()) as MyRestaurant;
-    expect(body).toMatchObject({ id: owner.restaurantId, slug: owner.slug, name: "Lo de Marta", plan: "basic" });
+    expect(body).toMatchObject({ id: owner.restaurantId, slug: owner.slug, name: "Lo de Marta", plan: "pro" });
     expect(body.access).toEqual({
       memberId: owner.memberId,
       isOwner: true,

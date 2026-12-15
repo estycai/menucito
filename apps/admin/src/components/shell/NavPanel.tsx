@@ -4,7 +4,7 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { ProBadge } from "@/components/ProBadge";
 import { NO_SECTIONS_MESSAGE } from "@/components/NoAccess";
 import { LocaleSwitcher } from "@/components/shell/LocaleSwitcher";
-import { activeNavItem, visibleNavItems } from "@/lib/nav";
+import { activeNavItem, navPlanLock, visibleNavItems } from "@/lib/nav";
 import { planName } from "@/lib/plans";
 import { useMyRestaurant } from "@/lib/restaurant";
 import { useSession, useSignOut } from "@/lib/session";
@@ -51,6 +51,7 @@ export function NavPanel({
         )}
         {items.map((item) => {
           const current = item.id === active?.id;
+          const lock = restaurant ? navPlanLock(item, restaurant.account.plan) : null;
           return (
             <li key={item.id}>
               <Link
@@ -65,7 +66,7 @@ export function NavPanel({
                     NUEVO
                   </span>
                 )}
-                {item.pro && <ProBadge />}
+                {lock && <ProBadge plan={lock} />}
               </Link>
             </li>
           );

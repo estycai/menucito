@@ -1,4 +1,4 @@
-import type { CreateMemberInput, Member, MemberList, MemberListQuery, UpdateMemberInput } from "@menucito/shared";
+import { planLimitsFor, type CreateMemberInput, type Member, type MemberList, type MemberListQuery, type UpdateMemberInput } from "@menucito/shared";
 import { createAuthAdmin, EmailAlreadyRegisteredError, type AuthAdmin } from "../auth-admin";
 import type { Env } from "../env";
 import { UniqueViolationError } from "../repositories/errors";
@@ -11,6 +11,7 @@ import {
   MemberHasHistoryError,
   MemberNotFoundError,
   OwnerImmutableError,
+  PlanLimitError,
   RestaurantNotFoundError,
   ValidationError,
 } from "./errors";
@@ -37,7 +38,7 @@ function toMember({ member, role, email, restaurantIds }: MemberRecord): Member 
 export interface MembersDependencies {
   members: MembersRepository;
   roles: RolesRepository;
-  restaurants: Pick<RestaurantsRepository, "listByAccount">;
+  restaurants: Pick<RestaurantsRepository, "listByAccount" | "findAccountById">;
   authAdmin: AuthAdmin;
   /** Only used to know whether a member has orders assigned before deleting it. */
   orders: Pick<OrdersRepository, "countByCourier">;
@@ -84,6 +85,16 @@ export function createMembersService({
     if (record.member.isOwner) throw new OwnerImmutableError();
   }
 
+  /** 403 `PLAN_LIMIT` when one more active member would go over the plan's `maxMembers` (owner included). */
+  async function assertMemberRoom(accountId: string): Promise<void> {
+    const account = await restaurants.findAccountById(accountId);
+    const max = planLimitsFor(account?.plan ?? "").maxMembers;
+    if (max === null) return;
+    if ((await members.countActive(accountId)) >= max) {
+      throw new PlanLimitError(`Tu plan permite hasta ${max} ${max === 1 ? "usuario" : "usuarios"}`, "members");
+    }
+  }
+
   return {
     async list(accountId: string, query: MemberListQuery): Promise<MemberList> {
       const { records, total } = await members.list(accountId, query);
@@ -96,6 +107,7 @@ export function createMembersService({
      * the user account is deleted again instead of staying as a loose user that blocks the email.
      */
     async create(accountId: string, input: CreateMemberInput): Promise<Member> {
+      await assertMemberRoom(accountId);
       await assertAssignable(accountId, input.roleId);
       if (!input.allLocales) await assertAccountLocales(accountId, input.restaurantIds);
 
@@ -187,7 +199,8 @@ export function createMembersService({
     async setActive(accountId: string, id: string, active: boolean): Promise<Member> {
       const current = await recordOf(accountId, id);
       assertNotOwner(current);
-      const updated = await members.update(accountId, id, { active }, undefined, now());
+      if (active && !current.member.active) await assertMemberRoom(accountId);
+      const updated = await members.update(accountId, id, { active, planPausedAt: null }, undefined, now());
       if (!updated) throw new MemberNotFoundError();
       if (!active) await authAdmin.revokeSessions(updated.member.userId);
       return toMember(updated);

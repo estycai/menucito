@@ -9,6 +9,7 @@ import {
   restaurantSettings,
   restaurants,
   roles,
+  session,
   user,
   localePaused,
   type AppearanceRow,
@@ -60,16 +61,39 @@ export interface RestaurantsRepository {
   /** Writes the given appearance fields of the restaurant `id`. Returns the updated row, or `null` if missing. */
   updateAppearance(id: string, changes: AppearanceChanges, updatedAt: Date): Promise<RestaurantRow | null>;
   /**
-   * Sets the plan of the account `accountId`, pauses the locales in `pause` and resumes the ones in `resume`
-   * in one D1 batch, and returns the updated active restaurant `restaurantId`.
+   * Sets the plan of the account `accountId`, pauses the locales in `pause` and resumes the ones in `resume`,
+   * deactivates the members in `pauseMembers` (deleting their sessions) and reactivates the ones in
+   * `resumeMembers`, in one D1 batch, and returns the updated active restaurant `restaurantId`.
    */
   updatePlan(
     accountId: string,
     restaurantId: string,
     plan: PlanId,
     updatedAt: Date,
-    changes: { pause: readonly string[]; resume: readonly string[] },
+    changes: PlanChanges,
   ): Promise<RestaurantRow | null>;
+  /** Members of the account for the plan's member cap, oldest first. */
+  listMembersForPlan(accountId: string): Promise<PlanMember[]>;
+  /** Adds one contracted extra locale to the account (spec 25). */
+  incrementExtraLocales(accountId: string, updatedAt: Date): Promise<void>;
+}
+
+export interface PlanChanges {
+  pause: readonly string[];
+  resume: readonly string[];
+  /** Members to deactivate because the plan's member cap went down (spec 25). */
+  pauseMembers?: readonly { id: string; userId: string }[];
+  /** Members a plan downgrade had deactivated that the new plan has room for again. */
+  resumeMembers?: readonly string[];
+}
+
+export interface PlanMember {
+  id: string;
+  userId: string;
+  isOwner: boolean;
+  active: boolean;
+  planPausedAt: Date | null;
+  createdAt: Date;
 }
 
 export function createRestaurantsRepository(d1: D1Database): RestaurantsRepository {
@@ -152,6 +176,29 @@ export function createRestaurantsRepository(d1: D1Database): RestaurantsReposito
   ] as const;
 
   return {
+    async listMembersForPlan(accountId) {
+      return db
+        .select({
+          id: restaurantMembers.id,
+          userId: restaurantMembers.userId,
+          isOwner: restaurantMembers.isOwner,
+          active: restaurantMembers.active,
+          planPausedAt: restaurantMembers.planPausedAt,
+          createdAt: restaurantMembers.createdAt,
+        })
+        .from(restaurantMembers)
+        .where(eq(restaurantMembers.accountId, accountId))
+        .orderBy(asc(restaurantMembers.createdAt), asc(restaurantMembers.id))
+        .all();
+    },
+
+    async incrementExtraLocales(accountId, updatedAt) {
+      await db
+        .update(ownerAccounts)
+        .set({ extraLocales: sql`${ownerAccounts.extraLocales} + 1`, updatedAt })
+        .where(eq(ownerAccounts.id, accountId));
+    },
+
     async findAccountById(accountId) {
       const found = await db.select().from(ownerAccounts).where(eq(ownerAccounts.id, accountId)).get();
       return found ?? null;
@@ -211,7 +258,7 @@ export function createRestaurantsRepository(d1: D1Database): RestaurantsReposito
           db.insert(ownerAccounts).values({
             id: row.accountId,
             ownerUserId,
-            plan: "basic",
+            plan: "free",
             status: "trial",
             maxLocalesOverride: null,
             createdAt: row.createdAt,
@@ -276,6 +323,37 @@ export function createRestaurantsRepository(d1: D1Database): RestaurantsReposito
           : []),
         ...(changes.resume.length > 0
           ? [db.update(restaurants).set({ pausedAt: null }).where(inArray(restaurants.id, [...changes.resume]))]
+          : []),
+        ...(changes.pauseMembers?.length
+          ? [
+              db
+                .update(restaurantMembers)
+                .set({ active: false, planPausedAt: updatedAt, updatedAt })
+                .where(
+                  and(
+                    eq(restaurantMembers.accountId, accountId),
+                    inArray(
+                      restaurantMembers.id,
+                      changes.pauseMembers.map((member) => member.id),
+                    ),
+                  ),
+                ),
+              // Deactivating deletes the sessions (existing rule): access stops now.
+              db.delete(session).where(
+                inArray(
+                  session.userId,
+                  changes.pauseMembers.map((member) => member.userId),
+                ),
+              ),
+            ]
+          : []),
+        ...(changes.resumeMembers?.length
+          ? [
+              db
+                .update(restaurantMembers)
+                .set({ active: true, planPausedAt: null, updatedAt })
+                .where(and(eq(restaurantMembers.accountId, accountId), inArray(restaurantMembers.id, [...changes.resumeMembers]))),
+            ]
           : []),
       ];
       const [written] = await db.batch(statements as [(typeof statements)[number], ...(typeof statements)[number][]]);

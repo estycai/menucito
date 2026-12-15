@@ -1,5 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { Outlet } from "react-router";
+import { PlansLink } from "@/components/PlansLink";
+import { MEMBERS_LIMIT_MESSAGE, isMembersLimit } from "@/lib/members";
 import { toast } from "sonner";
 import { MEMBER_PAGE_SIZE, type Member, type Role } from "@menucito/shared";
 import { Notice } from "@/components/AuthLayout";
@@ -134,7 +136,12 @@ export function UsersMembersTab() {
         </div>
       )}
 
-      {actionError && <Notice tone="error">{actionError}</Notice>}
+      {actionError && (
+        <Notice tone="error">
+          {actionError}
+          {actionError === MEMBERS_LIMIT_MESSAGE && <PlansLink />}
+        </Notice>
+      )}
 
       {members.isPending ? (
         <p className="m-0 text-muted">Cargando usuarios...</p>
@@ -329,6 +336,7 @@ export function UsersRolesTab() {
 
 /** Copy of a failed owner action; the codes the API uses for "the thing changed under you" get their own. */
 export function actionFailure(cause: unknown, verb: string): string {
+  if (isMembersLimit(cause)) return MEMBERS_LIMIT_MESSAGE;
   if (cause instanceof ApiError) {
     if (cause.code === "MEMBER_NOT_FOUND" || cause.code === "ROLE_NOT_FOUND") {
       return "Ya no existe. Recargá la página para ver la lista actualizada.";

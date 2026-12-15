@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Notice } from "@/components/AuthLayout";
-import { ProBadge } from "@/components/ProBadge";
 import { Button } from "@/components/ui/button";
 import { useRemoveProductPhoto, useUploadProductPhoto } from "@/lib/catalog";
 import { ImageEncodeError, PRODUCT_PHOTO_ACCEPT, normalizeProductPhoto } from "@/lib/image";
@@ -48,15 +47,13 @@ interface ProductPhotoUploaderProps {
   productId?: string;
   /** Current photo of the existing product. */
   imageUrl: string | null;
-  /** Whether the plan allows uploading photos (removing is always allowed). */
-  allowed: boolean;
   /** New product only: the normalized photo to upload right after the product is created. */
   pending?: Blob | null;
   onPendingChange?: (webp: Blob | null) => void;
 }
 
 /** "Datos básicos" photo control: 96 px square preview, "Cambiar foto" and "Quitar foto". */
-export function ProductPhotoUploader({ productId, imageUrl, allowed, pending = null, onPendingChange }: ProductPhotoUploaderProps) {
+export function ProductPhotoUploader({ productId, imageUrl, pending = null, onPendingChange }: ProductPhotoUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [processing, setProcessing] = useState(false);
   /** Normalized photo being uploaded, shown until the server URL arrives. */
@@ -120,21 +117,15 @@ export function ProductPhotoUploader({ productId, imageUrl, allowed, pending = n
           </div>
         )}
         <div className="flex min-w-0 flex-col items-start gap-2">
-          {allowed ? (
-            <Button
-              type="button"
-              variant="outline"
-              className="min-h-11 rounded-md px-[18px] text-sm"
-              disabled={busy}
-              onClick={() => inputRef.current?.click()}
-            >
-              Cambiar foto
-            </Button>
-          ) : (
-            <span className="flex min-h-11 items-center gap-2 text-sm text-muted">
-              Fotos de productos <ProBadge />
-            </span>
-          )}
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 rounded-md px-[18px] text-sm"
+            disabled={busy}
+            onClick={() => inputRef.current?.click()}
+          >
+            Cambiar foto
+          </Button>
           {hasPhoto && (
             <Button type="button" variant="ghost" className="min-h-11 px-3 text-sm text-muted" disabled={busy} onClick={onRemove}>
               Quitar foto

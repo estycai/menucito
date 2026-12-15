@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ANNUAL_DISCOUNT_PERCENT, PLAN_IDS, type BillingCycle, type LocaleSummary, type PlanId } from "@menucito/shared";
+import { PLAN_IDS, isPlanId, type BillingCycle, type LocaleSummary, type PlanId } from "@menucito/shared";
 import { PlanCard } from "@/components/PlanCard";
 import { PlanComparison } from "@/components/PlanComparison";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,7 @@ function overLimitOf(error: unknown): { locales: LocaleSummary[]; maxLocales: nu
 }
 
 /**
- * "Plan y pagos": the current plan, a monthly/annual toggle, the two plans side by side and a
+ * "Plan y pagos": the current plan, a monthly/annual toggle, the three plans side by side and a
  * comparison table. While payments do not exist, a build flag (`VITE_PLAN_SWITCH`) shows a free
  * switch; Mercado Pago will replace it by passing `onSubscribe` to `PlanCard`.
  */
@@ -52,7 +52,7 @@ export function PlanPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-8">
+    <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-8">
       <div className="flex flex-wrap items-end justify-between gap-5">
         <div className="flex flex-col gap-2">
           <h1 className="m-0 font-display text-[28px] font-extrabold sm:text-[32px]">Plan y pagos</h1>
@@ -61,14 +61,16 @@ export function PlanPage() {
           </p>
           <p className="m-0 text-sm text-muted">
             Locales: {used} de {max ?? "ilimitados"}
+            {restaurant.account.extraLocales > 0 &&
+              ` (${restaurant.account.extraLocales} ${restaurant.account.extraLocales === 1 ? "extra" : "extras"})`}
           </p>
         </div>
         <CycleToggle cycle={cycle} onChange={setCycle} />
       </div>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         {PLAN_IDS.map((plan) => {
-          const isCurrent = plan === (restaurant.plan === "pro" ? "pro" : "basic");
+          const isCurrent = plan === (isPlanId(restaurant.plan) ? restaurant.plan : "free");
           return (
             <PlanCard key={plan} plan={plan} cycle={cycle} isCurrent={isCurrent}>
               {PLAN_SWITCH_ENABLED && !isCurrent && (
@@ -100,7 +102,7 @@ export function PlanPage() {
       <div className="flex flex-col gap-1.5 text-sm text-muted">
         <p className="m-0">Los precios están en pesos argentinos e incluyen impuestos.</p>
         <p className="m-0">
-          Si bajás de plan no perdés nada: tus datos se guardan y las funciones Premium se ocultan hasta que vuelvas.
+          Si bajás de plan no perdés nada: tus datos se guardan y lo que tu plan no incluye se oculta hasta que vuelvas.
         </p>
         {!PLAN_SWITCH_ENABLED && <p className="m-0">El pago de planes estará disponible pronto.</p>}
       </div>
@@ -126,7 +128,7 @@ function CycleToggle({ cycle, onChange }: CycleToggleProps) {
         Mensual
       </button>
       <button type="button" aria-pressed={cycle === "annual"} className={option("annual")} onClick={() => onChange("annual")}>
-        Anual <span className={cycle === "annual" ? "text-duplicado" : "text-primary"}>-{ANNUAL_DISCOUNT_PERCENT}%</span>
+        Anual <span className={cycle === "annual" ? "text-duplicado" : "text-primary"}>ahorrás</span>
       </button>
     </div>
   );

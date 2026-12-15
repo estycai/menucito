@@ -78,7 +78,7 @@ describe("authentication (scenario 9)", () => {
 describe("PUT /api/restaurants/me/logo", () => {
   it("lets a Basic plan restaurant upload a logo, stored in R2 and exposed in /me (scenario 5)", async () => {
     const { client, restaurant } = await ownerWithRestaurant();
-    expect(restaurant.plan).toBe("basic");
+    expect(restaurant.plan).toBe("free");
     expect(restaurant.logoUrl).toBeNull();
 
     const res = await uploadLogo(client, webpBytes());
@@ -221,6 +221,8 @@ describe("logo service (no database)", () => {
       updateCoverUrl: async () => row,
       updateAppearance: async () => row,
       updatePlan: async () => row,
+      listMembersForPlan: async () => [],
+      incrementExtraLocales: async () => undefined,
     } satisfies RestaurantsRepository;
     const storage: MediaStorage = {
       put: vi.fn(async () => undefined),

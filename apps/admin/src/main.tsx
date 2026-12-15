@@ -3,7 +3,15 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { AdminShell } from "@/components/shell/AdminShell";
-import { GuestOnly, RequireAuth, RequireCourier, RequireNoRestaurant, RequirePermission, RequireRestaurant } from "@/components/guards";
+import {
+  GuestOnly,
+  RequireAuth,
+  RequireCourier,
+  RequireNoRestaurant,
+  RequirePermission,
+  RequirePlanFeature,
+  RequireRestaurant,
+} from "@/components/guards";
 import { CashHistoryPage } from "@/pages/CashHistoryPage";
 import { CashPage } from "@/pages/CashPage";
 import { CashPrintPage } from "@/pages/CashPrintPage";
@@ -71,10 +79,13 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                 <Route element={<RequirePermission permission="orders.view" />}>
                   <Route path="/pedidos" element={<OrdersPage />} />
                 </Route>
+<Route element={<RequirePlanFeature feature="customers" title="Clientes" description="Tu base de clientes con sus pedidos, direcciones y el mapa de dónde te piden." />}>
                 <Route element={<RequirePermission permission="customers.view" />}>
                   <Route path="/clientes" element={<CustomersPage />} />
                   <Route path="/clientes/mapa" element={<CustomersMapPage />} />
                 </Route>
+                </Route>
+<Route element={<RequirePlanFeature feature="cashRegister" title="Cajas y arqueos" description="Abrí y cerrá la caja de cada turno, con el arqueo de efectivo y transferencias." />}>
                 <Route element={<RequirePermission permission="cash.view" />}>
                   <Route path="/cajas" element={<CashPage />} />
                 </Route>
@@ -82,8 +93,11 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                   <Route path="/cajas/historial" element={<CashHistoryPage />} />
                   <Route path="/cajas/:id" element={<CashSessionDetailPage />} />
                 </Route>
+                </Route>
+<Route element={<RequirePlanFeature feature="couriers" title="Repartidores" description="Asigná pedidos a tus repartidores, con sus propinas y rendiciones." />}>
                 <Route element={<RequirePermission permission="couriers.view" />}>
                   <Route path="/repartidores" element={<CouriersPage />} />
+                </Route>
                 </Route>
                 {/* "Mis repartos" follows the `is_courier` mark, not a permission (change 13, decision 10). */}
                 <Route element={<RequireCourier />}>
@@ -112,8 +126,10 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                     <Route path="*" element={<Navigate to={DEFAULT_USERS_TAB_PATH} replace />} />
                   </Route>
                 </Route>
+<Route element={<RequirePlanFeature feature="customers" title="Integración de WhatsApp" description="Conectá el WhatsApp de tu local para avisarles a tus clientes cómo va su pedido." />}>
                 <Route element={<RequirePermission permission="integrations.view" />}>
                   <Route path="/integraciones" element={<IntegrationsPage />} />
+                </Route>
                 </Route>
                 <Route element={<RequirePermission permission="stats.view" />}>
                   <Route path="/reportes" element={<ReportsPage />} />

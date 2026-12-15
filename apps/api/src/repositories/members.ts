@@ -51,6 +51,8 @@ export interface MemberChanges {
   isCourier?: boolean;
   allLocales?: boolean;
   active?: boolean;
+  /** Set by plan downgrades (spec 25); a manual (re)activation clears it. */
+  planPausedAt?: Date | null;
 }
 
 /** `restaurant_members` and `member_restaurants` rows. Account-scoped for management, restaurant-scoped for local operations. */
@@ -85,6 +87,8 @@ export interface MembersRepository {
   ): Promise<MemberRecord | null>;
   /** Deletes the member row; `false` when it does not exist in `accountId`. */
   delete(accountId: string, id: string): Promise<boolean>;
+  /** Active members of the account, owner included (plan cap `maxMembers`, spec 25). */
+  countActive(accountId: string): Promise<number>;
 }
 
 export function createMembersRepository(d1: D1Database): MembersRepository {
@@ -299,6 +303,15 @@ export function createMembersRepository(d1: D1Database): MembersRepository {
       }
       await db.batch(statements as [BatchStatement, ...BatchStatement[]]);
       return find(accountId, id);
+    },
+
+    async countActive(accountId) {
+      const row = await db
+        .select({ total: sql<number>`count(*)` })
+        .from(restaurantMembers)
+        .where(and(eq(restaurantMembers.accountId, accountId), eq(restaurantMembers.active, true)))
+        .get();
+      return row?.total ?? 0;
     },
 
     async delete(accountId, id) {

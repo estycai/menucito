@@ -37,6 +37,15 @@ function trimBase(apiUrl: string) {
 }
 
 /** Absolute URL of a public media path (`/api/media/...`) served by the API, or `null` when there is none. */
+/**
+ * The store's WhatsApp number (digits) for the "Pedí por WhatsApp" fallback when the monthly online-orders
+ * cap is reached (spec 25). `null` when the API does not publish it.
+ */
+export function storeWhatsapp(menu: PublicMenu): string | null {
+  const value: unknown = menu.restaurant.whatsapp;
+  return typeof value === "string" && /\d/.test(value) ? value : null;
+}
+
 export function assetUrl(apiUrl: string, path: string | null): string | null {
   return path ? `${trimBase(apiUrl)}${path}` : null;
 }

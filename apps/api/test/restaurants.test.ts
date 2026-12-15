@@ -63,7 +63,7 @@ describe("POST /api/restaurants", () => {
       whatsapp: "5491112345678",
       delivery: true,
       takeaway: true,
-      plan: "basic",
+      plan: "free",
       status: "trial",
     });
     expect(restaurant.id).toBeTruthy();
@@ -206,7 +206,7 @@ describe("PUT /api/restaurants/me/plan", () => {
       const res = await putPlan(client, { plan: "pro" });
       expect(res.status).toBe(403);
       expect(await errorCode(res)).toBe("PLAN_SWITCH_DISABLED");
-      expect(await planOf(client)).toBe("basic");
+      expect(await planOf(client)).toBe("free");
     },
   );
 
@@ -256,7 +256,7 @@ describe("PUT /api/restaurants/me/plan", () => {
     const res = await putPlan(client, body);
     expect(res.status).toBe(422);
     expect(await errorCode(res)).toBe("VALIDATION_ERROR");
-    expect(await planOf(client)).toBe("basic");
+    expect(await planOf(client)).toBe("free");
   });
 
   it("answers 422 when there is no body or it is malformed (scenario 3)", async () => {
@@ -272,7 +272,7 @@ describe("PUT /api/restaurants/me/plan", () => {
     const { client } = await ownerWithRestaurant(FLAG_ON);
     const { client: other } = await ownerWithRestaurant(FLAG_ON);
     await putPlan(client, { plan: "pro" });
-    expect(await planOf(other)).toBe("basic");
+    expect(await planOf(other)).toBe("free");
   });
 
   it("keeps every product on a downgrade and blocks only new ones (scenario 9)", async () => {
@@ -319,16 +319,18 @@ describe("restaurants service (no database)", () => {
       findBySlug: async () => null,
       insertFirst: async (_ownerUserId, row) => {
         if (insertError) throw insertError;
-        return { plan: "basic", status: "trial", ...row } as Awaited<ReturnType<RestaurantsRepository["insertFirst"]>>;
+        return { plan: "free", status: "trial", ...row } as Awaited<ReturnType<RestaurantsRepository["insertFirst"]>>;
       },
       insertAdditional: async (row) => {
         if (insertError) throw insertError;
-        return { plan: "basic", status: "trial", ...row } as Awaited<ReturnType<RestaurantsRepository["insertAdditional"]>>;
+        return { plan: "free", status: "trial", ...row } as Awaited<ReturnType<RestaurantsRepository["insertAdditional"]>>;
       },
       updateLogoUrl: async () => null,
       updateCoverUrl: async () => null,
       updateAppearance: async () => null,
       updatePlan: async () => null,
+      listMembersForPlan: async () => [],
+      incrementExtraLocales: async () => undefined,
     };
   }
 

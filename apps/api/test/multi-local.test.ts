@@ -27,7 +27,7 @@ async function addLocale(owner: OwnerFixture, name: string, slug = `local-${uniq
 
 describe("multi-local plan limits", () => {
   it("enforces Free (1), Pro (2) and manual max_locales_override", async () => {
-    const owner = await ownerWithRestaurant({ bindings: FLAG_ON });
+    const owner = await ownerWithRestaurant({ bindings: FLAG_ON, plan: "free" });
 
     // Free plan caps at 1 locale.
     const freeBlocked = await owner.client.post("/api/restaurants", {
@@ -47,6 +47,7 @@ describe("multi-local plan limits", () => {
     expect(me.isOwner).toBe(true);
     expect(me.account).toEqual({
       plan: "pro",
+      extraLocales: 0,
       maxLocales: 2,
       localesCount: 2,
       localesUsage: { used: 2, max: 2, canAdd: false },
@@ -67,6 +68,7 @@ describe("multi-local plan limits", () => {
     const meAfter = (await (await owner.client.get("/api/restaurants/me")).json()) as MyRestaurant;
     expect(meAfter.account).toEqual({
       plan: "pro",
+      extraLocales: 0,
       maxLocales: 5,
       localesCount: 3,
       localesUsage: { used: 3, max: 5, canAdd: true },

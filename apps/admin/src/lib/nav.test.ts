@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ALL_PERMISSIONS, type Access, type PermissionKey } from "@menucito/shared";
-import { NAV_ITEMS, activeNavItem, canSeeNavItem, documentTitle, visibleNavItems } from "./nav";
+import { NAV_ITEMS, activeNavItem, canSeeNavItem, documentTitle, navPlanLock, visibleNavItems } from "./nav";
 
 const staff = (permissions: PermissionKey[], overrides: Partial<Access> = {}): Access => ({
   memberId: "m1",
@@ -32,8 +32,12 @@ describe("NAV_ITEMS", () => {
     ]);
   });
 
-  it("flags only Reportes as pro", () => {
-    expect(NAV_ITEMS.filter((item) => item.pro).map((item) => item.label)).toEqual(["Reportes"]);
+  it("locks plan sections with the plan that unlocks them", () => {
+    const locks = (plan: string) =>
+      Object.fromEntries(NAV_ITEMS.flatMap((item) => (navPlanLock(item, plan) ? [[item.label, navPlanLock(item, plan)]] : [])));
+    expect(locks("free")).toEqual({ Clientes: "basic", Cajas: "basic", Repartidores: "basic", Integraciones: "basic", Reportes: "pro" });
+    expect(locks("basic")).toEqual({ Reportes: "pro" });
+    expect(locks("pro")).toEqual({});
   });
 });
 

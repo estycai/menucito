@@ -72,9 +72,11 @@ export const ownerAccounts = sqliteTable("owner_accounts", {
     .notNull()
     .unique()
     .references(() => user.id, { onDelete: "cascade" }),
-  plan: text("plan").notNull().default("basic"),
+  plan: text("plan").notNull().default("free"),
   status: text("status").notNull().default("trial"),
   maxLocalesOverride: integer("max_locales_override"),
+  // Locales beyond the plan's included ones (Pro only, spec 25); billing writes it in 21c.
+  extraLocales: integer("extra_locales").notNull().default(0),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 });
@@ -754,6 +756,8 @@ export const restaurantMembers = sqliteTable(
     isCourier: integer("is_courier", { mode: "boolean" }).notNull().default(false),
     allLocales: integer("all_locales", { mode: "boolean" }).notNull().default(false),
     active: integer("active", { mode: "boolean" }).notNull().default(true),
+    // Set when a plan downgrade deactivated the member (spec 25); an upgrade reactivates these, oldest first.
+    planPausedAt: integer("plan_paused_at", { mode: "timestamp_ms" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },

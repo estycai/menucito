@@ -1,6 +1,7 @@
 import {
   checkSlug,
   localesUsage,
+  localMonthStartMs,
   maxLocalesFor,
   normalizeArWhatsapp,
   pickLocalesToKeep,
@@ -23,7 +24,10 @@ import {
   UniqueViolationError,
   createRestaurantsRepository,
   type RestaurantsRepository,
+  type PlanChanges,
+  type PlanMember,
 } from "../repositories/restaurants";
+import { createOrdersRepository } from "../repositories/orders";
 import { DomainError, PlanFeatureError, PlanLimitError, RestaurantNotFoundError, ValidationError } from "./errors";
 import { menuTransferServiceFor, type InitialLocaleCopier } from "./menu-transfer";
 
@@ -88,6 +92,25 @@ function toRestaurant(row: RestaurantRow): Restaurant {
   };
 }
 
+/**
+ * Which members a plan change deactivates or reactivates (spec 25). Over the new cap, the newest active members
+ * are deactivated first, never the owner. With room, the ones a downgrade deactivated come back, oldest first.
+ * `members` must come oldest first.
+ */
+export function memberPlanChanges(
+  members: readonly PlanMember[],
+  max: number | null,
+): Pick<PlanChanges, "pauseMembers" | "resumeMembers"> {
+  const active = members.filter((member) => member.active);
+  const planPaused = members.filter((member) => !member.active && member.planPausedAt !== null);
+  if (max !== null && active.length > max) {
+    const removable = active.filter((member) => !member.isOwner).reverse();
+    return { pauseMembers: removable.slice(0, active.length - max).map(({ id, userId }) => ({ id, userId })), resumeMembers: [] };
+  }
+  const room = max === null ? planPaused.length : max - active.length;
+  return { pauseMembers: [], resumeMembers: planPaused.slice(0, Math.max(0, room)).map((member) => member.id) };
+}
+
 export type AccessibleLocalesLoader = (memberId: string, accountId: string, allLocales: boolean) => Promise<LocaleSummary[]>;
 
 export function createRestaurantsService(
@@ -96,7 +119,13 @@ export function createRestaurantsService(
   limitsFor: (plan: string) => PlanLimits = planLimitsFor,
   loadAccessibleLocales?: AccessibleLocalesLoader,
   initialCopier?: InitialLocaleCopier,
+  options: {
+    /** Online orders of a locale since a date (monthly cap of spec 25); without it `ordersThisMonth` is 0. */
+    countOnlineSince?: (restaurantId: string, since: Date) => Promise<number>;
+    now?: () => Date;
+  } = {},
 ) {
+  const now = options.now ?? (() => new Date());
   return {
     /** The active locale plus member access, account quota and the locales this member can open. */
     async getMine(member: MemberContext): Promise<MyRestaurant> {
@@ -106,6 +135,9 @@ export function createRestaurantsService(
         repository.listByAccount(member.accountId),
       ]);
       if (!row || !account) throw new RestaurantNotFoundError();
+      const ordersThisMonth = options.countOnlineSince
+        ? await options.countOnlineSince(row.id, new Date(localMonthStartMs(now().getTime())))
+        : 0;
       const locales =
         member.allLocales || !loadAccessibleLocales
           ? allLocales
@@ -125,11 +157,14 @@ export function createRestaurantsService(
         locales,
         account: {
           plan: account.plan,
+          extraLocales: account.extraLocales,
           maxLocales: maxLocalesFor(account),
           localesCount: allLocales.length,
           localesUsage: localesUsage(account, allLocales),
         },
         isOwner: member.isOwner,
+        ordersThisMonth,
+        maxMonthlyOrders: limitsFor(account.plan).maxMonthlyOrders,
       };
     },
 
@@ -176,7 +211,7 @@ export function createRestaurantsService(
 
       const [account, locales] = await Promise.all([repository.findAccountById(accountId), repository.listByAccount(accountId)]);
       if (!account) throw new RestaurantNotFoundError();
-      const max = account.maxLocalesOverride ?? limitsFor(plan).maxLocales;
+      const max = maxLocalesFor({ ...account, plan });
       const active = locales.filter((locale) => !locale.paused);
 
       let keep: string[];
@@ -198,7 +233,8 @@ export function createRestaurantsService(
         pause: active.filter((locale) => !kept.has(locale.id)).map((locale) => locale.id),
         resume: locales.filter((locale) => locale.paused && kept.has(locale.id)).map((locale) => locale.id),
       };
-      const updated = await repository.updatePlan(accountId, current.id, plan, new Date(), changes);
+      const members = memberPlanChanges(await repository.listMembersForPlan(accountId), limitsFor(plan).maxMembers);
+      const updated = await repository.updatePlan(accountId, current.id, plan, now(), { ...changes, ...members });
       if (!updated) throw new RestaurantNotFoundError();
       return toRestaurant(updated);
     },
@@ -254,7 +290,12 @@ export function createRestaurantsService(
      * Adds a new empty locale to an existing owner account, enforcing `maxLocalesFor(account)`.
      * `input` must already be validated with `createLocaleSchema`.
      */
-    async createLocale(accountId: string, input: CreateLocaleInput): Promise<Restaurant> {
+    async createLocale(
+      accountId: string,
+      input: CreateLocaleInput,
+      /** `ALLOW_PLAN_SWITCH`: until billing exists (21c), extra locales are only a testing aid. */
+      extraLocales: { enabled: boolean } = { enabled: false },
+    ): Promise<Restaurant> {
       const whatsapp = normalizeArWhatsapp(input.whatsapp);
       if (!whatsapp) throw new InvalidRestaurantError("Invalid WhatsApp number");
 
@@ -264,12 +305,19 @@ export function createRestaurantsService(
       ]);
       if (!account) throw new RestaurantNotFoundError();
 
-      const maxLocales = account.maxLocalesOverride ?? limitsFor(account.plan).maxLocales;
+      const maxLocales = maxLocalesFor(account);
+      let addsExtraLocale = false;
       if (maxLocales !== null && currentCount >= maxLocales) {
-        throw new PlanLimitError(
-          `Tu plan permite hasta ${maxLocales} ${maxLocales === 1 ? "local" : "locales"}`,
-          "locales",
-        );
+        // Pro can go over its included locales by contracting one more (spec 25), confirmed by the owner.
+        const canBuyExtra =
+          account.maxLocalesOverride === null && limitsFor(account.plan).extraLocales && extraLocales.enabled;
+        if (!(canBuyExtra && input.addExtraLocale)) {
+          throw new PlanLimitError(
+            `Tu plan permite hasta ${maxLocales} ${maxLocales === 1 ? "local" : "locales"}`,
+            "locales",
+          );
+        }
+        addsExtraLocale = true;
       }
 
       if (input.copyFrom && initialCopier) {
@@ -296,6 +344,8 @@ export function createRestaurantsService(
         throw error;
       }
 
+      if (addsExtraLocale) await repository.incrementExtraLocales(accountId, now);
+
       if (input.copyFrom && input.copyFrom.items.length > 0 && initialCopier) {
         await initialCopier.copyIntoNewLocale(input.copyFrom.restaurantId, row.id, input.copyFrom.items);
         row = (await repository.findById(row.id)) ?? row;
@@ -311,5 +361,8 @@ export type RestaurantsService = ReturnType<typeof createRestaurantsService>;
 export function restaurantsServiceFor(db: D1Database, bucket?: R2Bucket): RestaurantsService {
   const membersRepo = createMembersRepository(db);
   const copier = bucket ? menuTransferServiceFor(db, bucket) : undefined;
-  return createRestaurantsService(createRestaurantsRepository(db), planLimitsFor, membersRepo.listAccessibleLocales, copier);
+  const ordersRepo = createOrdersRepository(db);
+  return createRestaurantsService(createRestaurantsRepository(db), planLimitsFor, membersRepo.listAccessibleLocales, copier, {
+    countOnlineSince: ordersRepo.countOnlineSince,
+  });
 }

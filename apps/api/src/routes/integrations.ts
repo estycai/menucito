@@ -5,9 +5,10 @@ import { requireMember, requirePermission } from "../middleware/require-member";
 import { requireSession } from "../middleware/require-session";
 import { whatsappIntegrationsFor } from "../services/integrations";
 import { domainErrorHandler, parseJsonBody } from "./http";
+import { requirePlanFeature } from "../middleware/require-plan-feature";
 
 export const integrationsRoutes = new Hono<AppEnv>()
-  .use("*", requireSession, requireMember)
+  .use("*", requireSession, requireMember, requirePlanFeature("customers"))
 
   .get("/whatsapp", requirePermission("integrations.view"), async (c) => {
     return c.json(await whatsappIntegrationsFor(c.env).get(c.get("member").restaurantId));

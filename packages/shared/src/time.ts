@@ -81,3 +81,8 @@ const dateTimeFormatter = new Intl.DateTimeFormat("es-AR", {
 export function formatLocalDateTime(ms: number): string {
   return dateTimeFormatter.format(new Date(ms));
 }
+
+/** Start (UTC ms) of the calendar month that contains `ms`, in America/Argentina/Buenos_Aires. */
+export function localMonthStartMs(ms: number): number {
+  return localDayRange(`${localDateKey(ms).slice(0, 7)}-01`)[0];
+}

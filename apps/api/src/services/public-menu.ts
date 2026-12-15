@@ -3,6 +3,7 @@ import {
   DEFAULT_SETTINGS,
   checkSlug,
   hasCoordinates,
+  localMonthStartMs,
   planLimitsFor,
   type PublicAddonGroup,
   type PublicMenu,
@@ -16,6 +17,7 @@ import { createAddonGroupsRepository, type AddonGroupsRepository } from "../repo
 import { createCategoriesRepository, type CategoriesRepository } from "../repositories/categories";
 import { createDeliveryRepository, type DeliveryRepository } from "../repositories/delivery";
 import { createHoursRepository, type HoursRepository } from "../repositories/hours";
+import { createOrdersRepository, type OrdersRepository } from "../repositories/orders";
 import { createProductsRepository, type ProductsRepository } from "../repositories/products";
 import { createRestaurantsRepository, type RestaurantsRepository } from "../repositories/restaurants";
 import { createSettingsRepository, type SettingsRepository } from "../repositories/settings";
@@ -39,6 +41,9 @@ export interface PublicMenuDependencies {
   settings: SettingsRepository;
   delivery: DeliveryRepository;
   hours: HoursRepository;
+  /** Counts this month's online orders for the plan cap (spec 25); without it the cap is never reported. */
+  orders?: Pick<OrdersRepository, "countOnlineSince">;
+  now?: () => Date;
 }
 
 function toPublicProduct(
@@ -82,6 +87,8 @@ export function createPublicMenuService({
   settings,
   delivery,
   hours,
+  orders,
+  now = () => new Date(),
 }: PublicMenuDependencies) {
   return {
     /** Throws `MenuNotFoundError` for a malformed, reserved or unknown slug. A paused locale answers who it is, no menu. */
@@ -180,7 +187,12 @@ export function createPublicMenuService({
       }
 
       // Saved colors stay dormant (not deleted) on a plan without custom colors.
-      const customColors = planLimitsFor(restaurant.plan).customColors;
+      const limits = planLimitsFor(restaurant.plan);
+      const customColors = limits.customColors;
+      const ordersLimitReached =
+        limits.maxMonthlyOrders !== null && orders !== undefined
+          ? (await orders.countOnlineSince(restaurant.id, new Date(localMonthStartMs(now().getTime())))) >= limits.maxMonthlyOrders
+          : false;
 
       // Split needs both cash and transfer enabled; a stored split without them is never published.
       const cashEnabled = storeSettings.paymentMethods.some((pm) => pm.method === "cash" && pm.enabled);
@@ -194,9 +206,10 @@ export function createPublicMenuService({
         }));
 
       // Zones need the store's coordinates; a store without them keeps the flat price. The zones
-      // themselves are never published: the diner only gets quotes.
+      // themselves are never published: the diner only gets quotes. Zones stay saved but quote as flat on a
+      // plan without them (spec 25).
       const zonesLocation =
-        restaurant.delivery && location?.deliveryMode === "zones" && hasCoordinates(location)
+        restaurant.delivery && limits.deliveryZones && location?.deliveryMode === "zones" && hasCoordinates(location)
           ? { lat: location.lat, lng: location.lng }
           : null;
 
@@ -204,6 +217,7 @@ export function createPublicMenuService({
         restaurant: {
           name: restaurant.name,
           slug: restaurant.slug,
+          whatsapp: ordersLimitReached ? restaurant.whatsapp : null,
           logoUrl: restaurant.logoUrl,
           delivery: restaurant.delivery,
           takeaway: restaurant.takeaway,
@@ -225,6 +239,8 @@ export function createPublicMenuService({
         },
         featured,
         categories: menuCategories,
+        ordersLimitReached,
+        poweredByBadge: limits.poweredByBadge,
       };
     },
   };
@@ -243,5 +259,6 @@ export function publicMenuServiceFor(db: D1Database): PublicMenuService {
     settings: createSettingsRepository(db),
     delivery: createDeliveryRepository(db),
     hours: createHoursRepository(db),
+    orders: createOrdersRepository(db),
   });
 }

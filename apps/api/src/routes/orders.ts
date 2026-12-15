@@ -24,6 +24,7 @@ import { ordersServiceFor } from "../services/orders";
 import { placesServiceFor } from "../services/places";
 import { whatsappNotifierFor } from "../services/whatsapp-notifier";
 import { domainErrorHandler, errorResponse, parseJsonBody, parseQuery, runNotice } from "./http";
+import { requirePlanFeature } from "../middleware/require-plan-feature";
 
 const updateOrderStatusSchema = z.object({
   status: z.enum(ORDER_STATUSES, "Estado desconocido"),
@@ -151,7 +152,7 @@ export const ordersRoutes = new Hono<AppEnv>()
   })
 
   // Assigning is how an order reaches `sent` (decision 5): the body picks who carries it.
-  .post("/:id/assign", requirePermission("orders.assign"), async (c) => {
+  .post("/:id/assign", requirePermission("orders.assign"), requirePlanFeature("couriers"), async (c) => {
     const body = await parseJsonBody(c, assignCourierSchema);
     if ("response" in body) return body.response;
     const order = await ordersServiceFor(c.env.DB).assignCourier(

@@ -48,6 +48,11 @@ export interface PublicMenuPaymentMethod {
 export interface PublicMenuRestaurant {
   name: string;
   slug: string;
+  /**
+   * Normalized WhatsApp (`549...`), only when the locale used up its online orders of the month
+   * (`ordersLimitReached`), so the cart can send the order by WhatsApp; `null` otherwise.
+   */
+  whatsapp: string | null;
   /** Public path of the logo (served by `GET /api/media/*`), or `null`. */
   logoUrl: string | null;
   /** Whether the restaurant delivers orders. */
@@ -95,6 +100,13 @@ export interface PublicMenu {
   featured: PublicMenuCategory | null;
   /** Every other category with products; never includes the featured one. */
   categories: PublicMenuCategory[];
+  /**
+   * `true` when the locale used up its online orders of the month (plan cap, spec 25): the menu still shows,
+   * but the cart sends the order by WhatsApp (`whatsappUrl`) instead of creating it.
+   */
+  ordersLimitReached: boolean;
+  /** `true` on plans that show "Hecho con Sale Comanda" in the menu footer. */
+  poweredByBadge: boolean;
 }
 
 /** What `GET /api/public/menus/:slug` answers for a paused locale: no menu, only who it is. */

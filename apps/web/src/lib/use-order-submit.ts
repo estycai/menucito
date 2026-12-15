@@ -17,6 +17,8 @@ export interface UseOrderSubmitOptions {
   onChoiceRejected: (field: "payment" | "fulfillment") => void;
   /** No delivery zone covers the chosen address. */
   onOutOfCoverage: () => void;
+  /** The store used up its online orders of the month: the page switches to the WhatsApp fallback. */
+  onOrderLimit: () => void;
 }
 
 export interface OrderSubmit {
@@ -44,6 +46,7 @@ export function useOrderSubmit({
   onPaused,
   onChoiceRejected,
   onOutOfCoverage,
+  onOrderLimit,
 }: UseOrderSubmitOptions): OrderSubmit {
   // A double tap or a double Enter must send a single request (scenario 60).
   const inFlight = useRef(false);
@@ -97,6 +100,9 @@ export function useOrderSubmit({
       }
       case "outOfCoverage":
         onOutOfCoverage();
+        return;
+      case "orderLimit":
+        onOrderLimit();
         return;
       case "message":
         setSubmitError(action.message);

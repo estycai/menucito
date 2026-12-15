@@ -333,7 +333,7 @@ describe("16a reports: permissions", () => {
     expect((await withoutTab.client.get("/api/reports/evolution")).status).toBe(403);
     expect(await errorCode(await withoutTab.client.get("/api/reports/evolution"))).toBe("FORBIDDEN");
 
-    const basic = await ownerWithRestaurant();
+    const basic = await ownerWithRestaurant({ plan: "basic" });
     const res = await basic.client.get("/api/reports/evolution");
     expect(res.status).toBe(403);
     expect(await errorCode(res)).toBe("PLAN_FEATURE");

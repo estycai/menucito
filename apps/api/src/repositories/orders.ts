@@ -154,6 +154,8 @@ export interface OrdersRepository {
   findByToken(restaurantId: string, clientToken: string): Promise<OrderDetail | null>;
   findDetail(restaurantId: string, orderId: string): Promise<OrderDetail | null>;
   countRecentByPhone(restaurantId: string, phone: string, since: Date): Promise<number>;
+  /** Online (`source = 'web'`) orders not cancelled created since `since`: the monthly cap of spec 25. */
+  countOnlineSince(restaurantId: string, since: Date): Promise<number>;
   list(restaurantId: string, filter: ListOrdersFilter): Promise<{ orders: OrderSummary[]; nextBefore: number | null }>;
   /** Newest first, at most `limit` orders with their items. */
   listForExport(restaurantId: string, filter: ListOrdersFilter, limit: number): Promise<OrderDetail[]>;
@@ -629,6 +631,22 @@ export function createOrdersRepository(d1: D1Database): OrdersRepository {
     },
 
     findDetail,
+
+    async countOnlineSince(restaurantId, since) {
+      const res = await db
+        .select({ count: sql<number>`count(*)` })
+        .from(orders)
+        .where(
+          and(
+            eq(orders.restaurantId, restaurantId),
+            eq(orders.source, "web"),
+            ne(orders.status, "cancelled"),
+            gte(orders.createdAt, since),
+          ),
+        )
+        .get();
+      return res?.count ?? 0;
+    },
 
     async countRecentByPhone(restaurantId, phone, since) {
       const res = await db

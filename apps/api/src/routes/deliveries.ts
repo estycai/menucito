@@ -6,10 +6,11 @@ import { requireSession } from "../middleware/require-session";
 import { deliveriesServiceFor } from "../services/deliveries";
 import { whatsappNotifierFor } from "../services/whatsapp-notifier";
 import { domainErrorHandler, parseQuery, runNotice } from "./http";
+import { requirePlanFeature } from "../middleware/require-plan-feature";
 
 /** "Mis repartos": the courier's own orders. Enabled by the `is_courier` mark, not by a permission. */
 export const deliveriesRoutes = new Hono<AppEnv>()
-  .use("*", requireSession, requireMember)
+  .use("*", requireSession, requireMember, requirePlanFeature("couriers"))
 
   .get("/", requireCourier, async (c) => {
     const member = c.get("member");

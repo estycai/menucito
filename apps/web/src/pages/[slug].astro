@@ -7,7 +7,7 @@ import MenuProblem from "../components/MenuProblem.astro";
 import Layout from "../layouts/Layout.astro";
 import { toCatalog, toCatalogProduct } from "../lib/catalog";
 import { initials } from "../lib/initials";
-import { DEFAULT_API_URL, assetUrl, resolveMenu, responseFor } from "../lib/menu";
+import { DEFAULT_API_URL, assetUrl, resolveMenu, responseFor, storeWhatsapp } from "../lib/menu";
 
 // Menus change whenever the owner edits them and new restaurants appear without a rebuild.
 export const prerender = false;
@@ -227,12 +227,20 @@ const featuredRowProps = featured?.products.some((product) => product.available)
                 </ul>
               </section>
             ))}
+            {menu.poweredByBadge && (
+              <p class="powered-by">
+                <a href="/">Hecho con Sale Comanda</a>
+              </p>
+            )}
             <div class="menu-footer-space"></div>
             <CartBar
               client:load
               slug={menu.restaurant.slug}
               products={catalog}
               addonGroups={menu.restaurant.addonGroups}
+              ordersLimitReached={menu.ordersLimitReached ?? false}
+              storeName={menu.restaurant.name}
+              whatsapp={storeWhatsapp(menu)}
             />
           </>
         )}

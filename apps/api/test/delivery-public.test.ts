@@ -10,7 +10,7 @@ import {
   type PublicMenu,
   type Restaurant,
 } from "@menucito/shared";
-import { Client, captureEmails } from "./helpers";
+import { Client, captureEmails, setAccountPlan } from "./helpers";
 import type { RateLimitsRepository } from "../src/repositories/rate-limits";
 import { RateLimitedError } from "../src/services/errors";
 import { createRateLimiter } from "../src/services/rate-limit";
@@ -82,6 +82,8 @@ async function store(mode: "zones" | "flat" = "zones") {
   });
   expect(res.status).toBe(201);
   const restaurant = (await res.json()) as Restaurant;
+  // Zones need the Común plan or above (spec 25).
+  await setAccountPlan(restaurant.id, "basic");
 
   const location = { deliveryMode: mode, address: "Av. Corrientes 1234, CABA", addressNotes: null, ...STORE, placeId: null };
   expect((await put(client, "/api/restaurants/me/location", location)).status).toBe(200);

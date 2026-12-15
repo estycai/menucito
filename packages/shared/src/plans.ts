@@ -1,68 +1,161 @@
 /**
- * Limits per plan. This is the only place where plan limit values live: services enforce them,
- * the admin shows them and tests read them from here.
+ * Limits per plan. This is the only place where plan limit values and prices live: services enforce them,
+ * the admin and the landing show them and tests read them from here (spec 25).
  */
 export interface PlanLimits {
-  /** Maximum number of locales an owner account can have, or `null` for unlimited. */
-  maxLocales: number | null;
+  /** Locales included in the plan (before extra locales). */
+  maxLocales: number;
   /** Maximum number of products, or `null` for unlimited. Only creation is limited. */
   maxProducts: number | null;
-  /** Whether product photos can be uploaded (one photo per product on every plan). */
-  productPhotos: boolean;
+  /** Online (public) orders per calendar month per locale, or `null` for unlimited. Manual orders never count. */
+  maxMonthlyOrders: number | null;
+  /** Whether delivery can be quoted by zones (Google Maps); otherwise only the flat fee applies. */
+  deliveryZones: boolean;
+  /** Whether the cash drawer and its arqueos are available. */
+  cashRegister: boolean;
+  /** Whether couriers (and their tips) are available. */
+  couriers: boolean;
+  /** Active members per account, owner included, or `null` for unlimited. */
+  maxMembers: number | null;
+  /** Whether the Customers section and the WhatsApp integration are available. */
+  customers: boolean;
   /** Whether products can have variants and addon groups. */
   variantsAndAddons: boolean;
   /** Whether the menu can use custom background and primary colors (otherwise the Sale Comanda defaults apply). */
   customColors: boolean;
-  /** Whether the cash drawer and its arqueos are available. */
-  cashRegister: boolean;
   /** Whether the Reports section is available. */
   reports: boolean;
+  /** Whether the public menu shows "Hecho con Sale Comanda". */
+  poweredByBadge: boolean;
+  /** Whether locales beyond `maxLocales` can be added for an extra charge. */
+  extraLocales: boolean;
 }
 
-export type PlanId = "basic" | "pro";
+export type PlanId = "free" | "basic" | "pro";
 
 export const PLAN_LIMITS: Readonly<Record<PlanId, PlanLimits>> = {
-  basic: { maxLocales: 1, maxProducts: 40, productPhotos: true, variantsAndAddons: false, customColors: false, cashRegister: true, reports: false },
-  pro: { maxLocales: 2, maxProducts: null, productPhotos: true, variantsAndAddons: true, customColors: true, cashRegister: true, reports: true },
+  free: {
+    maxLocales: 1,
+    maxProducts: 15,
+    maxMonthlyOrders: 50,
+    deliveryZones: false,
+    cashRegister: false,
+    couriers: false,
+    maxMembers: 1,
+    customers: false,
+    variantsAndAddons: false,
+    customColors: false,
+    reports: false,
+    poweredByBadge: true,
+    extraLocales: false,
+  },
+  basic: {
+    maxLocales: 1,
+    maxProducts: 80,
+    maxMonthlyOrders: null,
+    deliveryZones: true,
+    cashRegister: true,
+    couriers: true,
+    maxMembers: 3,
+    customers: true,
+    variantsAndAddons: false,
+    customColors: false,
+    reports: false,
+    poweredByBadge: false,
+    extraLocales: false,
+  },
+  pro: {
+    maxLocales: 2,
+    maxProducts: null,
+    maxMonthlyOrders: null,
+    deliveryZones: true,
+    cashRegister: true,
+    couriers: true,
+    maxMembers: null,
+    customers: true,
+    variantsAndAddons: true,
+    customColors: true,
+    reports: true,
+    poweredByBadge: false,
+    extraLocales: true,
+  },
 };
 
-/** Every plan id, derived from `PLAN_LIMITS` (a `Record<PlanId, ...>`, so it cannot miss one). */
+/** Every plan id, cheapest first, derived from `PLAN_LIMITS` (a `Record<PlanId, ...>`, so it cannot miss one). */
 export const PLAN_IDS = Object.keys(PLAN_LIMITS) as [PlanId, ...PlanId[]];
+
+/** Display name of each plan. Never "Básico". */
+export const PLAN_NAMES: Readonly<Record<PlanId, string>> = { free: "Gratis", basic: "Común", pro: "Pro" };
 
 /** How often a paid plan is billed. */
 export type BillingCycle = "monthly" | "annual";
 
-/** Discount of paying a year at once, in percent. */
-export const ANNUAL_DISCOUNT_PERCENT = 20;
-
-/** Monthly price of each plan in ARS cents (display only until billing exists). */
-export const PLAN_MONTHLY_PRICE_CENTS: Readonly<Record<PlanId, number>> = { basic: 0, pro: 800_000 };
-
-/** What one charge of `plan` costs for `cycle`, in ARS cents (the annual cycle is one charge for 12 months). */
-export function planChargeCents(plan: PlanId, cycle: BillingCycle): number {
-  const monthly = PLAN_MONTHLY_PRICE_CENTS[plan];
-  if (cycle === "monthly") return monthly;
-  return Math.round((monthly * 12 * (100 - ANNUAL_DISCOUNT_PERCENT)) / 100);
+/** Price of something billed per month, in ARS cents: monthly cycle, and per month on the annual cycle. */
+export interface MonthlyPrice {
+  monthlyCents: number;
+  annualMonthlyCents: number;
 }
 
-/** Price per month of `plan` for `cycle`, in ARS cents (annual charge divided by 12). */
-export function planMonthlyEquivalentCents(plan: PlanId, cycle: BillingCycle): number {
-  return Math.round(planChargeCents(plan, cycle) / (cycle === "annual" ? 12 : 1));
+/** Explicit prices of each plan, in ARS cents. */
+export const PLAN_PRICES: Readonly<Record<PlanId, MonthlyPrice>> = {
+  free: { monthlyCents: 0, annualMonthlyCents: 0 },
+  basic: { monthlyCents: 599_000, annualMonthlyCents: 480_000 },
+  pro: { monthlyCents: 999_000, annualMonthlyCents: 800_000 },
+};
+
+/** Price of each locale beyond the included ones (Pro only), in ARS cents. */
+export const EXTRA_LOCAL_PRICE: Readonly<MonthlyPrice> = { monthlyCents: 499_000, annualMonthlyCents: 400_000 };
+
+/** Online orders left at which the owner starts seeing a warning (plans with a monthly cap). */
+export const ORDERS_WARNING_REMAINING = 10;
+
+function monthlyFor(price: MonthlyPrice, cycle: BillingCycle): number {
+  return cycle === "monthly" ? price.monthlyCents : price.annualMonthlyCents;
+}
+
+/** Price per month of `plan` plus `extraLocales` for `cycle`, in ARS cents. */
+export function planMonthlyEquivalentCents(plan: PlanId, cycle: BillingCycle, extraLocales = 0): number {
+  const extras = PLAN_LIMITS[plan].extraLocales ? Math.max(0, extraLocales) : 0;
+  return monthlyFor(PLAN_PRICES[plan], cycle) + extras * monthlyFor(EXTRA_LOCAL_PRICE, cycle);
+}
+
+/** What one charge of `plan` costs for `cycle`, in ARS cents (the annual cycle is one charge for 12 months). */
+export function planChargeCents(plan: PlanId, cycle: BillingCycle, extraLocales = 0): number {
+  return planMonthlyEquivalentCents(plan, cycle, extraLocales) * (cycle === "annual" ? 12 : 1);
 }
 
 /** What the annual cycle saves against twelve monthly charges, in ARS cents. */
-export function planAnnualSavingsCents(plan: PlanId): number {
-  return PLAN_MONTHLY_PRICE_CENTS[plan] * 12 - planChargeCents(plan, "annual");
+export function planAnnualSavingsCents(plan: PlanId, extraLocales = 0): number {
+  return planChargeCents(plan, "monthly", extraLocales) * 12 - planChargeCents(plan, "annual", extraLocales);
 }
 
-/** Limits of `plan`; unknown values get the most restrictive plan (`basic`). */
+/** Whether `value` is a known plan id. */
+export function isPlanId(value: string): value is PlanId {
+  return Object.hasOwn(PLAN_LIMITS, value);
+}
+
+/** Limits of `plan`; unknown values get the most restrictive plan (`free`). */
 export function planLimitsFor(plan: string): PlanLimits {
-  return plan === "pro" ? PLAN_LIMITS.pro : PLAN_LIMITS.basic;
+  return isPlanId(plan) ? PLAN_LIMITS[plan] : PLAN_LIMITS.free;
 }
 
-/** Max locales allowed for an account: manual override wins over the plan limit (`null` means unlimited). */
-export function maxLocalesFor(account: { plan: string; maxLocalesOverride?: number | null }): number | null {
-  return account.maxLocalesOverride ?? planLimitsFor(account.plan).maxLocales;
+/** Display name of `plan`; unknown values show as the most restrictive plan, like `planLimitsFor`. */
+export function planName(plan: string): string {
+  return PLAN_NAMES[isPlanId(plan) ? plan : "free"];
+}
+
+/**
+ * Max locales allowed for an account: the manual override wins; otherwise the included locales plus the
+ * contracted extra ones on plans that allow them. Never `null` today, kept nullable for overrides.
+ */
+export function maxLocalesFor(account: {
+  plan: string;
+  maxLocalesOverride?: number | null;
+  extraLocales?: number | null;
+}): number | null {
+  if (account.maxLocalesOverride !== undefined && account.maxLocalesOverride !== null) return account.maxLocalesOverride;
+  const limits = planLimitsFor(account.plan);
+  return limits.maxLocales + (limits.extraLocales ? Math.max(0, account.extraLocales ?? 0) : 0);
 }
 
 /** How many locales an account uses against its cap; `max` is `null` when unlimited. */
@@ -74,7 +167,7 @@ export interface LocalesUsage {
 
 /** Paused locales do not count as used: they are the ones a downgrade switched off (spec 20c). */
 export function localesUsage(
-  account: { plan: string; maxLocalesOverride?: number | null },
+  account: { plan: string; maxLocalesOverride?: number | null; extraLocales?: number | null },
   locales: readonly { paused: boolean }[],
 ): LocalesUsage {
   const used = locales.filter((locale) => !locale.paused).length;

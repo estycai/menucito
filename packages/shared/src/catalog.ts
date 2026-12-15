@@ -259,7 +259,6 @@ export interface CatalogUsage {
   products: number;
   /** Plan limit, or `null` when unlimited. */
   maxProducts: number | null;
-  productPhotos: boolean;
 }
 
 /** Response of `GET /api/categories`. */

@@ -827,7 +827,7 @@ body.lp {
 /* Plans */
 .plans {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 380px));
+  grid-template-columns: repeat(auto-fit, minmax(280px, 360px));
   justify-content: center;
   gap: 24px;
   align-items: stretch;

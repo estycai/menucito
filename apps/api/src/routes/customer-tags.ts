@@ -5,10 +5,11 @@ import { requireMember, requirePermission } from "../middleware/require-member";
 import { requireSession } from "../middleware/require-session";
 import { customersServiceFor } from "../services/customers";
 import { domainErrorHandler, parseJsonBody } from "./http";
+import { requirePlanFeature } from "../middleware/require-plan-feature";
 
 /** Tags of the local (change 17a): create, rename/recolor and delete. */
 export const customerTagsRoutes = new Hono<AppEnv>()
-  .use("*", requireSession, requireMember)
+  .use("*", requireSession, requireMember, requirePlanFeature("customers"))
 
   .get("/", requirePermission("customers.view"), async (c) => {
     return c.json(await customersServiceFor(c.env).listTags(c.get("member").restaurantId));

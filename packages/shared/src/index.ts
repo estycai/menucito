@@ -1,6 +1,7 @@
 export * from "./addons";
 export * from "./auth";
 export * from "./cart";
+export * from "./cart-whatsapp";
 export * from "./cash";
 export * from "./catalog";
 export * from "./customers";

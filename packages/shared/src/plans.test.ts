@@ -7,24 +7,36 @@ import {
   planChargeCents,
   planLimitsFor,
   planMonthlyEquivalentCents,
+  planName,
+  PLAN_LIMITS,
 } from "./plans";
 
 describe("plan prices", () => {
-  it("charges the monthly price once a month", () => {
-    expect(planChargeCents("pro", "monthly")).toBe(800_000);
-    expect(planMonthlyEquivalentCents("pro", "monthly")).toBe(800_000);
+  it("uses the explicit monthly prices", () => {
+    expect(planChargeCents("basic", "monthly")).toBe(599_000);
+    expect(planChargeCents("pro", "monthly")).toBe(999_000);
+    expect(planMonthlyEquivalentCents("pro", "monthly")).toBe(999_000);
   });
 
-  it("gives 20% off when billed yearly", () => {
-    expect(planChargeCents("pro", "annual")).toBe(7_680_000);
-    expect(planMonthlyEquivalentCents("pro", "annual")).toBe(640_000);
-    expect(planAnnualSavingsCents("pro")).toBe(1_920_000);
+  it("charges the annual price per month times twelve", () => {
+    expect(planChargeCents("basic", "annual")).toBe(5_760_000);
+    expect(planChargeCents("pro", "annual")).toBe(9_600_000);
+    expect(planMonthlyEquivalentCents("pro", "annual")).toBe(800_000);
+    expect(planAnnualSavingsCents("pro")).toBe(999_000 * 12 - 9_600_000);
+  });
+
+  it("adds extra locales only on Pro", () => {
+    expect(planChargeCents("pro", "monthly", 0)).toBe(999_000);
+    expect(planChargeCents("pro", "monthly", 1)).toBe(1_498_000);
+    expect(planChargeCents("pro", "monthly", 3)).toBe(999_000 + 3 * 499_000);
+    expect(planChargeCents("pro", "annual", 1)).toBe(9_600_000 + 4_800_000);
+    expect(planChargeCents("basic", "monthly", 2)).toBe(599_000);
   });
 
   it("keeps the free plan free in both cycles", () => {
-    expect(planChargeCents("basic", "monthly")).toBe(0);
-    expect(planChargeCents("basic", "annual")).toBe(0);
-    expect(planAnnualSavingsCents("basic")).toBe(0);
+    expect(planChargeCents("free", "monthly")).toBe(0);
+    expect(planChargeCents("free", "annual")).toBe(0);
+    expect(planAnnualSavingsCents("free")).toBe(0);
   });
 
   it("includes Reports only in Pro", () => {
@@ -32,16 +44,26 @@ describe("plan prices", () => {
     expect(planLimitsFor("pro").reports).toBe(true);
   });
 
-  it("caps locales by plan and honors manual override", () => {
+  it("gives unknown plans the free limits", () => {
+    expect(planLimitsFor("enterprise")).toBe(PLAN_LIMITS.free);
+    expect(planLimitsFor("")).toBe(PLAN_LIMITS.free);
+    expect(planName("enterprise")).toBe("Gratis");
+    expect(planName("basic")).toBe("Común");
+  });
+
+  it("caps locales by plan, extra locales only on Pro, and honors manual override", () => {
+    expect(maxLocalesFor({ plan: "free" })).toBe(1);
     expect(maxLocalesFor({ plan: "basic" })).toBe(1);
     expect(maxLocalesFor({ plan: "pro" })).toBe(2);
+    expect(maxLocalesFor({ plan: "pro", extraLocales: 2 })).toBe(4);
+    expect(maxLocalesFor({ plan: "basic", extraLocales: 2 })).toBe(1);
     expect(maxLocalesFor({ plan: "unknown" })).toBe(1);
     expect(maxLocalesFor({ plan: "basic", maxLocalesOverride: 5 })).toBe(5);
     expect(maxLocalesFor({ plan: "pro", maxLocalesOverride: null })).toBe(2);
   });
 
   it("does not count paused locales as used", () => {
-    const free = { plan: "basic" };
+    const free = { plan: "free" };
     expect(localesUsage(free, [{ paused: false }])).toEqual({ used: 1, max: 1, canAdd: false });
     expect(localesUsage(free, [{ paused: false }, { paused: true }])).toEqual({ used: 1, max: 1, canAdd: false });
     expect(localesUsage({ plan: "pro" }, [{ paused: false }, { paused: true }])).toEqual({ used: 1, max: 2, canAdd: true });

@@ -1,5 +1,6 @@
 import {
   fillOrderMessage,
+  planLimitsFor,
   resolveOrderMessage,
   whatsappWindowOpen,
   type OrderDetail,
@@ -12,6 +13,7 @@ import type { OrderMessagesRepository } from "../repositories/order-messages";
 import { createOrderMessagesRepository } from "../repositories/order-messages";
 import type { OrdersRepository } from "../repositories/orders";
 import { createOrdersRepository } from "../repositories/orders";
+import { createRestaurantsRepository } from "../repositories/restaurants";
 import type { WhatsappRepository } from "../repositories/whatsapp";
 import { createWhatsappRepository } from "../repositories/whatsapp";
 import { OrderNotFoundError, NotificationNotFoundError } from "./errors";
@@ -37,6 +39,8 @@ export interface WhatsappNotifierDependencies {
   orderMessages: OrderMessagesRepository;
   client: WhatsappClient;
   tokenKey: string;
+  /** Plan of the locale's account; automatic messages need the `customers` plan feature (spec 25). */
+  planOf?: (restaurantId: string) => Promise<string | null>;
   now?: () => Date;
   generateId?: () => string;
 }
@@ -47,6 +51,7 @@ export function createWhatsappNotifier({
   orderMessages,
   client,
   tokenKey,
+  planOf,
   now = () => new Date(),
   generateId = () => crypto.randomUUID(),
 }: WhatsappNotifierDependencies) {
@@ -111,6 +116,8 @@ export function createWhatsappNotifier({
       try {
         const connection = await repo.findConnection(restaurantId);
         if (!connection || connection.status !== "connected" || !connection.autoSend) return;
+        // A downgraded plan keeps the connection saved but sends nothing until it includes WhatsApp again.
+        if (planOf && !planLimitsFor((await planOf(restaurantId)) ?? "").customers) return;
 
         const context = await repo.noticeContext(restaurantId, order.id);
         if (!context) return;
@@ -255,5 +262,6 @@ export function whatsappNotifierFor(
     orderMessages: createOrderMessagesRepository(env.DB),
     client: env.WHATSAPP_CLIENT ?? createWhatsappClient(env),
     tokenKey: env.WHATSAPP_TOKEN_KEY ?? "",
+    planOf: async (restaurantId) => (await createRestaurantsRepository(env.DB).findById(restaurantId))?.plan ?? null,
   });
 }

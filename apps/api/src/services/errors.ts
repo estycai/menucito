@@ -39,6 +39,14 @@ export class ReportRangeError extends DomainError {
   readonly code = "INVALID_REPORT_RANGE";
 }
 
+/** The locale used up the online orders of its plan this month (spec 25). */
+export class OrderLimitReachedError extends DomainError {
+  readonly code = "ORDER_LIMIT_REACHED";
+  constructor(message = "Este local no está tomando pedidos online este mes.") {
+    super(message);
+  }
+}
+
 export class StorePausedError extends DomainError {
   readonly code = "STORE_PAUSED";
   constructor(message = "Este local no está recibiendo pedidos por ahora") {

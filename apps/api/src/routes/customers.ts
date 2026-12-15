@@ -10,10 +10,11 @@ import { requireMember, requirePermission } from "../middleware/require-member";
 import { requireSession } from "../middleware/require-session";
 import { customersServiceFor } from "../services/customers";
 import { domainErrorHandler, parseJsonBody, parseQuery } from "./http";
+import { requirePlanFeature } from "../middleware/require-plan-feature";
 
 /** Customers (change 17a): list, sheet, heatmap, CSV export and import. */
 export const customersRoutes = new Hono<AppEnv>()
-  .use("*", requireSession, requireMember)
+  .use("*", requireSession, requireMember, requirePlanFeature("customers"))
 
   // Declared before /:id so "export.csv", "heatmap" and "import" are never read as a customer id.
   .get("/export.csv", requirePermission("customers.export"), async (c) => {

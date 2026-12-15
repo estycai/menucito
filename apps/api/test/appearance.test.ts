@@ -106,7 +106,7 @@ const getMenu = (slug: string) => new Client().request(`/api/public/menus/${slug
 describe("PATCH /api/restaurants/me/appearance: description (scenario 6)", () => {
   it("saves a normalized description on a Basic plan and returns the updated restaurant", async () => {
     const { client, restaurant } = await owner();
-    expect(restaurant.plan).toBe("basic");
+    expect(restaurant.plan).toBe("free");
     expect(restaurant).toMatchObject({ description: "", coverUrl: null, bgColor: null, primaryColor: null });
 
     const res = await patchAppearance(client, { description: "  Pizza   y\n\nempanadas \t caseras  " });
@@ -265,7 +265,7 @@ describe("cover upload (scenario 10)", () => {
 
   it("stores the cover in R2 under covers/<restaurantId>/ on a Basic plan and exposes it in /me", async () => {
     const { client, restaurant } = await owner();
-    expect(restaurant.plan).toBe("basic");
+    expect(restaurant.plan).toBe("free");
 
     const res = await uploadCover(client, webpBytes());
     expect(res.status).toBe(200);
@@ -572,6 +572,9 @@ describe("GET /api/public/menus/:slug appearance (scenario 13)", () => {
     // An exact key list is the whitelist: no owner, plan, status, WhatsApp, timestamps or flags.
     expect([...keys].sort()).toEqual(
       [
+        "ordersLimitReached",
+        "whatsapp",
+        "poweredByBadge",
         "acceptOrdersOutsideHours",
         "acceptingOrders",
         "addonGroupIds",
@@ -680,7 +683,7 @@ describe("GET /api/public/menus/:slug featured category (scenario 14)", () => {
 
   it("is not a plan feature: Basic publishes the featured row", async () => {
     const { client, restaurant } = await owner();
-    expect(restaurant.plan).toBe("basic");
+    expect(restaurant.plan).toBe("free");
     const promos = await createCategory(client, "Promos");
     await createProduct(client, promos.id);
     await setFeatured(client, promos.id, true);

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import {
-  ANNUAL_DISCOUNT_PERCENT,
+  EXTRA_LOCAL_PRICE,
+  PLAN_LIMITS,
   formatArs,
   planAnnualSavingsCents,
   planChargeCents,
@@ -35,7 +36,7 @@ export function PlanCard({ plan, cycle, isCurrent, onSubscribe, children }: Plan
       aria-labelledby={`plan-${plan}`}
       className={cn(
         "flex flex-col gap-6 rounded-2xl border bg-white p-6 sm:p-8",
-        isPaid ? "border-2 border-primary bg-primary-soft" : "border-line",
+        plan === "basic" ? "border-2 border-primary bg-primary-soft" : "border-line",
       )}
     >
       <div className="flex flex-col gap-1.5">
@@ -43,7 +44,9 @@ export function PlanCard({ plan, cycle, isCurrent, onSubscribe, children }: Plan
           <h2 id={`plan-${plan}`} className="m-0 font-display text-[28px] font-bold">
             {planName(plan)}
           </h2>
-          {isPaid && <span className="rounded-full bg-primary px-2.5 py-[5px] text-xs font-bold text-white">Más elegido</span>}
+          {plan === "basic" && (
+            <span className="rounded-full bg-primary px-2.5 py-[5px] text-xs font-bold text-white">Más elegido</span>
+          )}
         </div>
         <span className="text-sm text-muted">{planTagline(plan)}</span>
       </div>
@@ -63,12 +66,18 @@ export function PlanCard({ plan, cycle, isCurrent, onSubscribe, children }: Plan
           {!isPaid
             ? "Sin tarjeta, sin vencimiento"
             : annual
-              ? `Facturado ${formatArs(planChargeCents(plan, "annual"))} una vez por año`
+              ? `${formatArs(planChargeCents(plan, "annual"))} una vez por año`
               : "Facturación mensual"}
         </span>
         {annual && (
           <span className="self-start rounded-full bg-success-soft px-2.5 py-1 text-[13px] font-bold text-success">
-            {ANNUAL_DISCOUNT_PERCENT}% off · ahorrás {formatArs(planAnnualSavingsCents(plan))} al año
+            Ahorrás {formatArs(planAnnualSavingsCents(plan))} al año
+          </span>
+        )}
+        {PLAN_LIMITS[plan].extraLocales && (
+          <span className="text-sm text-muted">
+            Local extra: +
+            {formatArs(cycle === "annual" ? EXTRA_LOCAL_PRICE.annualMonthlyCents : EXTRA_LOCAL_PRICE.monthlyCents)} / mes
           </span>
         )}
       </div>
@@ -85,7 +94,7 @@ export function PlanCard({ plan, cycle, isCurrent, onSubscribe, children }: Plan
         )
       )}
 
-      <div className={cn("h-px", isPaid ? "bg-calco" : "bg-line")} />
+      <div className={cn("h-px", plan === "basic" ? "bg-calco" : "bg-line")} />
 
       <ul className="m-0 flex list-none flex-col gap-3.5 p-0 text-[15px]">
         {planFeatures(plan).map((feature) => (

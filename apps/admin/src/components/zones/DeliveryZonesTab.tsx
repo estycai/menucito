@@ -1,8 +1,10 @@
 import { useMemo, useState } from "react";
 import { hasCoordinates, type DeliveryZone, type LatLng, type LatLngTuple } from "@menucito/shared";
+import { ProLock } from "@/components/ProLock";
 import { QueryError } from "@/components/QueryError";
+import { planHas, requiredPlanFor } from "@/lib/plans";
 import { ShippingCostCard, StoreSettingsGate } from "@/components/StoreSettingsCards";
-import { ApiError } from "@/lib/restaurant";
+import { ApiError, useMyRestaurant } from "@/lib/restaurant";
 import { checkZoneDrafts, draftFromZone, moveItem, newZoneDraft, type ZoneDraft, type ZoneErrors } from "@/lib/zone-form";
 import { useDeliveryZones, useSaveDeliveryZones, useStoreLocation, type StoreLocation } from "@/lib/zones";
 import { DeliveryModeCard, StoreAddressCard } from "./LocationCards";
@@ -57,7 +59,10 @@ function DeliveryZonesEditor({ location, savedZones }: { location: StoreLocation
   const [status, setStatus] = useState<SaveStatus>(null);
 
   const center: LatLng | null = hasCoordinates(location) ? { lat: location.lat, lng: location.lng } : null;
-  const zonesMode = location.deliveryMode === "zones";
+  const { data: restaurant } = useMyRestaurant();
+  // Without the plan feature, saved zones are kept but the checkout quotes the flat fee (spec 25).
+  const zonesAllowed = restaurant ? planHas(restaurant.account.plan, "deliveryZones") : true;
+  const zonesMode = zonesAllowed && location.deliveryMode === "zones";
   const dirty = comparable(drafts) !== baseline;
   const visible = useMemo(() => drafts.filter((draft) => !hiddenKeys.has(draft.key)), [drafts, hiddenKeys]);
 
@@ -159,7 +164,15 @@ function DeliveryZonesEditor({ location, savedZones }: { location: StoreLocation
     <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
       <div className="flex min-w-0 flex-col gap-5 lg:basis-1/2">
         <StoreAddressCard location={location} />
-        <DeliveryModeCard location={location} />
+        {zonesAllowed ? (
+          <DeliveryModeCard location={location} />
+        ) : (
+          <ProLock
+            title="Envío por zonas"
+            description="Cobrá el envío según dónde está tu cliente, con zonas dibujadas en el mapa. Mientras tanto se cobra la tarifa fija."
+            plan={requiredPlanFor("deliveryZones")}
+          />
+        )}
         {zonesMode ? (
           <ZoneListCard
             drafts={drafts}

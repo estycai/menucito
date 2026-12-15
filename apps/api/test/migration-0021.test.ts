@@ -99,7 +99,8 @@ describe("migration 0021_owner_accounts", () => {
       await db.prepare("SELECT owner_user_id, plan, status, max_locales_override FROM owner_accounts ORDER BY owner_user_id").all()
     ).results;
     expect(accounts).toEqual([
-      { owner_user_id: "u1", plan: "basic", status: "trial", max_locales_override: null },
+      // Migration 0026 (spec 25) later renames the old free plan `basic` to `free`.
+      { owner_user_id: "u1", plan: "free", status: "trial", max_locales_override: null },
       { owner_user_id: "u2", plan: "pro", status: "active", max_locales_override: null },
     ]);
   });

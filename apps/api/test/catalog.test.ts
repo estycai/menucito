@@ -11,13 +11,10 @@ import {
   type Restaurant,
 } from "@menucito/shared";
 import { Client, captureEmails } from "./helpers";
-import { createCategoriesRepository } from "../src/repositories/categories";
 import { UniqueViolationError, asUniqueViolation } from "../src/repositories/errors";
-import { createProductsRepository, type ProductsRepository } from "../src/repositories/products";
-import { createRestaurantsRepository } from "../src/repositories/restaurants";
-import { createVariantsRepository } from "../src/repositories/variants";
-import { PlanLimitError, createCatalogService } from "../src/services/catalog";
-import { createMediaStorage, type MediaStorage } from "../src/storage/media";
+import type { ProductsRepository } from "../src/repositories/products";
+import { createCatalogService } from "../src/services/catalog";
+import type { MediaStorage } from "../src/storage/media";
 import type { Env } from "../src/env";
 import type { ProductRow, RestaurantRow } from "../src/db/schema";
 
@@ -165,11 +162,11 @@ describe("authentication and tenant (scenario 21)", () => {
 });
 
 describe("GET /api/categories (scenario 1)", () => {
-  it("returns an empty catalog with the Basic plan usage", async () => {
+  it("returns an empty catalog with the onboarding (Gratis) plan usage", async () => {
     const { client } = await owner();
     expect(await catalog(client)).toEqual({
       categories: [],
-      usage: { products: 0, maxProducts: PLAN_LIMITS.basic.maxProducts, productPhotos: PLAN_LIMITS.basic.productPhotos },
+      usage: { products: 0, maxProducts: PLAN_LIMITS.free.maxProducts },
     });
   });
 });
@@ -492,8 +489,8 @@ describe("product photos", () => {
 });
 
 describe("plan limits", () => {
-  it("blocks creating products at the Basic limit but still allows edit, move and delete (scenario 16)", async () => {
-    const limit = PLAN_LIMITS.basic.maxProducts as number;
+  it("blocks creating products at the Gratis limit but still allows edit, move and delete (scenario 16)", async () => {
+    const limit = PLAN_LIMITS.free.maxProducts as number;
     const { client, restaurant } = await owner();
     const category = await createCategory(client, "Hamburguesas");
     const other = await createCategory(client, "Bebidas");
@@ -503,7 +500,7 @@ describe("plan limits", () => {
     const res = await client.post("/api/products", { categoryId: category.id, name: "Una mÃ¡s", priceCents: 100 });
     expect(res.status).toBe(403);
     expect(await errorCode(res)).toBe("PLAN_LIMIT");
-    expect((await catalog(client)).usage).toEqual({ products: limit, maxProducts: limit, productPhotos: true });
+    expect((await catalog(client)).usage).toEqual({ products: limit, maxProducts: limit });
 
     expect((await client.request(`/api/products/${last.id}`, json("PATCH", { name: "Editada" }))).status).toBe(200);
     expect((await client.request(`/api/products/${last.id}`, json("PATCH", { categoryId: other.id }))).status).toBe(200);
@@ -511,37 +508,6 @@ describe("plan limits", () => {
     await createProduct(client, category.id, { name: "Ahora sÃ­" });
   });
 
-  it("blocks product photos when the plan does not include them, but allows removing (scenario 17)", async () => {
-    const { client } = await owner();
-    const category = await createCategory(client, "Hamburguesas");
-    const product = await createProduct(client, category.id);
-    const imageUrl = await photoOf(client, product.id);
-    const restaurantId = ((await (await client.get("/api/restaurants/me")).json()) as { id: string }).id;
-
-    const service = createCatalogService({
-      restaurants: createRestaurantsRepository(env.DB),
-      categories: createCategoriesRepository(env.DB),
-      products: createProductsRepository(env.DB),
-      variants: createVariantsRepository(env.DB),
-      storage: createMediaStorage(env.MEDIA),
-      limitsFor: () => ({
-        maxLocales: 1,
-        maxProducts: null,
-        productPhotos: false,
-        variantsAndAddons: false,
-        customColors: false,
-        cashRegister: true,
-        reports: false,
-      }),
-    });
-    const upload = { bytes: webpBytes().buffer as ArrayBuffer, contentType: "image/webp" };
-    await expect(service.uploadProductPhoto(restaurantId, product.id, upload)).rejects.toBeInstanceOf(PlanLimitError);
-    expect((await getProduct(client, product.id)).imageUrl).toBe(imageUrl);
-
-    await service.removeProductPhoto(restaurantId, product.id);
-    expect((await getProduct(client, product.id)).imageUrl).toBeNull();
-    expect(await env.MEDIA.head(keyOf(imageUrl))).toBeNull();
-  });
 });
 
 describe("tenant isolation (scenario 18)", () => {

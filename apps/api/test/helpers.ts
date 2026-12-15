@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { vi } from "vitest";
 import app from "../src/index";
-import type { PermissionKey, Role, Member } from "@menucito/shared";
+import type { PermissionKey, PlanId, Role, Member } from "@menucito/shared";
 import { createAuthAdmin } from "../src/auth-admin";
 import type { Env } from "../src/env";
 
@@ -144,9 +144,13 @@ export interface OwnerFixture {
   memberId: string;
 }
 
-/** A signed-in owner with a restaurant created through `POST /api/restaurants` (so it gets its role and member). */
+/**
+ * A signed-in owner with a restaurant created through `POST /api/restaurants` (so it gets its role and member).
+ * Onboarding creates the account on `free`; the fixture then moves it to `options.plan` (default `pro`, so
+ * tests of features that predate spec 25 keep every feature). Pass `plan: "free"` to test the onboarding plan.
+ */
 export async function ownerWithRestaurant(
-  options: { name?: string; bindings?: Partial<Env> } = {},
+  options: { name?: string; bindings?: Partial<Env>; plan?: PlanId } = {},
 ): Promise<OwnerFixture> {
   const account = await createVerifiedAccount(options.name ?? "Marta Gómez");
   const client = await signedInClient(account.email, account.password, options.bindings);
@@ -160,6 +164,12 @@ export async function ownerWithRestaurant(
   });
   if (created.status !== 201) throw new Error(`Could not create the restaurant: ${created.status}`);
   const restaurantId = ((await created.json()) as { id: string }).id;
+  const plan = options.plan ?? "pro";
+  if (plan !== "free") {
+    await env.DB.prepare("UPDATE owner_accounts SET plan = ? WHERE id = (SELECT account_id FROM restaurants WHERE id = ?)")
+      .bind(plan, restaurantId)
+      .run();
+  }
   const members = (await (await client.get("/api/members")).json()) as { members: Member[] };
   return { client, ...account, restaurantId, slug, memberId: members.members[0]!.id };
 }
@@ -222,4 +232,11 @@ export async function staffClient(options: {
 async function userIdOf(memberId: string): Promise<string> {
   const row = await env.DB.prepare("SELECT user_id FROM restaurant_members WHERE id = ?").bind(memberId).first<{ user_id: string }>();
   return row!.user_id;
+}
+
+/** Moves the account that owns `restaurantId` to `plan` directly in the database (spec 25 tests). */
+export async function setAccountPlan(restaurantId: string, plan: PlanId): Promise<void> {
+  await env.DB.prepare("UPDATE owner_accounts SET plan = ? WHERE id = (SELECT account_id FROM restaurants WHERE id = ?)")
+    .bind(plan, restaurantId)
+    .run();
 }

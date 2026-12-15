@@ -7,6 +7,7 @@ import {
   checkSlug,
   hoursStatus,
   localDateKey,
+  localMonthStartMs,
   localDayRange,
   normalizeAddonSelections,
   orderTotals,
@@ -83,6 +84,7 @@ import {
   ProductUnavailableError,
   RestaurantNotFoundError,
   StoreClosedError,
+  OrderLimitReachedError,
   StorePausedError,
   TooManyOrdersError,
   ValidationError,
@@ -641,6 +643,13 @@ export function createPublicOrdersService({
       const status = hoursStatus({ slots, acceptOrdersOutsideHours: storeSettings.acceptOrdersOutsideHours }, now(), req.fulfillment);
       if (!status.canOrder) {
         throw new StoreClosedError();
+      }
+
+      // 4c. Monthly cap of online orders of the plan (spec 25). Manual orders never count nor get blocked.
+      const maxMonthlyOrders = planLimitsFor(restaurant.plan).maxMonthlyOrders;
+      if (maxMonthlyOrders !== null) {
+        const used = await orders.countOnlineSince(restaurant.id, new Date(localMonthStartMs(now().getTime())));
+        if (used >= maxMonthlyOrders) throw new OrderLimitReachedError();
       }
 
       // 5. Phone throttle: at most 3 orders in 10 minutes

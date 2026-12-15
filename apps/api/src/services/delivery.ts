@@ -1,6 +1,7 @@
 import {
   checkSlug,
   hasCoordinates,
+  planLimitsFor,
   quoteDelivery,
   toPublicQuote,
   type DeliveryQuoteRequest,
@@ -14,7 +15,7 @@ import {
 import type { RestaurantRow } from "../db/schema";
 import { createDeliveryRepository, type DeliveryRepository } from "../repositories/delivery";
 import { createRestaurantsRepository, type RestaurantsRepository } from "../repositories/restaurants";
-import { DeliveryZonesDisabledError } from "./errors";
+import { DeliveryZonesDisabledError, PlanFeatureError } from "./errors";
 import { MenuNotFoundError } from "./public-menu";
 
 /** Location of a store that never set one (and of one missing its settings row). */
@@ -40,13 +41,24 @@ export function createDeliveryService(
   deliveryRepo: DeliveryRepository,
   now: () => Date = () => new Date(),
   generateId: () => string = () => crypto.randomUUID(),
+  /** Plan of the locale's account; without it the `deliveryZones` plan feature is not checked. */
+  planOf?: (restaurantId: string) => Promise<string | null>,
 ): DeliveryService {
+  /** 403 `PLAN_FEATURE` when the plan does not include delivery zones (spec 25). */
+  async function assertZonesFeature(restaurantId: string): Promise<void> {
+    if (!planOf) return;
+    if (!planLimitsFor((await planOf(restaurantId)) ?? "").deliveryZones) {
+      throw new PlanFeatureError("El envío por zonas está disponible desde el plan Común");
+    }
+  }
+
   return {
     async getLocation(restaurantId) {
       return (await deliveryRepo.findLocation(restaurantId)) ?? NO_LOCATION;
     },
 
     async updateLocation(restaurantId, location) {
+      if (location.deliveryMode === "zones") await assertZonesFeature(restaurantId);
       return deliveryRepo.upsertLocation(restaurantId, location, now());
     },
 
@@ -55,6 +67,7 @@ export function createDeliveryService(
     },
 
     async replaceZones(restaurantId, input) {
+      await assertZonesFeature(restaurantId);
       const existingIds = new Set((await deliveryRepo.listZones(restaurantId)).map((zone) => zone.id));
 
       // An id is kept only when it is one of this store's zones and not repeated in the list;
@@ -72,15 +85,26 @@ export function createDeliveryService(
 }
 
 export function deliveryServiceFor(db: D1Database): DeliveryService {
-  return createDeliveryService(createDeliveryRepository(db));
+  const restaurantsRepo = createRestaurantsRepository(db);
+  return createDeliveryService(createDeliveryRepository(db), undefined, undefined, async (restaurantId) => {
+    return (await restaurantsRepo.findById(restaurantId))?.plan ?? null;
+  });
 }
 
-/** Whether a store prices delivery by zones: it delivers, chose `zones` and has its coordinates. */
+/**
+ * Whether a store prices delivery by zones: it delivers, its plan includes zones, it chose `zones` and has its
+ * coordinates. On a plan without zones they stay saved and the store quotes the flat fee (spec 25).
+ */
 export function deliversByZones(
-  restaurant: Pick<RestaurantRow, "delivery">,
+  restaurant: Pick<RestaurantRow, "delivery" | "plan">,
   location: StoreLocation | null,
 ): location is StoreLocation & LatLng & { address: string } {
-  return restaurant.delivery && location?.deliveryMode === "zones" && hasCoordinates(location);
+  return (
+    restaurant.delivery &&
+    planLimitsFor(restaurant.plan).deliveryZones &&
+    location?.deliveryMode === "zones" &&
+    hasCoordinates(location)
+  );
 }
 
 /** A published store that delivers by zones, with the origin its radius and ring zones measure from. */

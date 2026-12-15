@@ -1,5 +1,13 @@
 ---
-import { ANNUAL_DISCOUNT_PERCENT, PLAN_LIMITS, PLAN_MONTHLY_PRICE_CENTS, formatArs, planMonthlyEquivalentCents } from "@menucito/shared";
+import {
+  EXTRA_LOCAL_PRICE,
+  PLAN_LIMITS,
+  PLAN_NAMES,
+  PLAN_PRICES,
+  formatArs,
+  planChargeCents,
+  type PlanId,
+} from "@menucito/shared";
 import BrandLogo from "../components/landing/BrandLogo.astro";
 import LandingLayout from "../layouts/LandingLayout.astro";
 
@@ -10,27 +18,56 @@ const adminUrl = (import.meta.env.PUBLIC_ADMIN_URL || "http://localhost:5173").r
 const loginUrl = `${adminUrl}/login`;
 const signupUrl = `${adminUrl}/login?tab=signup`;
 
-// Plan facts come from `@menucito/shared`, the only place where plans live.
-const basicMaxProducts = PLAN_LIMITS.basic.maxProducts;
-const proMonthly = formatArs(PLAN_MONTHLY_PRICE_CENTS.pro);
-const proAnnualMonthly = formatArs(planMonthlyEquivalentCents("pro", "annual"));
+// Plan facts come from `@menucito/shared`, the only place where plans and prices live (spec 25).
+const free = PLAN_LIMITS.free;
+const basic = PLAN_LIMITS.basic;
+const pro = PLAN_LIMITS.pro;
+const productsText = (max: number | null) => (max === null ? "Productos ilimitados" : `Hasta ${max} productos`);
 
-const basicFeatures = [
-  basicMaxProducts === null ? "Productos ilimitados" : `Hasta ${basicMaxProducts} productos`,
-  "Una foto por producto y tu logo",
-  "Pedidos por link con aviso por WhatsApp",
-  "Delivery fijo o por zonas, y retiro en el local",
-  "Caja con efectivo y transferencia",
-  "Repartidores, clientes y usuarios con roles",
-];
+const plans = [
+  {
+    id: "free",
+    note: "Para probar tu carta con clientes reales.",
+    features: [
+      productsText(free.maxProducts),
+      "Una foto por producto y tu logo",
+      `Hasta ${free.maxMonthlyOrders} pedidos online por mes`,
+      "Delivery con costo fijo y retiro en el local",
+      "Aviso por WhatsApp de cada pedido",
+    ],
+    cta: "Empezar gratis",
+  },
+  {
+    id: "basic",
+    note: "Para tomar pedidos todos los días.",
+    features: [
+      "Todo lo del plan Gratis",
+      productsText(basic.maxProducts),
+      "Pedidos online ilimitados",
+      "Delivery por zonas en el mapa",
+      "Caja con efectivo y transferencia",
+      "Repartidores, propinas y clientes",
+      `Hasta ${basic.maxMembers} usuarios con roles`,
+    ],
+    cta: "Elegir Común",
+  },
+  {
+    id: "pro",
+    note: "Para locales que quieren más.",
+    features: [
+      "Todo lo del plan Común",
+      productsText(pro.maxProducts),
+      `${pro.maxLocales} locales incluidos y locales extra`,
+      "Variantes y adicionales con precio extra",
+      "Colores propios en tu carta",
+      "Reportes de ventas, productos y caja",
+      "Usuarios ilimitados",
+    ],
+    cta: "Elegir Pro",
+  },
+] as const satisfies readonly { id: PlanId; note: string; features: readonly string[]; cta: string }[];
 
-const proFeatures = [
-  "Todo lo del plan Free",
-  "Productos ilimitados",
-  "Ingredientes a elección, con precio extra",
-  "Colores propios en tu carta",
-  "Reportes de ventas, productos y caja",
-];
+const extraLocal = `Local extra: +${formatArs(EXTRA_LOCAL_PRICE.monthlyCents)} por mes (o +${formatArs(EXTRA_LOCAL_PRICE.annualMonthlyCents)} pagando el año).`;
 
 const steps = [
   {
@@ -83,7 +120,7 @@ const features = [
 const faqs = [
   {
     q: "¿Me cobran comisión por pedido?",
-    a: "No. Pagás el plan y nada más. El plan Free es gratis.",
+    a: "No. Pagás el plan y nada más. El plan Gratis no se paga nunca.",
   },
   {
     q: "¿Tengo que instalar algo?",
@@ -102,8 +139,8 @@ const faqs = [
     a: "Sí. Activás uno o los dos, y el delivery puede tener costo fijo o por zonas en el mapa.",
   },
   {
-    q: "¿Qué pasa si después vuelvo al plan Free?",
-    a: "No se borra nada. Tus productos quedan como están; solo no podés sumar nuevos por encima del límite.",
+    q: "¿Qué pasa si después bajo de plan?",
+    a: "No se borra nada. Lo que tu plan nuevo no incluye queda guardado y oculto, y vuelve cuando subís.",
   },
 ];
 
@@ -150,7 +187,7 @@ const band = "Empanadas · Milanesas · Pizza al molde · Minutas · Pastas case
           </div>
           <ul class="facts">
             <li>Sin comisión por pedido</li>
-            <li>Plan Free sin vencimiento</li>
+            <li>Plan Gratis sin vencimiento</li>
             <li>Sin app para descargar</li>
           </ul>
         </div>
@@ -276,25 +313,43 @@ const band = "Empanadas · Milanesas · Pizza al molde · Minutas · Pastas case
       <div class="wrap">
         <div class="sec-head center">
           <p class="eyebrow">Precios</p>
-          <h2>Empezá gratis. Pasá a Premium cuando el local lo pida.</h2>
-          <p class="lead">Sin comisión por pedido, sin permanencia. Pagando el año, Premium tiene {ANNUAL_DISCOUNT_PERCENT}% de descuento.</p>
+          <h2>Empezá gratis. Pasá a Común o Pro cuando el local lo pida.</h2>
+          <p class="lead">Sin comisión por pedido, sin permanencia. Pagando el año, ahorrás en Común y en Pro.</p>
         </div>
         <div class="plans">
-          <article class="plan">
-            <h3>Free</h3>
-            <p class="plan-price"><span class="amount">Gratis</span></p>
-            <p class="plan-note">Para arrancar a tomar pedidos hoy.</p>
-            <ul class="plan-list">{basicFeatures.map((feature) => <li>{feature}</li>)}</ul>
-            <a href={signupUrl} class="btn line block">Empezar gratis</a>
-          </article>
-          <article class="plan pro">
-            <span class="plan-flag">El más elegido</span>
-            <h3>Premium</h3>
-            <p class="plan-price"><span class="amount">{proMonthly}</span><span class="per">/ mes</span></p>
-            <p class="plan-note">{proAnnualMonthly} por mes pagando el año.</p>
-            <ul class="plan-list">{proFeatures.map((feature) => <li>{feature}</li>)}</ul>
-            <a href={signupUrl} class="btn pri block">Probar Premium</a>
-          </article>
+          {
+            plans.map((plan) => {
+              const price = PLAN_PRICES[plan.id];
+              const paid = price.monthlyCents > 0;
+              return (
+                <article class:list={["plan", { pro: plan.id === "basic" }]}>
+                  {plan.id === "basic" && <span class="plan-flag">El más elegido</span>}
+                  <h3>{PLAN_NAMES[plan.id]}</h3>
+                  <p class="plan-price">
+                    {paid ? (
+                      <>
+                        <span class="amount">{formatArs(price.monthlyCents)}</span>
+                        <span class="per">/ mes</span>
+                      </>
+                    ) : (
+                      <span class="amount">$0</span>
+                    )}
+                  </p>
+                  <p class="plan-note">
+                    {paid
+                      ? `${formatArs(price.annualMonthlyCents)} por mes pagando el año (${formatArs(planChargeCents(plan.id, "annual"))} una vez).`
+                      : plan.note}
+                  </p>
+                  {paid && <p class="plan-note">{plan.note}</p>}
+                  <ul class="plan-list">{plan.features.map((feature) => <li>{feature}</li>)}</ul>
+                  {plan.id === "pro" && <p class="plan-note">{extraLocal}</p>}
+                  <a href={signupUrl} class:list={["btn block", plan.id === "basic" ? "pri" : "line"]}>
+                    {plan.cta}
+                  </a>
+                </article>
+              );
+            })
+          }
         </div>
         <p class="plans-foot">Precios en pesos argentinos, finales.</p>
       </div>

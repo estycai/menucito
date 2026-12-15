@@ -5,9 +5,17 @@ import {
   type MemberList,
 } from "@menucito/shared";
 import { ROLES_KEY } from "./roles";
-import { api, useMyRestaurant } from "./restaurant";
+import { ApiError, api, useMyRestaurant } from "./restaurant";
 
 export const MEMBERS_KEY = ["members"] as const;
+
+/** 403 `PLAN_LIMIT` on members: the plan's user cap (spec 25). Shown with a "Ver planes" link. */
+export const MEMBERS_LIMIT_MESSAGE =
+  "Llegaste al máximo de usuarios de tu plan. Pasate a un plan con más usuarios para sumar a alguien.";
+
+export function isMembersLimit(cause: unknown): boolean {
+  return cause instanceof ApiError && cause.code === "PLAN_LIMIT" && (cause.limit === undefined || cause.limit === "members");
+}
 
 /** Body of `POST /api/members` as the form sends it (the API turns prefix + number into E.164). */
 export interface CreateMemberBody {

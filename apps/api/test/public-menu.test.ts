@@ -86,6 +86,7 @@ describe("GET /api/public/menus/:slug (scenarios 8 and 9)", () => {
       restaurant: {
         name: "Lo de Marta",
         slug: restaurant.slug,
+        whatsapp: null,
         logoUrl: null,
         delivery: true,
         takeaway: true,
@@ -120,6 +121,8 @@ describe("GET /api/public/menus/:slug (scenarios 8 and 9)", () => {
           ],
         },
       ],
+      ordersLimitReached: false,
+      poweredByBadge: true,
     } satisfies PublicMenu);
   });
 
@@ -145,6 +148,9 @@ describe("GET /api/public/menus/:slug (scenarios 8 and 9)", () => {
 
     expect([...keys].sort()).toEqual(
       [
+        "ordersLimitReached",
+        "poweredByBadge",
+        "whatsapp",
         "acceptOrdersOutsideHours",
         "acceptingOrders",
         "addonGroupIds",

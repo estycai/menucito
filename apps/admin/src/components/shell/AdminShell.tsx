@@ -6,6 +6,7 @@ import { MobileTopBar } from "./MobileTopBar";
 import { NavDrawer } from "./NavDrawer";
 import { NavPanel } from "./NavPanel";
 import { OrderToaster } from "./OrderToaster";
+import { OrdersLimitBanner } from "./OrdersLimitBanner";
 import { PausedBanner } from "./PausedBanner";
 
 /**
@@ -46,6 +47,7 @@ export function AdminShell() {
         <NavDrawer open={drawerOpen} onClose={closeDrawer} />
         <main id="main" tabIndex={-1} className="px-4 py-6 outline-none sm:px-8 sm:py-8">
           <PausedBanner />
+          <OrdersLimitBanner />
           <Outlet />
         </main>
       </div>

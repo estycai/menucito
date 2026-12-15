@@ -149,6 +149,8 @@ export type OrderFailureAction =
   | { kind: "refreshFulfillments" }
   /** No delivery zone covers the address: explain it and offer takeaway or another address. */
   | { kind: "outOfCoverage" }
+  /** The store used up its online orders of the month (spec 25): send the cart by WhatsApp instead. */
+  | { kind: "orderLimit" }
   /** Anything else: show this message (never the raw server or network error). */
   | { kind: "message"; message: string };
 
@@ -162,6 +164,8 @@ export function orderFailureAction(failure: { status: number; code: string }): O
       return { kind: "refreshMenu" };
     case "OUT_OF_COVERAGE":
       return { kind: "outOfCoverage" };
+    case "ORDER_LIMIT_REACHED":
+      return { kind: "orderLimit" };
     // LOCAL_PAUSED: the locale itself was paused by a plan downgrade; the pause notice covers it.
     case "STORE_PAUSED":
     case "LOCAL_PAUSED":

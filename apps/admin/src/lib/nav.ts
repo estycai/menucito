@@ -1,5 +1,6 @@
-import type { Access, PermissionKey } from "@menucito/shared";
+import type { Access, PermissionKey, PlanId } from "@menucito/shared";
 import { accessApi } from "./access";
+import { planHas, requiredPlanFor, type PlanFeature } from "./plans";
 
 export interface NavItem {
   id: string;
@@ -7,8 +8,8 @@ export interface NavItem {
   to: string;
   /** Page title of the section. */
   title: string;
-  /** Shows the "PRO" pill next to the label. */
-  pro?: true;
+  /** Plan feature the section needs (spec 25): without it the section shows a lock and the nav a plan pill. */
+  planFeature?: PlanFeature;
   /** Shows the "NUEVO" pill next to the label. */
   isNew?: true;
   /** The `<section>.view` key a member needs to see the section. */
@@ -23,9 +24,16 @@ export interface NavItem {
 export const NAV_ITEMS: readonly NavItem[] = [
   { id: "summary", label: "Resumen", to: "/", title: "Resumen", permission: "summary.view" },
   { id: "orders", label: "Pedidos", to: "/pedidos", title: "Pedidos", permission: "orders.view" },
-  { id: "customers", label: "Clientes", to: "/clientes", title: "Clientes", permission: "customers.view", isNew: true },
-  { id: "cash", label: "Cajas", to: "/cajas", title: "Cajas", permission: "cash.view" },
-  { id: "couriers", label: "Repartidores", to: "/repartidores", title: "Repartidores", permission: "couriers.view" },
+  { id: "customers", label: "Clientes", to: "/clientes", title: "Clientes", permission: "customers.view", planFeature: "customers" },
+  { id: "cash", label: "Cajas", to: "/cajas", title: "Cajas", permission: "cash.view", planFeature: "cashRegister" },
+    {
+    id: "couriers",
+    label: "Repartidores",
+    to: "/repartidores",
+    title: "Repartidores",
+    permission: "couriers.view",
+    planFeature: "couriers",
+  },
   { id: "deliveries", label: "Mis repartos", to: "/mis-repartos", title: "Mis repartos", courierOnly: true },
   { id: "menu", label: "Mi menú", to: "/menu", title: "Mi menú", permission: "menu.view" },
   { id: "local", label: "Mi local", to: "/local", title: "Mi local", permission: "store.view" },
@@ -36,9 +44,9 @@ export const NAV_ITEMS: readonly NavItem[] = [
     to: "/integraciones",
     title: "Integraciones",
     permission: "integrations.view",
-    isNew: true,
+    planFeature: "customers",
   },
-  { id: "stats", label: "Reportes", to: "/reportes", title: "Reportes", pro: true, permission: "stats.view" },
+  { id: "stats", label: "Reportes", to: "/reportes", title: "Reportes", planFeature: "reports", permission: "stats.view" },
   { id: "plan", label: "Plan y pagos", to: "/plan", title: "Plan y pagos", ownerOnly: true },
 ];
 
@@ -66,6 +74,12 @@ export function activeNavItem(pathname: string): NavItem | null {
     NAV_ITEMS.find((item) => (item.to === "/" ? path === "/" : path === item.to || path.startsWith(`${item.to}/`))) ??
     null
   );
+}
+
+/** The plan that unlocks `item` when `plan` lacks its feature (the nav pill), or `null` when nothing is locked. */
+export function navPlanLock(item: NavItem, plan: string): PlanId | null {
+  if (!item.planFeature || planHas(plan, item.planFeature)) return null;
+  return requiredPlanFor(item.planFeature);
 }
 
 export const documentTitle = (section: string) => `${section} · Sale Comanda`;

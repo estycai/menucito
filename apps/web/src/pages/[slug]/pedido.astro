@@ -3,7 +3,7 @@ import { OrderDetail } from "../../components/OrderDetail";
 import MenuProblem from "../../components/MenuProblem.astro";
 import Layout from "../../layouts/Layout.astro";
 import { toCatalog } from "../../lib/catalog";
-import { DEFAULT_API_URL, assetUrl, resolveMenu, responseFor } from "../../lib/menu";
+import { DEFAULT_API_URL, assetUrl, resolveMenu, responseFor, storeWhatsapp } from "../../lib/menu";
 
 // Same data path as the menu page (fetch, 404, 503, redirect), so the two cannot drift.
 export const prerender = false;
@@ -55,6 +55,9 @@ const menu = result.status === "ok" ? result.menu : null;
           location={menu.restaurant.location}
           paymentMethods={menu.restaurant.paymentMethods}
           apiUrl={apiUrl}
+          storeName={menu.restaurant.name}
+          whatsapp={storeWhatsapp(menu)}
+          ordersLimitReached={menu.ordersLimitReached ?? false}
         />
       </main>
     </Layout>

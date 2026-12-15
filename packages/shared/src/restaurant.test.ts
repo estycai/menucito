@@ -92,7 +92,7 @@ describe("normalizeArWhatsapp", () => {
 });
 
 describe("changePlanSchema", () => {
-  it.each(["basic", "pro"])("accepts %s", (plan) => {
+  it.each(["free", "basic", "pro"])("accepts %s", (plan) => {
     expect(changePlanSchema.parse({ plan })).toEqual({ plan });
   });
 

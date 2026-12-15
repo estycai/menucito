@@ -6,6 +6,7 @@ import { RestaurantAvatar } from "@/components/RestaurantAvatar";
 import { ProBadge } from "@/components/ProBadge";
 import { Badge } from "@/components/ui/badge";
 import { activeNavItem, canSeeNavItem, visibleNavItems } from "@/lib/nav";
+import { PLAN_SWITCH_ENABLED } from "@/lib/config";
 import { addLocaleAction } from "@/lib/plans";
 import { publicMenuUrl, resetCacheForLocaleSwitch } from "@/lib/restaurant";
 import { cn } from "@/lib/utils";
@@ -51,6 +52,8 @@ export function LocaleSwitcher({ restaurant, variant, onSwitch }: LocaleSwitcher
 
   const interactive = restaurant.locales.length >= 2 || restaurant.isOwner;
   const addAction = addLocaleAction(restaurant.account);
+  // Extra locales are charged from 21c on; until then only the test-only plan switch allows them.
+  const addDisabled = addAction === "contact" || (addAction === "extra" && !PLAN_SWITCH_ENABLED);
   const { used, max } = restaurant.account.localesUsage;
 
   useEffect(() => {
@@ -192,7 +195,7 @@ export function LocaleSwitcher({ restaurant, variant, onSwitch }: LocaleSwitcher
               <button
                 type="button"
                 role="menuitem"
-                disabled={addAction === "contact"}
+                disabled={addDisabled}
                 onClick={() => {
                   setOpen(false);
                   if (addAction === "upgrade") navigate("/plan");
@@ -203,6 +206,9 @@ export function LocaleSwitcher({ restaurant, variant, onSwitch }: LocaleSwitcher
                 <span aria-hidden="true">+</span>
                 Agregar local
                 {addAction === "upgrade" && <ProBadge />}
+                {addAction === "extra" && !PLAN_SWITCH_ENABLED && (
+                  <span className="text-[11px] font-normal text-muted">Disponible pronto</span>
+                )}
               </button>
               <p className="m-0 px-3 pt-1 pb-1 text-[11px] text-muted">
                 {addAction === "contact" && "Escribinos para sumar más locales. "}
@@ -213,7 +219,9 @@ export function LocaleSwitcher({ restaurant, variant, onSwitch }: LocaleSwitcher
         </div>
       )}
 
-      {adding && <AddLocaleDialog onClose={() => setAdding(false)} onCreated={handleCreated} />}
+      {adding && (
+        <AddLocaleDialog extraLocale={addAction === "extra"} onClose={() => setAdding(false)} onCreated={handleCreated} />
+      )}
     </div>
   );
 }

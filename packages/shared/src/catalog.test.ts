@@ -190,17 +190,19 @@ describe("margin and variant helpers", () => {
 
 describe("planLimitsFor", () => {
   it("returns the limits of known plans", () => {
+    expect(planLimitsFor("free")).toBe(PLAN_LIMITS.free);
     expect(planLimitsFor("basic")).toBe(PLAN_LIMITS.basic);
     expect(planLimitsFor("pro")).toBe(PLAN_LIMITS.pro);
   });
 
   it("falls back to the most restrictive plan for unknown values", () => {
-    expect(planLimitsFor("enterprise")).toBe(PLAN_LIMITS.basic);
-    expect(planLimitsFor("")).toBe(PLAN_LIMITS.basic);
+    expect(planLimitsFor("enterprise")).toBe(PLAN_LIMITS.free);
+    expect(planLimitsFor("")).toBe(PLAN_LIMITS.free);
   });
 
-  it("limits products on Basic only", () => {
-    expect(PLAN_LIMITS.basic.maxProducts).toBeGreaterThan(0);
+  it("limits products on Gratis and Común only", () => {
+    expect(PLAN_LIMITS.free.maxProducts).toBe(15);
+    expect(PLAN_LIMITS.basic.maxProducts).toBe(80);
     expect(PLAN_LIMITS.pro.maxProducts).toBeNull();
   });
 

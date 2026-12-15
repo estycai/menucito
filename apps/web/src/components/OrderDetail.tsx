@@ -5,10 +5,12 @@ import {
   FULFILLMENT_LABELS,
   MAX_LINE_QUANTITY,
   ORDER_ADDRESS_MAX_LENGTH,
+  ORDER_LIMIT_MESSAGES,
   ORDER_NAME_MAX_LENGTH,
   PAYMENT_LABELS,
   TIP_PERCENTAGES,
   cartTotalCents,
+  cartWhatsappText,
   describePriceChange,
   formatArs,
   formatOrderItemName,
@@ -16,6 +18,8 @@ import {
   lineTotalCents,
   orderTotals,
   tipFromPercent,
+  whatsappManualUrl,
+  type CartLine,
   type DeliveryMode,
   type Fulfillment,
   type HoursSlot,
@@ -69,6 +73,12 @@ interface OrderDetailProps {
   location: LatLng | null;
   paymentMethods: PublicMenuPaymentMethod[];
   apiUrl: string;
+  /** Store name, for the WhatsApp fallback message. */
+  storeName: string;
+  /** Store WhatsApp digits for the fallback, or `null` when unknown. */
+  whatsapp: string | null;
+  /** The store used up its online orders of the month (spec 25): the cart goes by WhatsApp. */
+  ordersLimitReached: boolean;
 }
 
 /** The store rules the page works with: the server-rendered ones, replaced by a fresh menu after a conflict. */
@@ -120,8 +130,9 @@ const FIELD_IDS: Record<OrderFormField, string> = {
 };
 
 /** Order review, store policy validation, and submission with WhatsApp handoff. */
-export function OrderDetail({ slug, apiUrl, ...initialStore }: OrderDetailProps) {
+export function OrderDetail({ slug, apiUrl, storeName, whatsapp, ordersLimitReached, ...initialStore }: OrderDetailProps) {
   const [live, setLive] = useState<LiveStore>(initialStore);
+  const [limitReached, setLimitReached] = useState(ordersLimitReached);
   const {
     delivery,
     takeaway,
@@ -217,7 +228,11 @@ export function OrderDetail({ slug, apiUrl, ...initialStore }: OrderDetailProps)
     slug,
     apiUrl,
     cart: store,
-    onMenu: (menu) => setLive(liveStoreFromMenu(menu)),
+    onMenu: (menu) => {
+      setLive(liveStoreFromMenu(menu));
+      if (menu.ordersLimitReached) setLimitReached(true);
+    },
+    onOrderLimit: () => setLimitReached(true),
     onPaused: () => setLive((current) => ({ ...current, acceptingOrders: false })),
     onChoiceRejected: resetChoice,
     onOutOfCoverage: () => {
@@ -747,23 +762,33 @@ export function OrderDetail({ slug, apiUrl, ...initialStore }: OrderDetailProps)
           </p>
         )}
 
-        <button
-          type="submit"
-          class="primary-button"
-          disabled={submitting || !acceptingOrders || closed || quoting || (isBelowMinOrder && !outOfCoverage)}
-          aria-disabled={outOfCoverage ? "true" : undefined}
-          aria-describedby={outOfCoverage ? COVERAGE_HINT_ID : undefined}
-        >
-          {submitting
-            ? "Enviando…"
-            : !acceptingOrders
-              ? "Recepción pausada"
-              : closed
-                ? "Local cerrado"
-                : quoting
-                ? "Calculando envío…"
-                : "Enviar pedido"}
-        </button>
+        {limitReached ? (
+          <OrderByWhatsapp
+            storeName={storeName}
+            whatsapp={whatsapp}
+            lines={state.lines}
+            products={priced}
+            addonGroups={addonGroups}
+          />
+        ) : (
+          <button
+            type="submit"
+            class="primary-button"
+            disabled={submitting || !acceptingOrders || closed || quoting || (isBelowMinOrder && !outOfCoverage)}
+            aria-disabled={outOfCoverage ? "true" : undefined}
+            aria-describedby={outOfCoverage ? COVERAGE_HINT_ID : undefined}
+          >
+            {submitting
+              ? "Enviando…"
+              : !acceptingOrders
+                ? "Recepción pausada"
+                : closed
+                  ? "Local cerrado"
+                  : quoting
+                  ? "Calculando envío…"
+                  : "Enviar pedido"}
+          </button>
+        )}
         {outOfCoverage && (
           <p class="visually-hidden" id={COVERAGE_HINT_ID}>
             Tu dirección está fuera de la zona de entrega
@@ -955,5 +980,33 @@ function FieldError({ id, message }: { id: string; message: string | undefined }
     <p class="field-error" id={id} aria-live="polite">
       {message}
     </p>
+  );
+}
+
+/** "Pedí por WhatsApp": the store hit its monthly online-orders cap, so the cart goes as a message (spec 25). */
+function OrderByWhatsapp({
+  storeName,
+  whatsapp,
+  lines,
+  products,
+  addonGroups,
+}: {
+  storeName: string;
+  whatsapp: string | null;
+  lines: readonly CartLine[];
+  products: ReadonlyMap<string, CatalogProduct>;
+  addonGroups: readonly PublicAddonGroup[];
+}) {
+  return (
+    <>
+      <p class="field-error" role="alert">
+        {ORDER_LIMIT_MESSAGES.limitReached}
+      </p>
+      {whatsapp && (
+        <a class="primary-button" href={whatsappManualUrl(whatsapp, cartWhatsappText(storeName, lines, products, addonGroups))}>
+          {ORDER_LIMIT_MESSAGES.orderByWhatsapp}
+        </a>
+      )}
+    </>
   );
 }

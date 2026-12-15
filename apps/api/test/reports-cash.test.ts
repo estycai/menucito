@@ -281,7 +281,7 @@ describe("16c cash: blind close and permissions", () => {
     expect(forbidden.status).toBe(403);
     expect(await errorCode(forbidden)).toBe("FORBIDDEN");
 
-    const basic = await ownerWithRestaurant();
+    const basic = await ownerWithRestaurant({ plan: "basic" });
     const res = await basic.client.get("/api/reports/cash");
     expect(res.status).toBe(403);
     expect(await errorCode(res)).toBe("PLAN_FEATURE");

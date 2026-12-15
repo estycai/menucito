@@ -3,6 +3,8 @@ import type { PermissionKey } from "@menucito/shared";
 import { MemberInactive } from "@/components/MemberInactive";
 import { NoAccess } from "@/components/NoAccess";
 import { NoLocales } from "@/components/NoLocales";
+import { ProLock } from "@/components/ProLock";
+import { planHas, requiredPlanFor, type PlanFeature } from "@/lib/plans";
 import { useAccess } from "@/lib/access";
 import { ApiError, useActiveRestaurantId, useMyRestaurant } from "@/lib/restaurant";
 import { useSession } from "@/lib/session";
@@ -70,6 +72,20 @@ export function RequirePermission({ permission, ownerOnly = false }: { permissio
 export function RequireCourier() {
   const { access } = useAccess();
   return access?.active && access.isCourier ? <Outlet /> : <NoAccess />;
+}
+
+/**
+ * A section that needs a plan feature (spec 25): on a plan without it the section never mounts (so it fires
+ * no request the API would refuse with 403 `PLAN_FEATURE`) and shows the lock with "Ver planes".
+ */
+export function RequirePlanFeature({ feature, title, description }: { feature: PlanFeature; title: string; description: string }) {
+  const { data: restaurant } = useMyRestaurant();
+  if (!restaurant || planHas(restaurant.account.plan, feature)) return <Outlet />;
+  return (
+    <div className="mx-auto w-full max-w-[720px]">
+      <ProLock title={title} description={description} plan={requiredPlanFor(feature)} />
+    </div>
+  );
 }
 
 /** Onboarding: users who already have a restaurant go to /. Use inside `RequireAuth`. */

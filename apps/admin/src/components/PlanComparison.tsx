@@ -1,4 +1,6 @@
-import { planComparison, type ComparisonCell } from "@/lib/plans";
+import { PLAN_IDS } from "@menucito/shared";
+import { planComparison, planName, type ComparisonCell } from "@/lib/plans";
+import { cn } from "@/lib/utils";
 
 function Cell({ value, label }: { value: ComparisonCell; label: string }) {
   if (value === true) {
@@ -23,7 +25,7 @@ function Cell({ value, label }: { value: ComparisonCell; label: string }) {
   return <span>{value.text}</span>;
 }
 
-/** Table that compares Free and Premium feature by feature. */
+/** Table that compares the three plans feature by feature. */
 export function PlanComparison() {
   return (
     <section aria-labelledby="plan-compare" className="flex flex-col gap-4">
@@ -31,18 +33,17 @@ export function PlanComparison() {
         Compará los planes
       </h2>
       <div className="overflow-x-auto rounded-2xl border border-line bg-white">
-        <table className="w-full min-w-[560px] border-collapse text-left text-[15px]">
+        <table className="w-full min-w-[640px] border-collapse text-left text-[15px]">
           <thead>
             <tr className="border-b border-line">
               <th scope="col" className="px-6 py-4 text-sm font-normal text-muted">
                 Funciones
               </th>
-              <th scope="col" className="px-6 py-4 font-bold">
-                Free
-              </th>
-              <th scope="col" className="px-6 py-4 font-bold text-primary">
-                Premium
-              </th>
+              {PLAN_IDS.map((plan) => (
+                <th key={plan} scope="col" className={cn("px-6 py-4 font-bold", plan === "basic" && "text-primary")}>
+                  {planName(plan)}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -51,12 +52,11 @@ export function PlanComparison() {
                 <th scope="row" className="px-6 py-4 font-normal">
                   {row.label}
                 </th>
-                <td className="px-6 py-4">
-                  <Cell value={row.free} label={`${row.label}, Free`} />
-                </td>
-                <td className="px-6 py-4">
-                  <Cell value={row.premium} label={`${row.label}, Premium`} />
-                </td>
+                {PLAN_IDS.map((plan) => (
+                  <td key={plan} className="px-6 py-4">
+                    <Cell value={row.cells[plan]} label={`${row.label}, ${planName(plan)}`} />
+                  </td>
+                ))}
               </tr>
             ))}
           </tbody>

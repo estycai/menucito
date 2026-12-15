@@ -1,7 +1,7 @@
 import type { PublicMenu } from "@menucito/shared";
 import { describe, expect, it, vi } from "vitest";
 import { initials } from "./initials";
-import { assetUrl, resolveMenu, responseFor } from "./menu";
+import { assetUrl, resolveMenu, responseFor, storeWhatsapp } from "./menu";
 import { toCatalog } from "./catalog";
 
 const API = "http://127.0.0.1:8787";
@@ -9,6 +9,7 @@ const menu: PublicMenu = {
   restaurant: {
     name: "Lo de Marta",
     slug: "lo-de-marta",
+    whatsapp: null,
     logoUrl: null,
     delivery: true,
     takeaway: true,
@@ -27,10 +28,21 @@ const menu: PublicMenu = {
   },
   featured: null,
   categories: [],
+  ordersLimitReached: false,
+  poweredByBadge: false,
 };
 
 const respond = (status: number, body: unknown = {}) =>
   vi.fn(async () => new Response(JSON.stringify(body), { status }) as Response) as unknown as typeof fetch;
+
+describe("storeWhatsapp", () => {
+  it("reads the store number when the API publishes it", () => {
+    expect(storeWhatsapp(menu)).toBeNull();
+    expect(storeWhatsapp({ ...menu, restaurant: { ...menu.restaurant, whatsapp: "5491112345678" } })).toBe(
+      "5491112345678",
+    );
+  });
+});
 
 describe("assetUrl", () => {
   it("prefixes the API origin and tolerates a trailing slash", () => {

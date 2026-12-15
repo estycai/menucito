@@ -27,6 +27,7 @@ import {
   useMyRestaurant,
   useSlugAvailability,
 } from "@/lib/restaurant";
+import { extraLocaleConfirmText } from "@/lib/plans";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { cn } from "@/lib/utils";
 
@@ -53,7 +54,16 @@ const selectClass =
 
 type SlugStatus = { tone: "success" | "error" | "muted"; text: string } | null;
 
-export function AddLocaleDialog({ onClose, onCreated }: { onClose: () => void; onCreated?: () => void }) {
+export function AddLocaleDialog({
+  onClose,
+  onCreated,
+  extraLocale = false,
+}: {
+  onClose: () => void;
+  onCreated?: () => void;
+  /** The locale goes beyond the plan's included ones: the owner confirms the extra charge (Pro, spec 25). */
+  extraLocale?: boolean;
+}) {
   const queryClient = useQueryClient();
   const { data: currentRestaurant } = useMyRestaurant();
   const createLocale = useCreateLocale();
@@ -106,10 +116,11 @@ export function AddLocaleDialog({ onClose, onCreated }: { onClose: () => void; o
       return;
     }
 
-    const payload: CreateLocaleInput =
+    const base: CreateLocaleInput =
       copySourceId && copyItems.length > 0
         ? { ...values, copyFrom: { restaurantId: copySourceId, items: copyItems } }
         : { name: values.name, slug: values.slug, whatsapp: values.whatsapp };
+    const payload: CreateLocaleInput = extraLocale ? { ...base, addExtraLocale: true } : base;
 
     try {
       const created = await createLocale.mutateAsync(payload);
@@ -249,6 +260,13 @@ export function AddLocaleDialog({ onClose, onCreated }: { onClose: () => void; o
           </div>
         )}
 
+        {extraLocale && (
+          <Notice tone="info">
+            Este local es un local extra de tu plan Pro.{" "}
+            {extraLocaleConfirmText(currentRestaurant?.account.extraLocales ?? 0)}
+          </Notice>
+        )}
+
         {errors.root?.message && <Notice tone="error">{errors.root.message}</Notice>}
 
         <div className="flex flex-col-reverse gap-3 pt-1 sm:flex-row sm:justify-end">
@@ -256,7 +274,7 @@ export function AddLocaleDialog({ onClose, onCreated }: { onClose: () => void; o
             Cancelar
           </Button>
           <Button type="submit" disabled={isSubmitting} className="min-h-12 rounded-xl px-6 text-[15px]">
-            {isSubmitting ? "Creando…" : "Crear local"}
+            {isSubmitting ? "Creando…" : extraLocale ? "Confirmar y crear local" : "Crear local"}
           </Button>
         </div>
       </form>

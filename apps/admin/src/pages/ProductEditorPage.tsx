@@ -107,7 +107,6 @@ export function ProductEditorPage() {
       key={id ?? "new"}
       product={product.data ?? null}
       categories={catalog.data.categories}
-      productPhotos={catalog.data.usage.productPhotos}
       atLimit={catalog.data.usage.maxProducts !== null && catalog.data.usage.products >= catalog.data.usage.maxProducts}
     />
   );
@@ -130,12 +129,10 @@ function EditorShell({ title, children }: { title: string; children: ReactNode }
 function ProductForm({
   product,
   categories,
-  productPhotos,
   atLimit,
 }: {
   product: Product | null;
   categories: CategoryWithProducts[];
-  productPhotos: boolean;
   atLimit: boolean;
 }) {
   const navigate = useNavigate();
@@ -290,7 +287,6 @@ function ProductForm({
             <ProductPhotoUploader
               productId={product?.id}
               imageUrl={product?.imageUrl ?? null}
-              allowed={productPhotos}
               pending={pendingPhoto}
               onPendingChange={setPendingPhoto}
             />

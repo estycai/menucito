@@ -126,6 +126,10 @@ describe("orderFailureAction (scenarios 60 and 61)", () => {
     expect(orderFailureAction({ status: 409, code })).toEqual(action);
   });
 
+  it("maps 409 ORDER_LIMIT_REACHED to the WhatsApp fallback (spec 25)", () => {
+    expect(orderFailureAction({ status: 409, code: "ORDER_LIMIT_REACHED" })).toEqual({ kind: "orderLimit" });
+  });
+
   it("maps 422 OUT_OF_COVERAGE to the coverage popup", () => {
     expect(orderFailureAction({ status: 422, code: "OUT_OF_COVERAGE" })).toEqual({ kind: "outOfCoverage" });
   });

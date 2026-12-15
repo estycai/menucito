@@ -36,7 +36,7 @@ describe("valuesFromRestaurant", () => {
 describe("canCustomizeColors", () => {
   it("follows the plan limits", () => {
     expect(canCustomizeColors(restaurant)).toBe(true);
-    expect(canCustomizeColors({ ...restaurant, plan: "basic" })).toBe(false);
+    expect(canCustomizeColors({ ...restaurant, plan: "free" })).toBe(false);
   });
 });
 
@@ -111,7 +111,7 @@ describe("checkAppearance", () => {
   });
 
   it("never sends or validates color keys when the plan has no custom colors", () => {
-    const basic = { ...restaurant, plan: "basic", bgColor: "#FFFFFF" };
+    const basic = { ...restaurant, plan: "free", bgColor: "#FFFFFF" };
     const values = { description: "Nuevo", bgColor: "nope", primaryColor: "#1D4ED8" };
     const check = checkAppearance(basic, values, canCustomizeColors(basic));
     expect(check.changes).toEqual({ description: "Nuevo" });
@@ -136,7 +136,7 @@ describe("draftColors", () => {
   });
 
   it("uses the Sale Comanda defaults on plans without custom colors, even with colors saved", () => {
-    const basic = { ...restaurant, plan: "basic", bgColor: "#1C1917" };
+    const basic = { ...restaurant, plan: "free", bgColor: "#1C1917" };
     expect(draftColors(basic, { ...saved, bgColor: "#1C1917" }, false)).toEqual(DEFAULT_COLORS);
   });
 });
