@@ -12,6 +12,7 @@ import {
   describePriceChange,
   formatArs,
   formatOrderItemName,
+  isManualDelivery,
   lineTotalCents,
   orderTotals,
   tipFromPercent,
@@ -228,12 +229,13 @@ export function OrderDetail({ slug, apiUrl, ...initialStore }: OrderDetailProps)
 
   const subtotalCents = cartTotalCents(state.lines, priced, addonGroups);
   const zonesDelivery = storeLocation !== null && values.fulfillment === "delivery";
+  const manualZonesDelivery = zonesDelivery && deliveryAddress !== null && isManualDelivery(deliveryAddress);
   const { quote, retry: retryQuote } = useDeliveryQuote({
     apiUrl,
     slug,
-    point: deliveryAddress,
+    point: deliveryAddress && !isManualDelivery(deliveryAddress) ? deliveryAddress : null,
     subtotalCents,
-    enabled: zonesDelivery,
+    enabled: zonesDelivery && !manualZonesDelivery,
   });
 
   if (successOrder) return <OrderConfirmation response={successOrder} />;
@@ -289,8 +291,8 @@ export function OrderDetail({ slug, apiUrl, ...initialStore }: OrderDetailProps)
   const shortfall = minOrderShortfallCents(totals.subtotalCents, effectiveMinCents);
   const isBelowMinOrder = shortfall !== null;
   // Out of coverage the button only looks disabled: tapping it explains why (and offers a way out).
-  const outOfCoverage = zonesDelivery && pricing.covered === false;
-  const quoting = zonesDelivery && deliveryAddress !== null && quote.status === "loading";
+  const outOfCoverage = zonesDelivery && !manualZonesDelivery && pricing.covered === false;
+  const quoting = zonesDelivery && !manualZonesDelivery && deliveryAddress !== null && quote.status === "loading";
   // Pausing takes priority: while paused, the hours notice is not shown.
   const hoursNotice = orderHoursNotice({ slots: hours, acceptOrdersOutsideHours }, now, values.fulfillment);
   const closed = acceptingOrders && !hoursNotice.canOrder;
@@ -316,7 +318,7 @@ export function OrderDetail({ slug, apiUrl, ...initialStore }: OrderDetailProps)
       setCoverageOpen(true);
       return;
     }
-    if (zonesDelivery && quote.status === "error") {
+    if (zonesDelivery && !manualZonesDelivery && quote.status === "error") {
       retryQuote();
       return;
     }
@@ -423,7 +425,12 @@ export function OrderDetail({ slug, apiUrl, ...initialStore }: OrderDetailProps)
           <dd>{formatArs(totals.subtotalCents)}</dd>
         </div>
         {values.fulfillment === "delivery" &&
-          (zonesDelivery && pricing.covered !== true ? (
+          (manualZonesDelivery ? (
+            <div class="order-breakdown-row">
+              <dt>Envío</dt>
+              <dd>A confirmar</dd>
+            </div>
+          ) : zonesDelivery && pricing.covered !== true ? (
             <div class="order-breakdown-row">
               <dt>Envío</dt>
               <dd>{pendingShippingText(deliveryAddress !== null, quote)}</dd>
@@ -834,7 +841,11 @@ function DeliveryAddressField({ address, quote, error, onEdit, onRetryQuote }: D
             <strong class="address-card-main">{lines.main}</strong>
             {secondary && <span class="address-card-secondary">{secondary}</span>}
             {address?.unit && <span class="address-card-secondary">{address.unit}</span>}
-            <CoverageBadge quote={quote} onRetry={onRetryQuote} />
+            {address && isManualDelivery(address) ? (
+              <span class="coverage-badge">Envío a confirmar por WhatsApp</span>
+            ) : (
+              <CoverageBadge quote={quote} onRetry={onRetryQuote} />
+            )}
           </span>
         ) : (
           <span class="address-card-text">

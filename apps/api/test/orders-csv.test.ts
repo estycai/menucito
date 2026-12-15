@@ -18,6 +18,7 @@ function order(overrides: Partial<OrderDetail> = {}): OrderDetail {
     source: "web",
     deliveryAddress: null,
     deliveryLocation: null,
+    deliveryFeePending: false,
     notes: null,
     subtotalCents: 900_000,
     shippingCents: 0,

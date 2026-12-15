@@ -390,6 +390,14 @@ For production add the production origin and redirect URI (`https://<your-domain
 
 Limitation: without a verified domain, Resend only lets you send from `onboarding@resend.dev` and only to the email address of your own Resend account. To email other recipients, add and verify a domain in **Domains** and use an address on it as `EMAIL_FROM`.
 
+## Google Maps (cuotas y alertas)
+
+Checklist manual en Google Cloud Console antes de pasar a producción:
+
+- **Key del servidor (`GOOGLE_MAPS_SERVER_KEY`)**: restringida a Places API (New) y Geocoding API (y por IP si aplica), con cuota diaria con techo (por ejemplo, 2.000 solicitudes/día en cada una).
+- **Key del navegador (`PUBLIC_GOOGLE_MAPS_KEY` / `VITE_GOOGLE_MAPS_KEY`)**: restringida a Maps JavaScript API y por HTTP referrer (dominios de la web y del admin), con cuota diaria con techo (por ejemplo, 1.000 cargas/día).
+- **Alerta de presupuesto en Billing**: USD 10 por mes, con avisos al 50%, 90% y 100%.
+
 ## Notes
 
 - Sign up with an already registered email returns an explicit "email already in use" error (product requirement). Better Auth normally hides this when email verification is required (anti-enumeration), so this is a deliberate trade-off implemented in a `before` hook in `apps/api/src/auth.ts`.

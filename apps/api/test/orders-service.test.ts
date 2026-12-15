@@ -58,6 +58,7 @@ const storedOrder: OrderDetail = {
   source: "web",
   deliveryAddress: null,
   deliveryLocation: null,
+  deliveryFeePending: false,
   notes: null,
   subtotalCents: 100_000,
   shippingCents: 0,

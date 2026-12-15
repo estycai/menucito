@@ -294,6 +294,10 @@ describe("createRateLimiter", () => {
         rows.set(key, { windowStart, count });
         return count;
       },
+      async read(key, windowStart) {
+        const row = rows.get(key);
+        return row && row.windowStart === windowStart ? row.count : 0;
+      },
     };
   }
 

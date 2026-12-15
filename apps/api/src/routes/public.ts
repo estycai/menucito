@@ -14,7 +14,7 @@ import { publicDeliveryServiceFor } from "../services/delivery";
 import { publicOrdersServiceFor } from "../services/orders";
 import { publicPlacesServiceFor } from "../services/places";
 import { publicMenuServiceFor } from "../services/public-menu";
-import { placesRateLimiterFor } from "../services/rate-limit";
+import { placesDailyLimiterFor, placesRateLimiterFor } from "../services/rate-limit";
 import { domainErrorHandler, errorResponse, orderBodyLimit, parseJsonBody, parseQuery } from "./http";
 
 /** Public menus change when the owner edits them, so keep the cache short. */
@@ -25,8 +25,10 @@ const MENU_CACHE = "public, max-age=60";
  * in. Cloudflare sets `cf-connecting-ip`; without it (local tools) all callers share one bucket.
  */
 const placesRateLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const slug = c.req.param("slug") ?? "";
   const ip = c.req.header("cf-connecting-ip") ?? "unknown";
-  await placesRateLimiterFor(c.env.DB).consume(`places:${c.req.param("slug")}:${ip}`);
+  await placesRateLimiterFor(c.env.DB).consume(`places:${slug}:${ip}`);
+  await placesDailyLimiterFor(c.env.DB).consume(slug);
   await next();
 };
 

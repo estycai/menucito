@@ -155,6 +155,8 @@ export const PLACE_ID_MAX_LENGTH = 300;
 /** Largest zone list a store can save at once. */
 export const MAX_DELIVERY_ZONES = 20;
 export const PLACE_QUERY_MAX_LENGTH = 200;
+/** Daily cap of public Google Places/Geocoding calls per restaurant (Argentina calendar day). */
+export const PLACES_DAILY_LIMIT_PER_RESTAURANT = 1000;
 
 export const LOCATION_MESSAGES = {
   addressTooLong: `La dirección puede tener hasta ${ADDRESS_MAX_LENGTH} caracteres`,
@@ -301,19 +303,7 @@ export const DELIVERY_ADDRESS_MESSAGES = {
   subtotalInvalid: "El subtotal debe ser un número entero no negativo",
 } as const;
 
-/**
- * The geocoded delivery address of an order (stores in `zones` mode): where to deliver, as the diner
- * confirmed it on the map, plus the details the courier needs. `formattedAddress` is what the order
- * shows as its address.
- */
-export const orderDeliverySchema = z.object({
-  placeId: z
-    .string(LOCATION_MESSAGES.placeIdInvalid)
-    .regex(/^[A-Za-z0-9_-]{1,300}$/, LOCATION_MESSAGES.placeIdInvalid)
-    .nullish()
-    .transform((value) => value ?? null),
-  lat: latSchema,
-  lng: lngSchema,
+const orderDeliveryCommon = {
   formattedAddress: z
     .string(DELIVERY_ADDRESS_MESSAGES.addressRequired)
     .trim()
@@ -326,9 +316,50 @@ export const orderDeliverySchema = z.object({
     .enum(ADDRESS_LABELS, DELIVERY_ADDRESS_MESSAGES.labelInvalid)
     .nullish()
     .transform((value) => value ?? null),
+};
+
+const geocodedOrderDeliverySchema = z.object({
+  manual: z.literal(false).optional(),
+  placeId: z
+    .string(LOCATION_MESSAGES.placeIdInvalid)
+    .regex(/^[A-Za-z0-9_-]{1,300}$/, LOCATION_MESSAGES.placeIdInvalid)
+    .nullish()
+    .transform((value) => value ?? null),
+  lat: latSchema,
+  lng: lngSchema,
+  ...orderDeliveryCommon,
 });
 
+const manualOrderDeliverySchema = z.object({
+  manual: z.literal(true),
+  placeId: z
+    .null()
+    .optional()
+    .transform(() => null),
+  lat: z
+    .null()
+    .optional()
+    .transform(() => null),
+  lng: z
+    .null()
+    .optional()
+    .transform(() => null),
+  ...orderDeliveryCommon,
+});
+
+/**
+ * The delivery address of an order (stores in `zones` mode): either geocoded with coordinates,
+ * or typed manually (`manual: true`, no coordinates) when the restaurant reached its daily Places limit.
+ */
+export const orderDeliverySchema = z.union([manualOrderDeliverySchema, geocodedOrderDeliverySchema]);
+
+export type GeocodedOrderDelivery = z.output<typeof geocodedOrderDeliverySchema>;
+export type ManualOrderDelivery = z.output<typeof manualOrderDeliverySchema>;
 export type OrderDelivery = z.output<typeof orderDeliverySchema>;
+
+export function isManualDelivery(delivery: OrderDelivery): delivery is ManualOrderDelivery {
+  return delivery.manual === true;
+}
 
 /** Query of `GET /api/public/menus/:slug/places/reverse`: the point under the map pin. */
 export const reverseGeocodeQuerySchema = z.object({

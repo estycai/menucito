@@ -1,0 +1,1 @@
+ALTER TABLE `orders` ADD `delivery_fee_pending` integer DEFAULT false NOT NULL;

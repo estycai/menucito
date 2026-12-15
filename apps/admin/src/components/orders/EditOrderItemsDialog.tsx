@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   MAX_LINE_QUANTITY,
+  MAX_MONEY_CENTS,
   displayPriceCents,
   formatArs,
   type EditOrderItemsRequest,
@@ -55,6 +56,7 @@ export function EditOrderItemsDialog({ order, onClose }: { order: OrderDetail; o
 
   const [lines, setLines] = useState<EditLine[]>(() => linesFromOrder(order));
   const [splitMethod, setSplitMethod] = useState<"cash" | "transfer">("cash");
+  const [shippingPesos, setShippingPesos] = useState("");
   const [search, setSearch] = useState("");
   const [productDialog, setProductDialog] = useState<PublicMenuProduct | null>(null);
   const [lineError, setLineError] = useState<string | null>(null);
@@ -67,17 +69,32 @@ export function EditOrderItemsDialog({ order, onClose }: { order: OrderDetail; o
   }, []);
   useScrollLock();
 
-  const changed = editLinesChanged(order, lines);
+  const showShippingInput = order.fulfillment === "delivery" && order.deliveryFeePending;
+  const trimmedShipping = shippingPesos.trim();
+  const parsedShipping =
+    showShippingInput && trimmedShipping !== ""
+      ? /^\d+$/.test(trimmedShipping)
+        ? Number(trimmedShipping) * 100
+        : NaN
+      : undefined;
+  const shippingError =
+    parsedShipping !== undefined && (!Number.isFinite(parsedShipping) || parsedShipping > MAX_MONEY_CENTS)
+      ? "Ingresá un monto entero en pesos (hasta $1.000.000)"
+      : null;
+  const shippingCents = shippingError ? undefined : parsedShipping;
+
+  const changed = editLinesChanged(order, lines) || shippingCents !== undefined;
   const request: EditOrderItemsRequest | null = useMemo(
     () =>
-      changed && lines.length > 0
+      changed && !shippingError && lines.length > 0
         ? {
             items: editRequestItems(lines),
             expectedUpdatedAt: order.updatedAt,
             ...(order.paymentMethod === "split" ? { splitDifferenceMethod: splitMethod } : {}),
+            ...(shippingCents !== undefined ? { shippingCents } : {}),
           }
         : null,
-    [changed, lines, order.updatedAt, order.paymentMethod, splitMethod],
+    [changed, shippingError, lines, order.updatedAt, order.paymentMethod, splitMethod, shippingCents],
   );
   const [debounced, setDebounced] = useState(request);
   useEffect(() => {
@@ -285,6 +302,30 @@ export function EditOrderItemsDialog({ order, onClose }: { order: OrderDetail; o
                     ))}
                   </div>
                 </fieldset>
+              )}
+
+              {showShippingInput && (
+                <div className="flex flex-col gap-1.5 rounded-xl border border-warning/40 bg-warning/5 p-3">
+                  <label htmlFor="edit-order-shipping" className="text-xs font-bold text-ink">
+                    Costo de envío (pesos)
+                  </label>
+                  <Input
+                    id="edit-order-shipping"
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="Ej: 1500 (o 0 si es gratis)"
+                    value={shippingPesos}
+                    onChange={(event) => setShippingPesos(event.target.value)}
+                    autoComplete="off"
+                  />
+                  {shippingError ? (
+                    <span className="text-xs font-semibold text-danger">{shippingError}</span>
+                  ) : (
+                    <span className="text-xs text-muted">
+                      Al guardar el costo de envío, el pedido deja de mostrarse como &ldquo;Envío a confirmar&rdquo;.
+                    </span>
+                  )}
+                </div>
               )}
 
               <EditTotals order={order} summary={summary} pendingSubtotal={editLinesSubtotal(lines)} changed={changed} />

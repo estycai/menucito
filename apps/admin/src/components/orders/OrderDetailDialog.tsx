@@ -208,6 +208,11 @@ export function OrderDetailDialog({ orderId, onClose }: { orderId: string; onClo
               <Badge tone="subtle" size="md">
                 {FULFILLMENT_LABELS[order.fulfillment]} · {PAYMENT_LABELS[order.paymentMethod]}
               </Badge>
+              {order.deliveryFeePending && (
+                <Badge tone="warning" size="md">
+                  Envío a confirmar · dirección manual
+                </Badge>
+              )}
             </div>
 
             {orderCashNote(order) && <p className="m-0 text-xs text-muted">{orderCashNote(order)}</p>}
@@ -322,7 +327,7 @@ export function OrderDetailDialog({ orderId, onClose }: { orderId: string; onClo
                   onClick={() => setShowEditItems(true)}
                   className="min-h-11 w-full text-sm font-bold"
                 >
-                  Editar productos
+                  {order.deliveryFeePending ? "Editar pedido / cargar envío" : "Editar productos"}
                 </Button>
               )}
 
@@ -593,7 +598,9 @@ function OrderTotals({ order }: { order: OrderDetail }) {
       {order.fulfillment === "delivery" && (
         <div className="flex justify-between text-muted">
           <span>Envío</span>
-          <span>{order.shippingCents > 0 ? formatArs(order.shippingCents) : "Gratis"}</span>
+          <span>
+            {order.deliveryFeePending ? "A confirmar" : order.shippingCents > 0 ? formatArs(order.shippingCents) : "Gratis"}
+          </span>
         </div>
       )}
       {order.tipCents > 0 && (

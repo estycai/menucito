@@ -2,16 +2,21 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import {
   ADDRESS_LABELS,
   ADDRESS_LABEL_TEXT,
+  ADDRESS_MAX_LENGTH,
   BETWEEN_STREETS_MAX_LENGTH,
   DELIVERY_UNIT_MAX_LENGTH,
+  LOCALITY_MAX_LENGTH,
   LOCATION_MESSAGES,
   PLACE_QUERY_MAX_LENGTH,
+  isManualDelivery,
   type AddressLabel,
   type LatLng,
   type OrderDelivery,
   type PlaceResult,
   type PlaceSuggestion,
 } from "@menucito/shared";
+import { readAddress, writeAddress } from "../lib/address-store";
+import { browserStorage } from "../lib/cart-store";
 import {
   ADDRESS_SEARCH_MESSAGES,
   addressLines,
@@ -21,6 +26,7 @@ import {
   reversePlace,
   sameSpot,
   searchPlaces,
+  toManualOrderDelivery,
   toOrderDelivery,
 } from "../lib/delivery-address";
 import { newToken } from "../lib/order-attempt";
@@ -45,10 +51,11 @@ interface AddressDialogProps {
 
 /**
  * - `search`: street and number, then up to 5 Google results;
- * - `map`: drag the map under a fixed pin when the address is not found;
- * - `details`: the chosen address plus label, cross streets and floor.
+ * - `map`: drag the map under a fixed pin to locate or refine the address;
+ * - `details`: the chosen address plus label, cross streets and floor;
+ * - `manual`: fallback when the store reached its daily Places limit (fee confirmed via WhatsApp).
  */
-type View = "search" | "map" | "details";
+type View = "search" | "map" | "details" | "manual";
 
 type PinState =
   | { status: "idle" }
@@ -58,9 +65,29 @@ type PinState =
 
 const TITLES: Record<View, string> = {
   search: "Dirección de entrega",
-  map: "Ubicá tu dirección en el mapa",
+  map: "Mové el mapa hasta tu puerta",
   details: "Tu dirección",
+  manual: "Escribí tu dirección",
 };
+
+function placeFromDelivery(delivery: OrderDelivery | null): PlaceResult | null {
+  if (!delivery || isManualDelivery(delivery)) return null;
+  return {
+    placeId: delivery.placeId ?? "",
+    formattedAddress: delivery.formattedAddress,
+    locality: delivery.locality,
+    lat: delivery.lat,
+    lng: delivery.lng,
+  };
+}
+
+function manualStreetFromDelivery(delivery: OrderDelivery | null): string {
+  if (!delivery || !isManualDelivery(delivery)) return "";
+  if (delivery.locality && delivery.formattedAddress.endsWith(`, ${delivery.locality}`)) {
+    return delivery.formattedAddress.slice(0, -delivery.locality.length - 2);
+  }
+  return delivery.formattedAddress;
+}
 
 /**
  * Address picker of stores in `zones` mode, on a native modal `<dialog>` (like the ingredient sheet).
@@ -73,22 +100,34 @@ export function AddressDialog({ apiUrl, slug, origin, initial, subtotalCents, on
   const session = useRef(newToken());
   useModalDialog(dialogRef);
 
-  const [view, setView] = useState<View>("search");
+  const [starting] = useState<OrderDelivery | null>(() => initial ?? readAddress(browserStorage()));
+  const initialPlace = placeFromDelivery(starting);
+
+  const [view, setView] = useState<View>(() =>
+    starting ? (isManualDelivery(starting) ? "manual" : "details") : "search",
+  );
+  const [mapReturnView, setMapReturnView] = useState<"search" | "details">("search");
   const [query, setQuery] = useState("");
   const [searchedQuery, setSearchedQuery] = useState("");
   const [results, setResults] = useState<PlaceSuggestion[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [searchError, setSearchError] = useState("");
 
-  const [place, setPlace] = useState<PlaceResult | null>(null);
+  const [place, setPlace] = useState<PlaceResult | null>(initialPlace);
   const [pin, setPin] = useState<PinState>({ status: "idle" });
   const [mapFailed, setMapFailed] = useState(false);
   const lastReversed = useRef<LatLng | null>(null);
   const reverseSeq = useRef(0);
 
-  const [label, setLabel] = useState<AddressLabel | null>(initial?.label ?? null);
-  const [betweenStreets, setBetweenStreets] = useState(initial?.betweenStreets ?? "");
-  const [unit, setUnit] = useState(initial?.unit ?? "");
+  const [label, setLabel] = useState<AddressLabel | null>(starting?.label ?? null);
+  const [betweenStreets, setBetweenStreets] = useState(starting?.betweenStreets ?? "");
+  const [unit, setUnit] = useState(starting?.unit ?? "");
+
+  const [manualStreet, setManualStreet] = useState(() => manualStreetFromDelivery(starting));
+  const [manualLocality, setManualLocality] = useState(() =>
+    starting && isManualDelivery(starting) ? (starting.locality ?? "") : "",
+  );
+  const [manualError, setManualError] = useState<{ street?: string; locality?: string }>({});
 
   // Coverage of the chosen address, known before confirming it: out of coverage it cannot be confirmed.
   const { quote, retry: retryQuote } = useDeliveryQuote({
@@ -100,12 +139,14 @@ export function AddressDialog({ apiUrl, slug, origin, initial, subtotalCents, on
   });
   const outOfCoverage = quote.status === "ready" && !quote.quote.covered;
 
-  // Each view announces itself: focus moves to its title (the first render keeps the browser's focus
-  // on the search input).
+  // Each view announces itself: focus moves to its title. On open, `showModal()` focuses the first
+  // focusable element (the close button), so a dialog that opens on `search` moves focus to its input.
+  const queryRef = useRef<HTMLInputElement>(null);
   const firstRender = useRef(true);
   useEffect(() => {
     if (firstRender.current) {
       firstRender.current = false;
+      if (view === "search") queryRef.current?.focus();
       return;
     }
     titleRef.current?.focus();
@@ -114,6 +155,12 @@ export function AddressDialog({ apiUrl, slug, origin, initial, subtotalCents, on
   const close = () => {
     dialogRef.current?.close();
     onClose();
+  };
+
+  const enterManual = (prefillStreet = "") => {
+    if (prefillStreet && !manualStreet.trim()) setManualStreet(prefillStreet);
+    setManualError({});
+    setView("manual");
   };
 
   const search = async (event: Event) => {
@@ -128,6 +175,10 @@ export function AddressDialog({ apiUrl, slug, origin, initial, subtotalCents, on
     const result = await searchPlaces(apiUrl, slug, text, session.current);
     setBusy(false);
     if (!result.ok) {
+      if (result.code === "PLACES_DAILY_LIMIT") {
+        enterManual(text);
+        return;
+      }
       setResults(null);
       setSearchError(addressSearchErrorMessage(result.code));
       return;
@@ -142,6 +193,10 @@ export function AddressDialog({ apiUrl, slug, origin, initial, subtotalCents, on
     const result = await getPlace(apiUrl, slug, suggestion.placeId, session.current);
     setBusy(false);
     if (!result.ok) {
+      if (result.code === "PLACES_DAILY_LIMIT") {
+        enterManual(suggestion.mainText);
+        return;
+      }
       setSearchError(addressSearchErrorMessage(result.code));
       return;
     }
@@ -160,7 +215,9 @@ export function AddressDialog({ apiUrl, slug, origin, initial, subtotalCents, on
     // Only the answer for the latest map position counts.
     if (seq !== reverseSeq.current) return;
     if (result.ok) setPin({ status: "ready", place: result.data });
-    else {
+    else if (result.code === "PLACES_DAILY_LIMIT") {
+      enterManual(query.trim());
+    } else {
       setPin({
         status: "error",
         message: result.code === "PLACE_NOT_FOUND" ? ADDRESS_SEARCH_MESSAGES.pinNotFound : addressSearchErrorMessage(result.code),
@@ -168,9 +225,16 @@ export function AddressDialog({ apiUrl, slug, origin, initial, subtotalCents, on
     }
   };
 
-  const openMap = () => {
-    lastReversed.current = null;
-    setPin({ status: "idle" });
+  const openMap = (from: "search" | "details") => {
+    setMapReturnView(from);
+    if (from === "details" && place) {
+      // Already resolved at this spot: avoid a redundant reverse call until the diner drags the map.
+      lastReversed.current = { lat: place.lat, lng: place.lng };
+      setPin({ status: "ready", place });
+    } else {
+      lastReversed.current = null;
+      setPin({ status: "idle" });
+    }
     setMapFailed(false);
     setView("map");
   };
@@ -183,11 +247,29 @@ export function AddressDialog({ apiUrl, slug, origin, initial, subtotalCents, on
 
   const confirm = () => {
     if (!place || outOfCoverage) return;
-    onConfirm(toOrderDelivery(place, { label, betweenStreets, unit }));
+    const delivery = toOrderDelivery(place, { label, betweenStreets, unit });
+    writeAddress(browserStorage(), delivery);
+    onConfirm(delivery);
     close();
   };
 
-  const mapCenter: LatLng = place ?? initial ?? origin;
+  const confirmManual = (event: Event) => {
+    event.preventDefault();
+    const street = manualStreet.trim();
+    const locality = manualLocality.trim();
+    const nextError: { street?: string; locality?: string } = {};
+    if (!street) nextError.street = "Ingresá la calle y el número";
+    if (!locality) nextError.locality = "Ingresá la localidad o barrio";
+    if (nextError.street || nextError.locality) {
+      setManualError(nextError);
+      return;
+    }
+    onConfirm(toManualOrderDelivery({ street, locality, betweenStreets, unit }));
+    close();
+  };
+
+  const startingPoint = starting && !isManualDelivery(starting) ? starting : null;
+  const mapCenter: LatLng = place ?? startingPoint ?? origin;
   const titleId = "address-dialog-title";
 
   const backdropClose = useBackdropClose(close);
@@ -215,6 +297,7 @@ export function AddressDialog({ apiUrl, slug, origin, initial, subtotalCents, on
               <div class="field">
                 <label for="address-query">Calle y número</label>
                 <input
+                  ref={queryRef}
                   id="address-query"
                   type="text"
                   autoComplete="street-address"
@@ -258,7 +341,7 @@ export function AddressDialog({ apiUrl, slug, origin, initial, subtotalCents, on
               </div>
             )}
 
-            <button type="button" class="link-button address-map-link" onClick={openMap}>
+            <button type="button" class="link-button address-map-link" onClick={() => openMap("search")}>
               ¿No encontrás tu dirección? Ubicala en el mapa
             </button>
           </>
@@ -288,10 +371,10 @@ export function AddressDialog({ apiUrl, slug, origin, initial, subtotalCents, on
             )}
 
             <button type="button" class="primary-button" disabled={pin.status !== "ready"} onClick={confirmPin}>
-              Confirmar ubicación
+              Usar esta ubicación
             </button>
-            <button type="button" class="secondary-button" onClick={() => setView("search")}>
-              Volver a buscar
+            <button type="button" class="secondary-button" onClick={() => setView(mapReturnView)}>
+              Volver
             </button>
           </>
         )}
@@ -310,6 +393,13 @@ export function AddressDialog({ apiUrl, slug, origin, initial, subtotalCents, on
               </button>
             </div>
             <AddressCoverage status={quote.status} covered={!outOfCoverage} onRetry={retryQuote} />
+
+            <div class="field">
+              <button type="button" class="secondary-button" onClick={() => openMap("details")}>
+                Ajustar ubicación en el mapa
+              </button>
+              <p class="field-help">Opcional, si el pin no cae justo en tu casa</p>
+            </div>
 
             <fieldset class="field">
               <legend>Etiqueta (opcional)</legend>
@@ -360,6 +450,88 @@ export function AddressDialog({ apiUrl, slug, origin, initial, subtotalCents, on
               </button>
             )}
           </>
+        )}
+
+        {view === "manual" && (
+          <form class="address-search" noValidate onSubmit={confirmManual}>
+            <p class="inline-notice" role="status">
+              El local te confirma el costo del envío por WhatsApp.
+            </p>
+
+            <div class="field">
+              <label for="address-manual-street">Calle y número</label>
+              <input
+                id="address-manual-street"
+                type="text"
+                autoComplete="street-address"
+                maxLength={ADDRESS_MAX_LENGTH}
+                value={manualStreet}
+                required
+                aria-required="true"
+                aria-invalid={manualError.street ? "true" : undefined}
+                aria-describedby={manualError.street ? "address-manual-street-error" : undefined}
+                onInput={(event) => {
+                  setManualStreet(event.currentTarget.value);
+                  if (manualError.street) setManualError((prev) => ({ ...prev, street: undefined }));
+                }}
+              />
+              {manualError.street && (
+                <p class="field-error" id="address-manual-street-error" aria-live="polite">
+                  {manualError.street}
+                </p>
+              )}
+            </div>
+
+            <div class="field">
+              <label for="address-manual-locality">Localidad / barrio</label>
+              <input
+                id="address-manual-locality"
+                type="text"
+                autoComplete="address-level2"
+                maxLength={LOCALITY_MAX_LENGTH}
+                value={manualLocality}
+                required
+                aria-required="true"
+                aria-invalid={manualError.locality ? "true" : undefined}
+                aria-describedby={manualError.locality ? "address-manual-locality-error" : undefined}
+                onInput={(event) => {
+                  setManualLocality(event.currentTarget.value);
+                  if (manualError.locality) setManualError((prev) => ({ ...prev, locality: undefined }));
+                }}
+              />
+              {manualError.locality && (
+                <p class="field-error" id="address-manual-locality-error" aria-live="polite">
+                  {manualError.locality}
+                </p>
+              )}
+            </div>
+
+            <div class="field">
+              <label for="address-manual-between">¿Entre qué calles?</label>
+              <input
+                id="address-manual-between"
+                type="text"
+                maxLength={BETWEEN_STREETS_MAX_LENGTH}
+                value={betweenStreets}
+                onInput={(event) => setBetweenStreets(event.currentTarget.value)}
+              />
+            </div>
+
+            <div class="field">
+              <label for="address-manual-unit">Piso, depto o aclaración</label>
+              <input
+                id="address-manual-unit"
+                type="text"
+                maxLength={DELIVERY_UNIT_MAX_LENGTH}
+                value={unit}
+                onInput={(event) => setUnit(event.currentTarget.value)}
+              />
+            </div>
+
+            <button type="submit" class="primary-button">
+              Confirmar dirección
+            </button>
+          </form>
         )}
       </div>
     </dialog>

@@ -9,6 +9,7 @@ import { QueryError } from "@/components/QueryError";
 import { OrderCard } from "@/components/orders/OrderCard";
 import { OrderStatusBadge } from "@/components/orders/OrderStatusBadge";
 import { PaymentStatusBadge } from "@/components/orders/PaymentStatusBadge";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ORDERS_UI_MESSAGES } from "@/lib/orders-messages";
 
@@ -96,7 +97,12 @@ export function HistoryOrdersTable({
                 <td className="px-4 py-3.5 font-extrabold text-ink">#{order.number}</td>
                 <td className="px-4 py-3.5 text-muted">{formatLocalDateTime(order.createdAt)}</td>
                 <td className="px-4 py-3.5 font-semibold text-ink">{order.customerName}</td>
-                <td className="px-4 py-3.5 text-muted">{FULFILLMENT_LABELS[order.fulfillment]}</td>
+                <td className="px-4 py-3.5 text-muted">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span>{FULFILLMENT_LABELS[order.fulfillment]}</span>
+                    {order.deliveryFeePending && <Badge tone="warning">Envío a confirmar · dirección manual</Badge>}
+                  </div>
+                </td>
                 <td className="px-4 py-3.5 text-muted">{PAYMENT_LABELS[order.paymentMethod]}</td>
                 <td className="px-4 py-3.5 font-bold text-ink">{formatArs(order.totalCents)}</td>
                 <td className="px-4 py-3.5">

@@ -517,6 +517,8 @@ export const orders = sqliteTable(
     deliveryZoneId: text("delivery_zone_id").references(() => deliveryZones.id, { onDelete: "set null" }),
     deliveryZoneName: text("delivery_zone_name"),
     deliveryDistanceM: integer("delivery_distance_m"),
+    // True when the diner fell back to a manual address after the restaurant hit the daily Places limit.
+    deliveryFeePending: integer("delivery_fee_pending", { mode: "boolean" }).notNull().default(false),
     notes: text("notes"),
     subtotalCents: integer("subtotal_cents").notNull(),
     shippingCents: integer("shipping_cents").notNull(),

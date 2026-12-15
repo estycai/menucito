@@ -197,6 +197,28 @@ export function toOrderDelivery(place: PlaceResult, details: AddressDetailsInput
   };
 }
 
+/** Manual delivery address used when the store reached its daily Places limit (no coordinates). */
+export function toManualOrderDelivery(input: {
+  street: string;
+  locality: string;
+  betweenStreets: string;
+  unit: string;
+}): OrderDelivery {
+  const street = input.street.trim();
+  const locality = input.locality.trim();
+  return {
+    manual: true,
+    placeId: null,
+    lat: null,
+    lng: null,
+    formattedAddress: `${street}, ${locality}`,
+    locality,
+    unit: input.unit.trim() || null,
+    betweenStreets: input.betweenStreets.trim() || null,
+    label: null,
+  };
+}
+
 /** Whether two points are the same spot for the address search (about a meter apart at most). */
 export function sameSpot(a: LatLng | null, b: LatLng): boolean {
   return a !== null && Math.abs(a.lat - b.lat) < 1e-5 && Math.abs(a.lng - b.lng) < 1e-5;

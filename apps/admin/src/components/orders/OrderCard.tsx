@@ -49,6 +49,7 @@ export function OrderCardContent({ order, showStatus = false }: { order: OrderSu
       <div className="flex flex-wrap items-center gap-1.5">
         <OrderSourceBadge source={order.source} />
         <Badge tone="subtle">{FULFILLMENT_LABELS[order.fulfillment]}</Badge>
+        {order.deliveryFeePending && <Badge tone="warning">Envío a confirmar · dirección manual</Badge>}
         {order.notificationAlert && (
           <Badge tone="warning">
             {order.notificationAlert === "failed" ? "⚠ Aviso no enviado" : "Aviso pendiente de enviar"}

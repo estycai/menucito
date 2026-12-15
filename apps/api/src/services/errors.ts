@@ -342,6 +342,22 @@ export class RateLimitedError extends DomainError {
   }
 }
 
+/** The restaurant reached its daily cap of public Google Places / Geocoding calls. */
+export class PlacesDailyLimitError extends DomainError {
+  readonly code = "PLACES_DAILY_LIMIT";
+  constructor(message = "Se alcanzó el límite diario de búsqueda de direcciones. Escribí tu dirección a mano.") {
+    super(message);
+  }
+}
+
+/** Manual address fallback is only accepted once the restaurant reached its daily Places limit. */
+export class ManualAddressNotAllowedError extends DomainError {
+  readonly code = "MANUAL_ADDRESS_NOT_ALLOWED";
+  constructor(message = "Elegí tu dirección en el buscador para calcular el envío.") {
+    super(message);
+  }
+}
+
 export class MemberNotFoundError extends DomainError {
   readonly code = "MEMBER_NOT_FOUND";
   constructor(message = "Usuario no encontrado") {

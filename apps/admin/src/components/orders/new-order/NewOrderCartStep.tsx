@@ -97,7 +97,9 @@ export function NewOrderCartStep({
   const zones = menu.restaurant.deliveryMode === "zones";
   const quoteEnabled = fulfillment === "delivery" && zones && delivery !== null;
   const quote = useManualDeliveryQuote(
-    quoteEnabled && delivery ? { lat: delivery.lat, lng: delivery.lng, subtotalCents } : null,
+    quoteEnabled && delivery && delivery.lat !== null && delivery.lng !== null
+      ? { lat: delivery.lat, lng: delivery.lng, subtotalCents }
+      : null,
   );
   const covered = fulfillment !== "delivery" || !zones || quote.data?.covered === true;
   const shippingCents =

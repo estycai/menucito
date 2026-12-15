@@ -18,9 +18,11 @@ import {
   PAYMENT_SPLIT_MESSAGES,
   formatArs,
   formatOrderItemName,
+  isManualDelivery,
   isOrderEditable,
   paymentBreakdown,
   splitCashProblem,
+  type AddressLabel,
   type EditOrderItemsInput,
   type OrderEditCashChange,
   type OrderEditPreview,
@@ -69,6 +71,7 @@ import {
   FulfillmentNotOfferedError,
   InvalidTransitionError,
   LocalPausedError,
+  ManualAddressNotAllowedError,
   OrderNotEditableError,
   OrderNotFoundError,
   OrderNumberConflictError,
@@ -89,6 +92,7 @@ import { buildOrderSplitIncomeRows } from "./cash";
 import { deliversByZones } from "./delivery";
 import { ordersToCsv } from "./orders-csv";
 import { MenuNotFoundError } from "./public-menu";
+import { placesDailyLimiterFor, type DailyPlacesLimiter } from "./rate-limit";
 
 /** Attempts at inserting an order whose number keeps colliding with concurrent orders. */
 const ORDER_INSERT_ATTEMPTS = 3;
@@ -120,6 +124,7 @@ export interface PublicOrdersDependencies extends OrderWriteDependencies {
   restaurants: RestaurantsRepository;
   settings: SettingsRepository;
   hours: HoursRepository;
+  placesDailyLimit?: Pick<DailyPlacesLimiter, "isLimitReached">;
   now?: () => Date;
   generateId?: () => string;
 }
@@ -131,6 +136,12 @@ interface DeliveryTerms {
   minOrderCents: number | null;
   deliveryAddress: string | null;
   delivery: InsertOrderData["delivery"];
+  deliveryFeePending: boolean;
+  manualDeliveryDetails?: {
+    unit: string | null;
+    betweenStreets: string | null;
+    label: AddressLabel | null;
+  } | null;
 }
 
 /** Response of a placed (or replayed) order: the public order, its WhatsApp link and the transfer details. */
@@ -360,12 +371,14 @@ async function deliveryTerms(
   req: OrderDraft,
   subtotalCents: number,
   generateId: () => string,
+  allowManualDelivery?: () => Promise<boolean>,
 ): Promise<DeliveryTerms> {
   const flat: DeliveryTerms = {
     shippingCents: storeSettings.shippingCents,
     minOrderCents: storeSettings.minOrderCents,
     deliveryAddress: null,
     delivery: null,
+    deliveryFeePending: false,
   };
   if (req.fulfillment !== "delivery") return flat;
 
@@ -376,6 +389,31 @@ async function deliveryTerms(
 
   const address = req.delivery;
   if (!address) throw new DeliveryLocationRequiredError();
+
+  if (isManualDelivery(address)) {
+    const allowed = allowManualDelivery ? await allowManualDelivery() : false;
+    if (!allowed) throw new ManualAddressNotAllowedError();
+    const deliveryAddress = [
+      address.formattedAddress,
+      address.unit,
+      address.betweenStreets ? `Entre ${address.betweenStreets}` : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return {
+      shippingCents: 0,
+      minOrderCents: storeSettings.minOrderCents,
+      deliveryAddress,
+      delivery: null,
+      deliveryFeePending: true,
+      manualDeliveryDetails: {
+        unit: address.unit,
+        betweenStreets: address.betweenStreets,
+        label: address.label,
+      },
+    };
+  }
+
   const quote = quoteDelivery({
     zones: await delivery.listZones(restaurant.id),
     origin: { lat: location.lat, lng: location.lng },
@@ -388,6 +426,7 @@ async function deliveryTerms(
     shippingCents: quote.shippingCents,
     minOrderCents: quote.minOrderCents ?? storeSettings.minOrderCents,
     deliveryAddress: address.formattedAddress,
+    deliveryFeePending: false,
     delivery: {
       addressId: generateId(),
       lat: address.lat,
@@ -445,6 +484,7 @@ async function writeOrder(
     notes: string | null;
     whatsappOptIn: boolean;
     whatsappOptInSource: "web" | "manual";
+    allowManualDelivery?: () => Promise<boolean>;
   },
   now: () => Date,
   generateId: () => string,
@@ -487,7 +527,15 @@ async function writeOrder(
 
   // 4. Delivery terms: the flat price, or the quote of the address's zone (the subtotal decides free
   // shipping, so it goes after pricing)
-  const terms = await deliveryTerms(deps.delivery, restaurant, storeSettings, req, priced.subtotalCents, generateId);
+  const terms = await deliveryTerms(
+    deps.delivery,
+    restaurant,
+    storeSettings,
+    req,
+    priced.subtotalCents,
+    generateId,
+    extra.allowManualDelivery,
+  );
 
   // 5. Minimum order check against the subtotal, not the total with shipping; a zone's minimum
   // replaces the store's.
@@ -527,6 +575,8 @@ async function writeOrder(
     customerPhone: req.customer.phone,
     deliveryAddress: terms.deliveryAddress,
     delivery: terms.delivery,
+    deliveryFeePending: terms.deliveryFeePending,
+    manualDeliveryDetails: terms.manualDeliveryDetails ?? null,
     fulfillment: req.fulfillment,
     paymentMethod: req.paymentMethod,
     source: extra.source,
@@ -550,6 +600,7 @@ export function createPublicOrdersService({
   addonGroups,
   delivery,
   hours,
+  placesDailyLimit,
   now = () => new Date(),
   generateId = () => crypto.randomUUID(),
 }: PublicOrdersDependencies) {
@@ -605,7 +656,13 @@ export function createPublicOrdersService({
         restaurant,
         storeSettings,
         req,
-        { source: "web", notes: null, whatsappOptIn: true, whatsappOptInSource: "web" },
+        {
+          source: "web",
+          notes: null,
+          whatsappOptIn: true,
+          whatsappOptInSource: "web",
+          allowManualDelivery: placesDailyLimit ? () => placesDailyLimit.isLimitReached(restaurant.slug) : undefined,
+        },
         now,
         generateId,
       );
@@ -628,6 +685,7 @@ export function publicOrdersServiceFor(db: D1Database): PublicOrdersService {
     addonGroups: createAddonGroupsRepository(db),
     delivery: createDeliveryRepository(db),
     hours: createHoursRepository(db),
+    placesDailyLimit: placesDailyLimiterFor(db),
   });
 }
 
@@ -813,12 +871,16 @@ export function createOwnerOrdersService({
     }
     const subtotalCents = items.reduce((sum, item) => sum + item.unitPriceCents * item.quantity, 0);
 
-    // Shipping: a zones store quotes the saved point again (free shipping depends on the subtotal);
-    // otherwise, or when the zones no longer cover it, the order keeps what it was charged.
+    // Shipping: an explicit fee from the employee confirms any pending fee; otherwise a zones store
+    // quotes the saved point again (free shipping depends on the subtotal) or keeps the stored amount.
     let shippingCents = current.fulfillment === "delivery" ? current.shippingCents : 0;
+    let deliveryFeePending = current.deliveryFeePending;
     let minOrderCents = storeSettings.minOrderCents;
     const point = current.deliveryLocation;
-    if (current.fulfillment === "delivery" && point) {
+    if (current.fulfillment === "delivery" && input.shippingCents !== undefined) {
+      shippingCents = input.shippingCents;
+      deliveryFeePending = false;
+    } else if (current.fulfillment === "delivery" && point) {
       const location = await delivery.findLocation(restaurantId);
       if (deliversByZones(restaurant, location)) {
         const quote = quoteDelivery({
@@ -912,6 +974,7 @@ export function createOwnerOrdersService({
       items,
       subtotalCents,
       shippingCents: totals.shippingCents,
+      deliveryFeePending,
       totalCents: totals.totalCents,
       splitCashCents,
       cashTenderedCents,

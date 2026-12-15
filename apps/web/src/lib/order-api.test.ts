@@ -33,6 +33,7 @@ const sampleSuccessResponse: CreateOrderResponse = {
     deliveryAddress: "Calle 1",
     subtotalCents: 500_000,
     shippingCents: 0,
+    deliveryFeePending: false,
     discountCents: 0,
     tipCents: 0,
     totalCents: 500_000,

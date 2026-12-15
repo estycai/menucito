@@ -14,6 +14,8 @@ interface AddressMapProps {
 }
 
 const ZOOM = 17;
+/** Wait after `idle` so quick consecutive drags trigger a single reverse geocode. */
+const IDLE_DEBOUNCE_MS = 600;
 
 /**
  * Map with a fixed pin drawn over its center (CSS, not a marker): the diner drags the map until the
@@ -33,7 +35,15 @@ export function AddressMap({ center, onIdle, onError }: AddressMapProps) {
 
   useEffect(() => {
     let cancelled = false;
-    let listener: google.maps.MapsEventListener | null = null;
+    let idleListener: google.maps.MapsEventListener | null = null;
+    let dragListener: google.maps.MapsEventListener | null = null;
+    let idleTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearIdleTimer = () => {
+      if (idleTimer !== null) {
+        clearTimeout(idleTimer);
+        idleTimer = null;
+      }
+    };
     loadMaps()
       .then(({ Map }) => {
         if (cancelled || !canvasRef.current) return;
@@ -46,9 +56,14 @@ export function AddressMap({ center, onIdle, onError }: AddressMapProps) {
           clickableIcons: false,
         });
         mapRef.current = map;
-        listener = map.addListener("idle", () => {
-          const point = map.getCenter();
-          if (point) onIdleRef.current({ lat: point.lat(), lng: point.lng() });
+        dragListener = map.addListener("dragstart", clearIdleTimer);
+        idleListener = map.addListener("idle", () => {
+          clearIdleTimer();
+          idleTimer = setTimeout(() => {
+            idleTimer = null;
+            const point = map.getCenter();
+            if (point) onIdleRef.current({ lat: point.lat(), lng: point.lng() });
+          }, IDLE_DEBOUNCE_MS);
         });
         setReady(true);
       })
@@ -57,7 +72,9 @@ export function AddressMap({ center, onIdle, onError }: AddressMapProps) {
       });
     return () => {
       cancelled = true;
-      listener?.remove();
+      clearIdleTimer();
+      idleListener?.remove();
+      dragListener?.remove();
       mapRef.current = null;
     };
     // The map is created once; later centers come from dragging, not from props.

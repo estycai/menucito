@@ -12,6 +12,7 @@ import {
 } from "./order";
 import { type AddressLabel, orderDeliverySchema } from "./delivery";
 import { normalizeArWhatsapp } from "./restaurant";
+import { MAX_MONEY_CENTS } from "./settings";
 import { isCalendarDateKey } from "./time";
 import type { WhatsappNotificationAlert } from "./whatsapp";
 
@@ -702,6 +703,13 @@ export const editOrderItemsSchema = z.object({
   splitDifferenceMethod: z.enum(["cash", "transfer"]).default("cash"),
   /** Required to save: the total the employee saw in the preview. */
   expectedTotalCents: z.number().int().min(0).optional(),
+  /** Optional shipping fee override (ARS cents), e.g. to confirm a pending delivery fee. */
+  shippingCents: z
+    .number("El envío debe ser un monto entero")
+    .int("El envío debe ser un monto entero")
+    .min(0, "El envío no puede ser negativo")
+    .max(MAX_MONEY_CENTS, "El envío supera el máximo permitido")
+    .optional(),
 });
 
 export type EditOrderItemsInput = z.infer<typeof editOrderItemsSchema>;
@@ -861,6 +869,8 @@ export interface OrderSummary {
   courier: OrderCourier | null;
   /** Map point of a geocoded delivery order (the orders map); `null` like the detail's `deliveryLocation`. */
   deliveryLocation: OrderMapPoint | null;
+  /** True when the order used a manual address fallback and the store must confirm the shipping fee. */
+  deliveryFeePending: boolean;
 }
 
 /** The part of `OrderDeliveryLocation` the owner's order list carries. */
@@ -910,6 +920,8 @@ export interface OrderDetail {
   deliveryAddress: string | null;
   /** `null` for takeaway, `flat` stores and orders placed before delivery zones. */
   deliveryLocation: OrderDeliveryLocation | null;
+  /** True when the order used a manual address fallback and the store must confirm the shipping fee. */
+  deliveryFeePending: boolean;
   notes: string | null;
   subtotalCents: number;
   shippingCents: number;
@@ -1031,6 +1043,7 @@ export interface PublicOrder {
   items: PublicOrderItem[];
   subtotalCents: number;
   shippingCents: number;
+  deliveryFeePending: boolean;
   discountCents: number;
   /** Courier tip of the order; `0` when the diner left none. */
   tipCents: number;
@@ -1056,6 +1069,7 @@ export function toPublicOrder(order: OrderDetail): PublicOrder {
     })),
     subtotalCents: order.subtotalCents,
     shippingCents: order.shippingCents,
+    deliveryFeePending: order.deliveryFeePending,
     discountCents: order.discountCents,
     tipCents: order.tipCents,
     totalCents: order.totalCents,
@@ -1109,6 +1123,7 @@ export function buildOrderMessage(
     number: number;
     subtotalCents: number;
     shippingCents: number;
+    deliveryFeePending?: boolean;
     tipCents?: number;
     totalCents: number;
     fulfillment: Fulfillment;
@@ -1141,7 +1156,11 @@ export function buildOrderMessage(
   lines.push("");
   lines.push(`Subtotal: ${formatArs(order.subtotalCents)}`);
   if (order.fulfillment === "delivery") {
-    const shippingText = order.shippingCents > 0 ? formatArs(order.shippingCents) : "Envío gratis";
+    const shippingText = order.deliveryFeePending
+      ? "a confirmar"
+      : order.shippingCents > 0
+        ? formatArs(order.shippingCents)
+        : "Envío gratis";
     lines.push(`Envío: ${shippingText}`);
   }
   if (order.tipCents && order.tipCents > 0) {

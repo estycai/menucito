@@ -176,6 +176,13 @@
       "when": 1797203179998,
       "tag": "0024_addon_groups",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1797304912555,
+      "tag": "0025_delivery_fee_pending",
+      "breakpoints": true
     }
   ]
 }

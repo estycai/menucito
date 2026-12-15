@@ -67,6 +67,14 @@ export interface InsertOrderData {
   deliveryAddress: string | null;
   /** Set for delivery orders of stores in `zones` mode; the address is also saved for the customer. */
   delivery: InsertOrderDelivery | null;
+  /** True when a manual address fallback was used after hitting the daily Places limit. */
+  deliveryFeePending?: boolean;
+  /** Door details of a manual address (no coordinates, so not stored in `customer_addresses`). */
+  manualDeliveryDetails?: {
+    unit: string | null;
+    betweenStreets: string | null;
+    label: AddressLabel | null;
+  } | null;
   fulfillment: Fulfillment;
   paymentMethod: PaymentMethod;
   /** `web` for the public menu; `local` or `whatsapp` for the orders loaded by an employee. */
@@ -124,6 +132,7 @@ export interface ReplaceOrderItemsData {
   items: InsertOrderData["items"];
   subtotalCents: number;
   shippingCents: number;
+  deliveryFeePending: boolean;
   totalCents: number;
   splitCashCents: number | null;
   cashTenderedCents: number | null;
@@ -286,6 +295,7 @@ export function createOrdersRepository(d1: D1Database): OrdersRepository {
       customerPhone: orderRow.customerPhone,
       deliveryAddress: orderRow.deliveryAddress,
       deliveryLocation: toDeliveryLocation(orderRow),
+      deliveryFeePending: Boolean(orderRow.deliveryFeePending),
       notes: orderRow.notes,
       subtotalCents: orderRow.subtotalCents,
       shippingCents: orderRow.shippingCents,
@@ -562,12 +572,13 @@ export function createOrdersRepository(d1: D1Database): OrdersRepository {
           deliveryLat: data.delivery?.lat ?? null,
           deliveryLng: data.delivery?.lng ?? null,
           deliveryPlaceId: data.delivery?.placeId ?? null,
-          deliveryUnit: data.delivery?.unit ?? null,
-          deliveryBetweenStreets: data.delivery?.betweenStreets ?? null,
-          deliveryLabel: data.delivery?.label ?? null,
+          deliveryUnit: data.delivery?.unit ?? data.manualDeliveryDetails?.unit ?? null,
+          deliveryBetweenStreets: data.delivery?.betweenStreets ?? data.manualDeliveryDetails?.betweenStreets ?? null,
+          deliveryLabel: data.delivery?.label ?? data.manualDeliveryDetails?.label ?? null,
           deliveryZoneId: data.delivery?.zoneId ?? null,
           deliveryZoneName: data.delivery?.zoneName ?? null,
           deliveryDistanceM: data.delivery?.distanceM ?? null,
+          deliveryFeePending: data.deliveryFeePending ?? false,
           subtotalCents: data.subtotalCents,
           shippingCents: data.shippingCents,
           discountCents: 0,
@@ -705,6 +716,7 @@ export function createOrdersRepository(d1: D1Database): OrdersRepository {
             order.deliveryLat === null || order.deliveryLng === null
               ? null
               : { lat: order.deliveryLat, lng: order.deliveryLng, zoneName: order.deliveryZoneName },
+          deliveryFeePending: Boolean(order.deliveryFeePending),
         }),
       );
 
@@ -799,6 +811,7 @@ export function createOrdersRepository(d1: D1Database): OrdersRepository {
           .set({
             subtotalCents: data.subtotalCents,
             shippingCents: data.shippingCents,
+            deliveryFeePending: data.deliveryFeePending,
             totalCents: data.totalCents,
             splitCashCents: data.splitCashCents,
             cashTenderedCents: data.cashTenderedCents,

@@ -6,7 +6,7 @@ import {
   reverseGeocodeQuerySchema,
 } from "./delivery";
 import { toPublicQuote, orderStopsByProximity } from "./delivery-coverage";
-import { createOrderRequestSchema } from "./orders";
+import { buildOrderMessage, createOrderRequestSchema } from "./orders";
 
 const delivery = {
   placeId: "ChIJ-corrientes",
@@ -46,6 +46,50 @@ describe("orderDeliverySchema", () => {
     expect(orderDeliverySchema.safeParse({ ...delivery, unit: "x".repeat(DELIVERY_UNIT_MAX_LENGTH + 1) }).success).toBe(false);
     expect(orderDeliverySchema.safeParse({ ...delivery, label: "gym" }).success).toBe(false);
     expect(orderDeliverySchema.safeParse({ ...delivery, placeId: "bad id" }).success).toBe(false);
+  });
+
+  it("allows missing coordinates only when manual is true", () => {
+    const manual = orderDeliverySchema.parse({
+      manual: true,
+      formattedAddress: " Av. Santa Fe 2100, Recoleta ",
+      locality: " Recoleta ",
+      unit: " 2A ",
+      betweenStreets: " Junín y Ayacucho ",
+    });
+    expect(manual).toEqual({
+      manual: true,
+      placeId: null,
+      lat: null,
+      lng: null,
+      formattedAddress: "Av. Santa Fe 2100, Recoleta",
+      locality: "Recoleta",
+      unit: "2A",
+      betweenStreets: "Junín y Ayacucho",
+      label: null,
+    });
+
+    expect(orderDeliverySchema.safeParse({ formattedAddress: "Av. Santa Fe 2100" }).success).toBe(false);
+    expect(orderDeliverySchema.safeParse({ manual: false, formattedAddress: "Av. Santa Fe 2100" }).success).toBe(false);
+  });
+});
+
+describe("24: buildOrderMessage with pending delivery fee", () => {
+  it('writes "Envío: a confirmar" instead of the amount when deliveryFeePending is true', () => {
+    const msg = buildOrderMessage({
+      number: 42,
+      subtotalCents: 900_000,
+      shippingCents: 0,
+      deliveryFeePending: true,
+      totalCents: 900_000,
+      fulfillment: "delivery",
+      paymentMethod: "cash",
+      customerName: "Ana",
+      customerPhone: "5491155551234",
+      deliveryAddress: "Av. Santa Fe 2100, Recoleta",
+      items: [{ name: "Hamburguesa", quantity: 1, unitPriceCents: 900_000 }],
+    });
+    expect(msg).toContain("Envío: a confirmar");
+    expect(msg).not.toContain("Envío gratis");
   });
 });
 
