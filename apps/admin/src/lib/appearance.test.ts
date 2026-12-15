@@ -24,7 +24,7 @@ const restaurant: Restaurant = {
 const saved = valuesFromRestaurant(restaurant);
 
 describe("valuesFromRestaurant", () => {
-  it("shows the Menucito colors where none was saved", () => {
+  it("shows the Sale Comanda colors where none was saved", () => {
     expect(saved).toEqual({ description: "Hamburguesas caseras", bgColor: "#F7F5F2", primaryColor: "#C2410C" });
   });
 
@@ -135,7 +135,7 @@ describe("draftColors", () => {
     });
   });
 
-  it("uses the Menucito defaults on plans without custom colors, even with colors saved", () => {
+  it("uses the Sale Comanda defaults on plans without custom colors, even with colors saved", () => {
     const basic = { ...restaurant, plan: "basic", bgColor: "#1C1917" };
     expect(draftColors(basic, { ...saved, bgColor: "#1C1917" }, false)).toEqual(DEFAULT_COLORS);
   });

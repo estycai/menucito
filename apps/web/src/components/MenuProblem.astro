@@ -14,7 +14,7 @@ const { kind, name, logo } = Astro.props;
 
 {
   kind === "paused" ? (
-    <Layout title={`${name} · Menucito`} description="Este local no está disponible por ahora">
+    <Layout title={`${name} · Sale Comanda`} description="Este local no está disponible por ahora">
       <main class="centered">
         {logo && <img class="avatar" src={logo} alt={`Logo de ${name}`} width="72" height="72" />}
         <h1 class="message-title">{name}</h1>
@@ -22,7 +22,7 @@ const { kind, name, logo } = Astro.props;
       </main>
     </Layout>
   ) : kind === "not-found" ? (
-    <Layout title="No encontramos este menú · Menucito" description="No encontramos este menú">
+    <Layout title="No encontramos este menú · Sale Comanda" description="No encontramos este menú">
       <main class="centered">
         <h1 class="message-title">No encontramos este menú</h1>
         <p class="message-text">Revisá que el link esté bien escrito.</p>
@@ -32,7 +32,7 @@ const { kind, name, logo } = Astro.props;
       </main>
     </Layout>
   ) : (
-    <Layout title="Menú no disponible · Menucito" description="No pudimos cargar el menú">
+    <Layout title="Menú no disponible · Sale Comanda" description="No pudimos cargar el menú">
       <main class="centered">
         <h1 class="message-title">Algo salió mal</h1>
         <p class="message-text">No pudimos cargar el menú. Probá de nuevo en un momento.</p>

@@ -16,7 +16,7 @@ import type {
 import { SESSION_KEY, useSession } from "./session";
 
 /** Public host of the menus. Placeholder until the real domain is bought. */
-export const PUBLIC_BASE: string = import.meta.env.VITE_PUBLIC_BASE || "menucito.com";
+export const PUBLIC_BASE: string = import.meta.env.VITE_PUBLIC_BASE || "salecomanda.com";
 
 export const publicMenuUrl = (slug: string) => `${PUBLIC_BASE}/${slug}`;
 export const RESTAURANT_KEY = ["restaurant", "me"] as const;

@@ -86,7 +86,7 @@ export function IntegrationsPage() {
     <div className="mx-auto flex w-full max-w-[900px] flex-col gap-5">
       <div className="flex flex-col gap-1">
         <h1 className="m-0 font-display text-[28px] font-extrabold sm:text-[32px]">Integraciones</h1>
-        <span className="text-sm text-muted">Conectá las herramientas del local con Menucito.</span>
+        <span className="text-sm text-muted">Conectá las herramientas del local con Sale Comanda.</span>
       </div>
 
       {error && <Notice tone="error">{error}</Notice>}
@@ -162,7 +162,7 @@ function NotConnectedCard({
         <li>Usá el número de WhatsApp Business del local, no uno compartido.</li>
         <li>Seguís usando WhatsApp Business en el celular: los mensajes también llegan ahí.</li>
         <li>
-          Menucito solo manda avisos gratis, cuando el cliente te escribió en las últimas 24 horas. Meta igual
+          Sale Comanda solo manda avisos gratis, cuando el cliente te escribió en las últimas 24 horas. Meta igual
           pide cargar una tarjeta al conectar.
         </li>
       </ul>

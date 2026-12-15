@@ -173,7 +173,7 @@ export function CashPrintPage() {
         )}
 
         <footer className="mt-auto flex justify-between text-[11px]">
-          <span>Impreso el {formatLocalDateTime(printedAt)} · menucito</span>
+          <span>Impreso el {formatLocalDateTime(printedAt)} · Sale Comanda</span>
           <span>Página 1 de 1</span>
         </footer>
       </article>

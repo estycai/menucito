@@ -6,7 +6,7 @@ describe("publicMenuHref", () => {
     expect(publicMenuHref(base, "mi-local")).toBe(`http://${base}/mi-local`);
   });
 
-  it.each(["menucito.com", "app.menucito.com", "localhost.example.com"])("uses https for %s", (base) => {
+  it.each(["salecomanda.com", "admin.salecomanda.com", "localhost.example.com"])("uses https for %s", (base) => {
     expect(publicMenuHref(base, "mi-local")).toBe(`https://${base}/mi-local`);
   });
 });

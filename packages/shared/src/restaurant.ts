@@ -23,7 +23,8 @@ export const RESERVED_SLUGS: readonly string[] = [
   "assets",
   "static",
   "menucito",
-  // Pages of the root domain (menucito.com/<word>) that must never be a restaurant.
+  "salecomanda",
+  // Pages of the root domain (salecomanda.com/<word>) that must never be a restaurant.
   "precios",
   "planes",
   "terminos",
@@ -205,7 +206,7 @@ export const hexColorSchema = z
 
 /**
  * Body of `PATCH /api/restaurants/me/appearance`: any subset of the keys, at least one. A color set
- * to `null` goes back to the Menucito default. Colors are a plan feature (checked by the service).
+ * to `null` goes back to the Sale Comanda default. Colors are a plan feature (checked by the service).
  */
 export const updateAppearanceSchema = z
   .object({

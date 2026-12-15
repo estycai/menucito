@@ -18,11 +18,11 @@ const escapeHtml = (s: string) =>
 
 function renderHtml(m: EmailMessage): string {
   const link = escapeHtml(m.link);
-  return `<div style="font-family:Arial,sans-serif;color:#1C1917;max-width:480px;margin:0 auto;padding:24px">
-<p style="font-size:22px;font-weight:800;margin:0 0 16px">menucito<span style="color:#FB923C">.</span></p>
+  return `<div style="font-family:Arial,sans-serif;color:#121528;max-width:480px;margin:0 auto;padding:24px">
+<p style="font-size:22px;font-weight:800;margin:0 0 16px;color:#2433C2">sale comanda</p>
 <p style="font-size:16px;line-height:1.5">${escapeHtml(m.intro)}</p>
-<p><a href="${link}" style="display:inline-block;background:#C2410C;color:#fff;padding:14px 24px;border-radius:12px;text-decoration:none;font-weight:700">${escapeHtml(m.cta)}</a></p>
-<p style="font-size:13px;color:#57534E">Si el botón no funciona, copiá este enlace en tu navegador:<br>${link}</p>
+<p><a href="${link}" style="display:inline-block;background:#2433C2;color:#F2F3EF;padding:14px 24px;border-radius:3px;text-decoration:none;font-weight:700">${escapeHtml(m.cta)}</a></p>
+<p style="font-size:13px;color:#4B5068">Si el botón no funciona, copiá este enlace en tu navegador:<br>${link}</p>
 </div>`;
 }
 

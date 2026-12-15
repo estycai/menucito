@@ -90,7 +90,7 @@ describe("activeNavItem", () => {
 
 describe("documentTitle", () => {
   it("appends the product name", () => {
-    expect(documentTitle("Mi menú")).toBe("Mi menú · Menucito");
+    expect(documentTitle("Mi menú")).toBe("Mi menú · Sale Comanda");
   });
 });
 

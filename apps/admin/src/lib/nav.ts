@@ -68,4 +68,4 @@ export function activeNavItem(pathname: string): NavItem | null {
   );
 }
 
-export const documentTitle = (section: string) => `${section} · Menucito`;
+export const documentTitle = (section: string) => `${section} · Sale Comanda`;

@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { OrderMessageTargetStatus, OrderMessageTemplate } from "./order-messages";
 
 /**
- * WhatsApp notices (change 17b). Menucito only sends free-form text messages while Meta's 24-hour
+ * WhatsApp notices (change 17b). Sale Comanda only sends free-form text messages while Meta's 24-hour
  * customer service window is open; no templates are used. `whatsappWindowOpen` is the single pure
  * rule the API and the admin share.
  */

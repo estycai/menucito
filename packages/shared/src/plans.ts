@@ -11,7 +11,7 @@ export interface PlanLimits {
   productPhotos: boolean;
   /** Whether products can have variants and addon groups. */
   variantsAndAddons: boolean;
-  /** Whether the menu can use custom background and primary colors (otherwise the Menucito defaults apply). */
+  /** Whether the menu can use custom background and primary colors (otherwise the Sale Comanda defaults apply). */
   customColors: boolean;
   /** Whether the cash drawer and its arqueos are available. */
   cashRegister: boolean;

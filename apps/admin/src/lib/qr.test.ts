@@ -21,14 +21,14 @@ describe("isFinderModule", () => {
 
 describe("qrSvg", () => {
   it("returns a self-contained svg with the accent color on the finders", () => {
-    const svg = qrSvg("https://menucito.com/mi-local");
+    const svg = qrSvg("https://salecomanda.com/mi-local");
     expect(svg.startsWith("<svg xmlns=")).toBe(true);
     expect(svg).toContain('viewBox="0 0 ');
     expect(svg.match(/stroke="#c2410c"/g)).toHaveLength(3);
   });
 
   it("is deterministic and differs per link", () => {
-    expect(qrSvg("https://menucito.com/a")).toBe(qrSvg("https://menucito.com/a"));
-    expect(qrSvg("https://menucito.com/a")).not.toBe(qrSvg("https://menucito.com/b"));
+    expect(qrSvg("https://salecomanda.com/a")).toBe(qrSvg("https://salecomanda.com/a"));
+    expect(qrSvg("https://salecomanda.com/a")).not.toBe(qrSvg("https://salecomanda.com/b"));
   });
 });

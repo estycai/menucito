@@ -11,7 +11,7 @@ export interface ThemeColors {
   primary: string;
 }
 
-/** Menucito's own colors, used when the owner picked none (or the plan has no custom colors). */
+/** Sale Comanda's own colors, used when the owner picked none (or the plan has no custom colors). */
 export const DEFAULT_COLORS: Readonly<ThemeColors> = { background: "#F7F5F2", primary: "#C2410C" };
 
 /** Minimum contrast ratio for text (WCAG AA, normal size). */

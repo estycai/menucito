@@ -12,6 +12,7 @@ import {
   type SlugUnavailableReason,
 } from "@menucito/shared";
 import { Notice } from "@/components/AuthLayout";
+import { BrandLogo } from "@/components/BrandLogo";
 import { FormField } from "@/components/FormField";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -120,9 +121,7 @@ export function OnboardingPage() {
 
   return (
     <div className="box-border flex min-h-screen flex-col items-center gap-8 bg-bg px-6 py-10 text-ink">
-      <span className="font-display text-2xl font-extrabold">
-        menucito<span className="text-primary">.</span>
-      </span>
+      <BrandLogo className="h-8 text-primary" />
 
       <div className="flex w-full max-w-[560px] flex-col gap-6">
         <div className="flex flex-col gap-2.5">

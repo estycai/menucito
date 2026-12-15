@@ -21,7 +21,7 @@ import { useUpdateAppearance } from "@/lib/restaurant";
 const MESSAGES = {
   saved: "Cambios guardados",
   saveFailed: "No pudimos guardar los cambios. Probá de nuevo.",
-  basicNote: "En el Plan Free se usan los colores por defecto de Menucito.",
+  basicNote: "En el Plan Free se usan los colores por defecto de Sale Comanda.",
 } as const;
 
 /** Collapses whitespace like the API does, so the preview shows what will be saved. */
@@ -143,7 +143,7 @@ export function AppearanceForm({ restaurant, onDraftChange }: AppearanceFormProp
                   setValue("primaryColor", DEFAULT_COLORS.primary, { shouldDirty: true });
                 }}
               >
-                Usar los colores de Menucito
+                Usar los colores de Sale Comanda
               </Button>
             </div>
           </section>

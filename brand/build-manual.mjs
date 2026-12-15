@@ -3,25 +3,23 @@
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { COLORS as C, SYMBOL_M, contrast, ticket } from "./geometry.mjs";
-import { LAYOUT as L, lockups, symbolKnockout, symbolTwoTone, wordmarkPaths } from "./build-svgs.mjs";
+import { COLORS as C, SYMBOL_MARK, contrast, ticket } from "./geometry.mjs";
+import { LAYOUT as L, avatar as avatarBody, favicon as faviconBody, lockups, symbolKnockout, symbolTwoTone, wordmark2Paths, wordmarkPaths } from "./build-svgs.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-const sym = (cls = "", label = "Símbolo de Menucito") =>
+const sym = (cls = "", label = "Símbolo de Sale Comanda") =>
   `<svg class="${cls}" viewBox="${L.SYM_VB}" role="img" aria-label="${label}">${symbolKnockout("currentColor")}</svg>`;
 const sym2 = (cls = "", paper = C.papel, ink = C.birome) =>
-  `<svg class="${cls}" viewBox="${L.SYM_VB}" role="img" aria-label="Símbolo de Menucito">${symbolTwoTone(paper, ink)}</svg>`;
-const word = (cls = "", dot = "currentColor") =>
-  `<svg class="${cls}" viewBox="${L.WM_VB}" role="img" aria-label="menucito">${wordmarkPaths("currentColor", dot)}</svg>`;
-const lockH = (cls = "", dot = "currentColor") =>
-  `<svg class="${cls}" viewBox="${L.H_VB}" role="img" aria-label="Menucito">${lockups.lockupH(symbolKnockout("currentColor"), wordmarkPaths("currentColor", dot))}</svg>`;
-const lockS = (cls = "", dot = "currentColor") =>
-  `<svg class="${cls}" viewBox="${L.S_VB}" role="img" aria-label="Menucito">${lockups.lockupS(symbolKnockout("currentColor"), wordmarkPaths("currentColor", dot))}</svg>`;
-const favicon = (size) =>
-  `<svg width="${size}" height="${size}" viewBox="0 0 32 32" role="img" aria-label="Favicon"><rect width="32" height="32" fill="${C.birome}"/><g transform="translate(-2 -2) scale(0.3)"><path fill="${C.papel}" d="${ticket(4)}"/><path fill="${C.birome}" d="${SYMBOL_M}"/></g></svg>`;
-const avatar = (cls = "") =>
-  `<svg class="${cls}" viewBox="0 0 1080 1080" role="img" aria-label="Foto de perfil"><rect width="1080" height="1080" fill="${C.birome}"/><g transform="translate(120 120) scale(7)">${symbolTwoTone(C.papel, C.birome)}</g></svg>`;
+  `<svg class="${cls}" viewBox="${L.SYM_VB}" role="img" aria-label="Símbolo de Sale Comanda">${symbolTwoTone(paper, ink)}</svg>`;
+const word = (cls = "") =>
+  `<svg class="${cls}" viewBox="${L.WM_VB}" role="img" aria-label="sale comanda">${wordmarkPaths("currentColor")}</svg>`;
+const lockH = (cls = "") =>
+  `<svg class="${cls}" viewBox="${L.H_VB}" role="img" aria-label="Sale Comanda">${lockups.lockupH(symbolKnockout("currentColor"), wordmarkPaths("currentColor"))}</svg>`;
+const lockC = (cls = "") =>
+  `<svg class="${cls}" viewBox="${L.C_VB}" role="img" aria-label="Sale Comanda">${lockups.lockupC(symbolKnockout("currentColor"), wordmark2Paths("currentColor"))}</svg>`;
+const favicon = (size) => `<svg width="${size}" height="${size}" viewBox="0 0 32 32" role="img" aria-label="Favicon">${faviconBody()}</svg>`;
+const avatar = (cls = "") => `<svg class="${cls}" viewBox="0 0 1080 1080" role="img" aria-label="Foto de perfil">${avatarBody()}</svg>`;
 
 const PALETTE = [
   ["Birome", C.birome, "Primario", "La tinta de la birome con la que el mozo anota. Logo, botones, titulares, fondo de piezas fuertes.", "papel"],
@@ -136,7 +134,7 @@ a{color:var(--accent)}
 .anat li{margin-bottom:6px}
 .anat ol{margin:0;padding-left:20px;max-width:56ch}
 .lk-h{width:min(100%,460px)}
-.lk-s{width:min(100%,220px)}
+.lk-c{width:min(100%,260px)}
 .lk-sym{width:110px}
 .wm{width:min(100%,520px)}
 .sizes{display:flex;align-items:flex-end;gap:28px;flex-wrap:wrap;color:var(--b-birome)}
@@ -286,7 +284,11 @@ const order = (stampText = "") => `
     <div class="tk-row" style="opacity:.7"><span>Efectivo · paga con $30.000</span></div>
   </div>${stampText ? `<span class="stamp">${stampText}</span>` : ""}`;
 
-const html = /* html */ `<title>Marca Menucito</title>
+const html = /* html */ `<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Marca Sale Comanda</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:search" content="Manual de marca de Sale Comanda, un sistema de pedidos y carta digital para restaurantes. Muestra el logo (un ticket de comanda con una S), el logotipo, los colores de talonario, la tipografía, la voz y ejemplos para Instagram y la landing. Es una guía de identidad visual o brand book en azul birome sobre papel.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -295,45 +297,45 @@ const html = /* html */ `<title>Marca Menucito</title>
 
 <div class="wrap">
   <header class="top">
-    ${lockH("lk", C.sello)}
-    <span class="eyebrow">Manual de marca · v1 · noviembre 2026</span>
+    ${lockH("lk")}
+    <span class="eyebrow">Manual de marca · v2 · diciembre 2026</span>
   </header>
 
   <div class="hero">
     <div class="stack">
-      <span class="eyebrow">Dirección elegida: Comanda</span>
-      <h1>La comanda del local, <em>en el celu del cliente.</em></h1>
-      <p class="lead">Menucito toma el talonario del mozo y lo pasa a un link: la carta, el pedido y el WhatsApp. La marca sale de ahí: papel de comanda, birome azul, el sello de goma y la copia amarilla del duplicado.</p>
+      <span class="eyebrow">salecomanda.com</span>
+      <h1>Pedís, se anota <em>y sale.</em></h1>
+      <p class="lead">"¡Sale comanda!" es lo que se grita en la cocina cuando un pedido está listo. Sale Comanda hace eso para el local: el cliente pide desde un link, el pedido entra anotado y sale. Sin vueltas y sin configurar nada raro.</p>
       <div class="facts"><span>Birome #2433C2</span><span>Archivo Expanded</span><span>IBM Plex Mono para precios</span></div>
     </div>
-    <div class="hero-tk">${order("Anotado")}</div>
+    <div class="hero-tk">${order("¡Sale!")}</div>
   </div>
 </div>
 
 <section id="concepto"><div class="wrap">
   <div class="sec-head">
     <span class="eyebrow">Concepto</span>
-    <h2>Tres caminos, uno elegido</h2>
-    <p>Todas las ideas salen del mismo mundo: bodegones, rotiserías, la parrilla de la esquina. Elegimos la que tiene que ver con lo que Menucito hace de verdad, que es tomar pedidos.</p>
+    <h2>El nombre ahora dice lo que la marca ya mostraba</h2>
+    <p>La identidad "Comanda" (talonario, birome azul, sello de goma) ya contaba que somos un sistema de pedidos. Con el cambio de nombre, eso pasa al frente: el nombre es la frase de la cocina y el logo es la comanda.</p>
   </div>
   <div class="grid g3">
     <article class="dir rec">
-      <span class="tag">Recomendada</span>
-      <h3>A · Comanda</h3>
+      <span class="tag">Queda igual</span>
+      <h3>Colores, letras y voz</h3>
       <div class="chips"><i style="background:${C.birome}"></i><i style="background:${C.papel}"></i><i style="background:${C.sello}"></i><i style="background:${C.duplicado}"></i></div>
-      <p>El talonario de comanda: papel cuadriculado de ticket, birome azul, el sello de "Pagado" y la copia amarilla. Es el objeto que Menucito reemplaza, así que la marca cuenta el producto sin explicarlo. El azul nos separa del rojo y naranja de las apps de delivery.</p>
+      <p>Los seis colores de talonario, Archivo ancha, Instrument Sans e IBM Plex Mono. El admin y la landing ya usan este sistema, así que el cambio es solo de logo y textos.</p>
     </article>
-    <article class="dir">
-      <span class="tag" style="color:var(--muted)">Apéndice</span>
-      <h3>B · Pizarra del día</h3>
-      <div class="chips"><i style="background:#1F2A24"></i><i style="background:#F1EFE6"></i><i style="background:#E8C547"></i></div>
-      <p>El pizarrón del menú del día con tiza. Muy de bodegón, pero las letras a mano no escalan a 16 px y el look de "artesanal" ya lo usa medio rubro.</p>
+    <article class="dir rec">
+      <span class="tag">Cambia</span>
+      <h3>Símbolo y logotipo</h3>
+      <div class="chips"><i style="background:${C.birome}"></i><i style="background:${C.papel}"></i></div>
+      <p>La m de menucito pasa a ser una S grande: la S de "¡Sale!". El logotipo "sale comanda" sigue dibujado con la misma geometría y viene en una línea o en dos.</p>
     </article>
-    <article class="dir">
-      <span class="tag" style="color:var(--muted)">Apéndice</span>
-      <h3>C · Mantel y sifón</h3>
-      <div class="chips"><i style="background:#C92B2B"></i><i style="background:#FFFFFF"></i><i style="background:#1E6B4F"></i></div>
-      <p>El mantel cuadrillé y el verde del sifón. Se reconoce al instante, pero es el código de miles de pizzerías: nuestro logo se confundiría con el de nuestros clientes.</p>
+    <article class="dir rec">
+      <span class="tag">Nuevo</span>
+      <h3>El grito "¡Sale!"</h3>
+      <div class="chips"><i style="background:${C.sello}"></i><i style="background:${C.papel}"></i></div>
+      <p>El sello rojo que decía "Anotado" ahora dice "¡Sale!": es la firma de la marca en tickets, posts y en el momento en que un pedido se despacha.</p>
     </article>
   </div>
 </div></section>
@@ -341,8 +343,8 @@ const html = /* html */ `<title>Marca Menucito</title>
 <section id="logo"><div class="wrap">
   <div class="sec-head">
     <span class="eyebrow">Logo · símbolo</span>
-    <h2>Un ticket con una m</h2>
-    <p>El símbolo es una hoja de comanda: borde de arriba recto, fila de perforado, corte en serrucho abajo. Adentro va la misma m del logotipo. Funciona solo, como foto de perfil y como favicon.</p>
+    <h2>Un ticket con una S</h2>
+    <p>El símbolo es una hoja de comanda: borde de arriba recto, fila de perforado, corte en serrucho abajo. Adentro va una S grande, la de "¡Sale!". Funciona sola, como foto de perfil y como ícono de app.</p>
   </div>
   <div class="grid g2">
     <div class="plate p" style="min-height:360px">${sym("bigsym")}</div>
@@ -350,9 +352,9 @@ const html = /* html */ `<title>Marca Menucito</title>
       <h3>Anatomía</h3>
       <ol>
         <li><b>Hoja.</b> Proporción 76 × 96. Esquinas de arriba con radio mínimo (3 de 76): es papel, no un botón.</li>
-        <li><b>Perforado.</b> Siete agujeros: la línea por donde se corta la comanda. Desaparece por debajo de 48 px (versión favicon).</li>
-        <li><b>La m.</b> Tres palos iguales y dos arcos que se cruzan dejando una muesca en el centro. Es la misma m del logotipo.</li>
-        <li><b>Serrucho.</b> Seis dientes en el corte de abajo; cuatro en la versión chica.</li>
+        <li><b>Perforado.</b> Siete agujeros: la línea por donde se corta la comanda. Por debajo de 48 px se usa el favicon (solo la S).</li>
+        <li><b>La S.</b> Dos anillos apilados: el borde de afuera del de arriba se convierte en el borde de adentro del de abajo. Las puntas se cortan en diagonal, igual que la c del logotipo. Es más ancha que la s del logotipo para llenar el ticket.</li>
+        <li><b>Serrucho.</b> Seis dientes en el corte de abajo.</li>
       </ol>
       <p class="cap">Todo está dibujado con paths. No depende de ninguna fuente, se puede abrir en Figma, Illustrator o Canva.</p>
     </div>
@@ -360,15 +362,15 @@ const html = /* html */ `<title>Marca Menucito</title>
 
   <div class="sec-head" style="margin-top:64px">
     <span class="eyebrow">Logo · logotipo y versiones</span>
-    <h3>Logotipo "menucito"</h3>
-    <p>Minúsculas geométricas dibujadas a mano: palo de 9 unidades, redondas que pasan apenas la línea para compensar. El punto de la i es cuadrado y va en Sello en la versión a color: es el único detalle rojo del logo.</p>
+    <h3>Logotipo "sale comanda"</h3>
+    <p>Minúsculas geométricas dibujadas a mano: palo de 9 unidades, redondas que pasan apenas la línea para compensar, a de un solo ojo. Siempre en minúscula y en un solo color: el rojo queda para el sello.</p>
   </div>
   <div class="grid">
-    <div class="plate p" style="min-height:200px">${word("wm", C.sello)}</div>
+    <div class="plate p" style="min-height:200px">${word("wm")}</div>
   </div>
   <div class="grid g3" style="margin-top:20px">
-    <div class="stack"><div class="plate p">${lockH("lk-h", C.sello)}</div><p class="cap"><b>Horizontal.</b> Web, firmas, encabezados. Versión principal.</p></div>
-    <div class="stack"><div class="plate p">${lockS("lk-s", C.sello)}</div><p class="cap"><b>Apilada.</b> Espacios cuadrados, cierre de video, stickers.</p></div>
+    <div class="stack"><div class="plate p">${lockH("lk-h")}</div><p class="cap"><b>Horizontal.</b> Web, firmas, encabezados. Versión principal.</p></div>
+    <div class="stack"><div class="plate p">${lockC("lk-c")}</div><p class="cap"><b>Compacta.</b> Dos líneas. Espacios angostos, header del admin en celu, stickers, cierre de video.</p></div>
     <div class="stack"><div class="plate p">${sym("lk-sym")}</div><p class="cap"><b>Símbolo.</b> Perfil de Instagram, favicon, ícono de app.</p></div>
   </div>
   <div class="grid g4" style="margin-top:20px">
@@ -388,11 +390,11 @@ const html = /* html */ `<title>Marca Menucito</title>
           <g fill="${C.birome}">${symbolKnockout(C.birome)}</g>
           <line x1="22" y1="-3" x2="2" y2="-3" stroke="${C.sello}" stroke-width=".8"/>
           <text x="5" y="-5.5" font-family="IBM Plex Mono,monospace" font-size="5" fill="${C.sello}">½X</text>
-          <line x1="104" y1="46" x2="104" y2="86" stroke="${C.sello}" stroke-width=".8"/>
-          <text x="106" y="68" font-family="IBM Plex Mono,monospace" font-size="6" fill="${C.sello}">X</text>
+          <line x1="104" y1="37" x2="104" y2="70" stroke="${C.sello}" stroke-width=".8"/>
+          <text x="106" y="56" font-family="IBM Plex Mono,monospace" font-size="6" fill="${C.sello}">X</text>
         </svg>
       </div>
-      <p class="cap"><b>X = alto de la m.</b> Dejá medio X libre alrededor del símbolo y de cualquier versión del logo. Ningún texto, borde ni foto entra en esa zona.</p>
+      <p class="cap"><b>X = alto del ojo de arriba de la S.</b> Dejá medio X libre alrededor del símbolo y de cualquier versión del logo. Ningún texto, borde ni foto entra en esa zona.</p>
     </div>
     <div class="stack">
       <h3>Tamaño mínimo</h3>
@@ -402,10 +404,10 @@ const html = /* html */ `<title>Marca Menucito</title>
           <figure>${favicon(24)}<figcaption>24 px</figcaption></figure>
           <figure>${sym("", "Símbolo 32px").replace("<svg ", '<svg height="32" ')}<figcaption>32 px</figcaption></figure>
           <figure>${sym("", "Símbolo 48px").replace("<svg ", '<svg height="48" ')}<figcaption>48 px · con perforado</figcaption></figure>
-          <figure>${lockH("", C.sello).replace("<svg ", '<svg width="120" ')}<figcaption>120 px · horizontal</figcaption></figure>
+          <figure>${lockH("").replace("<svg ", '<svg width="160" ')}<figcaption>160 px · horizontal</figcaption></figure>
         </div>
       </div>
-      <p class="cap"><b>Por debajo de 48 px</b> usá <code>menucito-favicon.svg</code> (sin perforado, cuatro dientes). El logo horizontal no baja de 120 px de ancho; el logotipo solo, de 80 px.</p>
+      <p class="cap"><b>Por debajo de 48 px</b> usá <code>salecomanda-favicon.svg</code> (solo la S sobre un cuadrado Birome). El logo horizontal no baja de 160 px de ancho; el compacto, de 100 px.</p>
     </div>
   </div>
 
@@ -418,8 +420,8 @@ const html = /* html */ `<title>Marca Menucito</title>
     <div class="dd"><div class="plate p">${sym().replace("<svg ", '<svg preserveAspectRatio="none" style="width:140px;height:70px" ')}</div><span class="verdict no">No · estirar o aplastar</span></div>
     <div class="dd"><div class="plate p">${sym().replace("<svg ", '<svg style="transform:rotate(18deg)" ')}</div><span class="verdict no">No · rotar el símbolo</span></div>
     <div class="dd"><div class="plate p"><svg viewBox="${L.SYM_VB}" style="width:72px" role="img" aria-label="Uso incorrecto con degradé"><defs><linearGradient id="gx" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7C3AED"/><stop offset="1" stop-color="#2563EB"/></linearGradient></defs>${symbolKnockout("url(#gx)")}</svg></div><span class="verdict no">No · degradés ni brillos</span></div>
-    <div class="dd"><div class="plate p" style="color:#c2410c">${sym()}</div><span class="verdict no">No · el naranja viejo</span></div>
-    <div class="dd"><div class="plate p"><svg viewBox="${L.SYM_VB}" style="width:72px" role="img" aria-label="Uso incorrecto solo contorno"><path fill="none" stroke="${C.birome}" stroke-width="2" d="${ticket(6)}${SYMBOL_M}"/></svg></div><span class="verdict no">No · solo contorno</span></div>
+    <div class="dd"><div class="plate p" style="color:#c2410c">${sym()}</div><span class="verdict no">No · otros colores</span></div>
+    <div class="dd"><div class="plate p"><svg viewBox="${L.SYM_VB}" style="width:72px" role="img" aria-label="Uso incorrecto solo contorno"><path fill="none" stroke="${C.birome}" stroke-width="2" d="${ticket(6)}${SYMBOL_MARK}"/></svg></div><span class="verdict no">No · solo contorno</span></div>
     <div class="dd"><div class="plate cuadrille" style="color:${C.birome}">${sym()}</div><span class="verdict no">No · sobre fondos cargados</span></div>
     <div class="dd"><div class="plate p">${sym().replace("<svg ", '<svg style="filter:drop-shadow(6px 6px 4px rgba(0,0,0,.45))" ')}</div><span class="verdict no">No · sombras ni efectos</span></div>
     <div class="dd"><div class="plate b" style="color:${C.sello}">${sym()}</div><span class="verdict no">No · Sello sobre Birome</span></div>
@@ -484,7 +486,7 @@ const html = /* html */ `<title>Marca Menucito</title>
   <div class="sec-head">
     <span class="eyebrow">Voz</span>
     <h2>Como habla el que atiende</h2>
-    <p>Voseo rioplatense, frases cortas, datos concretos. Le hablamos al dueño del local como alguien que conoce la cocina un viernes a las 21.</p>
+    <p>Voseo rioplatense, frases cortas, datos concretos. Le hablamos al dueño del local como alguien que conoce la cocina un viernes a las 21. El nombre ya es una frase de cocina: la voz sigue ese tono.</p>
   </div>
   <div class="traits">
     <div class="trait"><b>De mostrador</b><p class="muted">Directo y amable. "Tu link", "Mi local", "Agotado". Nada de "soluciones gastronómicas".</p></div>
@@ -499,6 +501,7 @@ const html = /* html */ `<title>Marca Menucito</title>
       <tr><td class="si-txt">Se cortó la conexión. Tu pedido quedó guardado, probá de nuevo.</td><td class="no-txt">Ups, algo salió mal.</td></tr>
       <tr><td class="si-txt">¿Se terminó el vacío? Marcalo Agotado.</td><td class="no-txt">Producto sin stock disponible.</td></tr>
       <tr><td class="si-txt">Tu carta en un link. El pedido, por WhatsApp.</td><td class="no-txt">La plataforma all-in-one para tu negocio.</td></tr>
+      <tr><td class="si-txt">¡Sale! El pedido #0214 va en camino.</td><td class="no-txt">Su orden ha sido despachada exitosamente.</td></tr>
     </tbody>
   </table></div>
 </div></section>
@@ -516,7 +519,7 @@ const html = /* html */ `<title>Marca Menucito</title>
         <div class="av">${avatar()}</div>
         <div class="pstats"><span><b>36</b>posts</span><span><b>1.204</b>seguidores</span><span><b>180</b>seguidos</span></div>
       </div>
-      <div style="font-size:15px;line-height:1.45"><b>Menucito</b><br>Carta digital y pedidos por WhatsApp para tu local.<br>Bodegones, rotiserías, parrillas. Hecho en Argentina.<br><span style="color:var(--accent)">Link en la bio ↓</span></div>
+      <div style="font-size:15px;line-height:1.45"><b>Sale Comanda</b> · @salecomanda<br>Carta digital y pedidos por WhatsApp para tu local.<br>Bodegones, rotiserías, parrillas. Hecho en Argentina.<br><span style="color:var(--accent)">Link en la bio ↓</span></div>
       <div class="hl">
         <div><i style="background:${C.birome};color:${C.papel}">1·2·3</i>Cómo va</div>
         <div><i style="background:${C.papel};color:${C.birome}">$</i>Precios</div>
@@ -526,14 +529,14 @@ const html = /* html */ `<title>Marca Menucito</title>
     </div>
     <div class="stack">
       <h3>Foto de perfil</h3>
-      <p>Símbolo en dos tonos sobre Birome: <code>menucito-avatar-1080.svg</code>. El ticket entra completo en el círculo de recorte con margen. Destacadas en los colores de la paleta, con texto mono, sin íconos sueltos.</p>
+      <p>Símbolo en dos tonos sobre Birome: <code>salecomanda-avatar-1080.svg</code>. El ticket entra completo en el círculo de recorte con margen. Destacadas en los colores de la paleta, con texto mono, sin íconos sueltos.</p>
     </div>
   </div>
 
   <div class="ig-row" style="margin-top:40px">
     <div class="stack">
       <div class="post p1"><div class="pz">
-        <div class="ft" style="margin-top:0">${word("", C.papel).replace("<svg ", '<svg style="height:5.2cqw;color:var(--b-papel)" ')}<span class="pm" style="opacity:.75">Para tu local</span></div>
+        <div class="ft" style="margin-top:0">${word("").replace("<svg ", '<svg style="height:4.2cqw;color:var(--b-papel)" ')}<span class="pm" style="opacity:.75">Para tu local</span></div>
         <h4 class="ph" style="margin-top:8cqw">La carta<br>en un link.</h4>
         <p class="pb" style="margin-top:4cqw;max-width:60cqw;opacity:.88">El cliente elige, el pedido te llega a WhatsApp.</p>
         ${order()}
@@ -545,7 +548,7 @@ const html = /* html */ `<title>Marca Menucito</title>
         <span class="pm" style="color:${C.birome}">Pedidos por WhatsApp</span>
         <h4 class="ph" style="margin-top:4cqw">El pedido llega escrito.</h4>
         <p class="pb" style="margin-top:3.6cqw;max-width:66cqw">Sin audios de tres minutos. Sin "¿me repetís la dirección?". Llega con todo: qué, cuánto y dónde.</p>
-        <div class="tkw">${order("Anotado")}</div>
+        <div class="tkw">${order("¡Sale!")}</div>
       </div></div>
       <p class="cap"><b>Post 2 · beneficio.</b> Fondo Papel, sello rojo encima del ticket.</p>
     </div>
@@ -555,7 +558,7 @@ const html = /* html */ `<title>Marca Menucito</title>
         <h4 class="ph" style="margin-top:4cqw">¿Se terminó el vacío?</h4>
         <div class="item"><span class="nm">Vacío a la parrilla</span><span class="toggle">Agotado</span><span class="pr">$18.500</span></div>
         <p class="pb" style="margin-top:6cqw;max-width:66cqw">Lo marcás Agotado desde el celu y la carta se actualiza al toque. Nadie te lo pide por WhatsApp.</p>
-        <div class="ft">${lockH("", C.sello).replace("<svg ", `<svg style="height:6.4cqw;color:${C.birome}" `)}<span class="pm">Tip 04</span></div>
+        <div class="ft">${lockH("").replace("<svg ", `<svg style="height:6.4cqw;color:${C.birome}" `)}<span class="pm">Tip 04</span></div>
       </div></div>
       <p class="cap"><b>Post 3 · tip.</b> Fondo Duplicado, el sello como chip de estado.</p>
     </div>
@@ -567,7 +570,7 @@ const html = /* html */ `<title>Marca Menucito</title>
         <div class="safe t"></div><div class="safe b"></div>
         <div class="pz">
           <div style="margin-top:18cqw">${lockH("lkst")}</div>
-          <h4 class="ph" style="margin-top:9cqw">Pedí sin llamar.</h4>
+          <h4 class="ph" style="margin-top:9cqw">Pedís. Se anota. Sale.</h4>
           <div class="steps">
             <div><b>1</b><span>Abrís el link del local</span></div>
             <div><b>2</b><span>Armás el pedido</span></div>
@@ -600,18 +603,18 @@ const html = /* html */ `<title>Marca Menucito</title>
     <p>El hero repite el post 1: titular ancho, el ticket como imagen principal y un botón Birome con esquinas de 3 px. Abajo, una franja con el vocabulario del rubro hace de separador.</p>
   </div>
   <div class="land">
-    <nav>${lockH("", C.sello)}<ul><li>Cómo funciona</li><li>Precios</li><li>Ejemplos</li><li style="color:${C.birome};font-weight:600">Ingresar</li></ul></nav>
+    <nav>${lockH("")}<ul><li>Cómo funciona</li><li>Precios</li><li>Ejemplos</li><li style="color:${C.birome};font-weight:600">Ingresar</li></ul></nav>
     <div class="lhero">
       <div>
-        <h3>Tu carta, tus pedidos, <em>tu WhatsApp.</em></h3>
-        <p>Armá la carta de tu local en una tarde. Tus clientes piden desde el link y el pedido te llega escrito, con dirección y forma de pago.</p>
+        <h3>Tus pedidos, <em>simples.</em> Y salen.</h3>
+        <p>Armá la carta de tu local en una tarde, sin configurar nada raro. Tus clientes piden desde el link y el pedido te llega escrito, con dirección y forma de pago.</p>
         <div class="btns"><span class="btn pri">Probar gratis</span><span class="btn sec">Ver una carta de ejemplo</span></div>
       </div>
-      <div class="hero-tk">${order("Pagado")}</div>
+      <div class="hero-tk">${order("¡Sale!")}</div>
     </div>
     <div class="band">Empanadas · Milanesas · Pizza al molde · Minutas · Pastas caseras · Parrilla · Postres · Bebidas ·</div>
   </div>
-  <p class="cap" style="margin-top:12px">Cuando se aplique a <code>apps/web</code> y <code>apps/admin</code>, Birome reemplaza al naranja actual y Papel al fondo crema. Ese cambio queda para un paso aparte.</p>
+  <p class="cap" style="margin-top:12px">Colores y tipografías ya están aplicados en <code>apps/web</code> y <code>apps/admin</code>. Falta cambiar el logo (<code>BrandLogo</code>), el favicon y los textos "Menucito": queda para un paso aparte.</p>
 </div></section>
 
 <section id="archivos"><div class="wrap">
@@ -621,35 +624,18 @@ const html = /* html */ `<title>Marca Menucito</title>
     <p>En el repo, carpeta <code>brand/svg/</code>. Todos los SVG salen de <code>brand/geometry.mjs</code>; para regenerarlos corré <code>node brand/build-svgs.mjs</code>.</p>
   </div>
   <div class="files">
-    <div><code>menucito-avatar-1080.svg</code><span>Foto de perfil de Instagram</span></div>
-    <div><code>menucito-favicon.svg</code><span>Favicon y tamaños menores a 48 px</span></div>
-    <div><code>menucito-symbol-{birome,papel,carbon}.svg</code><span>Símbolo calado, un color</span></div>
-    <div><code>menucito-symbol-two-tone.svg</code><span>Ticket Papel con m Birome, para fondos oscuros</span></div>
-    <div><code>menucito-wordmark-{birome,papel,carbon}.svg</code><span>Logotipo solo</span></div>
-    <div><code>menucito-lockup-horizontal(-papel).svg</code><span>Versión principal</span></div>
-    <div><code>menucito-lockup-stacked(-papel).svg</code><span>Versión apilada</span></div>
+    <div><code>salecomanda-avatar-1080.svg</code><span>Foto de perfil de Instagram</span></div>
+    <div><code>salecomanda-favicon.svg</code><span>Favicon y tamaños menores a 48 px</span></div>
+    <div><code>salecomanda-symbol-{birome,papel,carbon}.svg</code><span>Símbolo calado, un color</span></div>
+    <div><code>salecomanda-symbol-two-tone.svg</code><span>Ticket Papel con S Birome, para fondos oscuros</span></div>
+    <div><code>salecomanda-wordmark-{birome,papel,carbon}.svg</code><span>Logotipo solo, una línea</span></div>
+    <div><code>salecomanda-lockup-horizontal(-papel).svg</code><span>Versión principal</span></div>
+    <div><code>salecomanda-lockup-compact(-papel).svg</code><span>Versión compacta, dos líneas</span></div>
   </div>
 </div></section>
 
-<section id="apendice"><div class="wrap">
-  <div class="sec-head">
-    <span class="eyebrow">Apéndice</span>
-    <h2>Los caminos que no elegimos</h2>
-    <p>Quedan como referencia por si se quiere volver a mirar. Son bocetos de tono, no logos terminados.</p>
-  </div>
-  <div class="grid g2">
-    <div class="grid" style="grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:start">
-      <div class="mini miniB" style="width:150px"><span>m</span></div>
-      <div class="stack"><h3>B · Pizarra del día</h3><p class="muted">Verde pizarrón #1F2A24, tiza #F1EFE6, tiza amarilla #E8C547. Display a mano, cuerpo en grotesca. Fuerte en Instagram, débil en UI: el trazo de tiza no funciona en un botón ni a 16 px, y se acerca al look "artesanal" que usan muchos locales.</p></div>
-    </div>
-    <div class="grid" style="grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:start">
-      <div class="mini miniC" style="width:150px"><span>m</span></div>
-      <div class="stack"><h3>C · Mantel y sifón</h3><p class="muted">Rojo mantel #C92B2B, blanco, verde sifón #1E6B4F. Cuadrillé como patrón. Se reconoce al toque pero dice "pizzería", no "sistema de pedidos", y compite visualmente con las cartas de los propios clientes.</p></div>
-    </div>
-  </div>
-</div></section>
 
-<div class="wrap"><footer>${lockH("", C.sello)}<span>Manual de marca Menucito · v1 · Para revisar y ajustar antes de aplicarlo a la app.</span></footer></div>
+<div class="wrap"><footer>${lockH("")}<span>Manual de marca Sale Comanda · v2 · salecomanda.com</span></footer></div>
 `;
 
 writeFileSync(join(here, "manual.html"), html);

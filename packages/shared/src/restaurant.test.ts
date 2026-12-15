@@ -46,7 +46,7 @@ describe("slugSchema / checkSlug", () => {
     },
   );
 
-  it.each(["api", "admin", "onboarding", "menucito", "www", "precios", "planes", "terminos", "privacidad", "contacto"])(
+  it.each(["api", "admin", "onboarding", "menucito", "salecomanda", "www", "precios", "planes", "terminos", "privacidad", "contacto"])(
     "rejects reserved %s",
     (slug) => {
       const result = slugSchema.safeParse(slug);

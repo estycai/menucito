@@ -33,7 +33,7 @@ export interface AppearanceCheck {
   invalid: boolean;
 }
 
-/** Form values of a saved restaurant; a color never chosen shows the Menucito default. */
+/** Form values of a saved restaurant; a color never chosen shows the Sale Comanda default. */
 export function valuesFromRestaurant(restaurant: Restaurant): AppearanceValues {
   return {
     description: restaurant.description,
@@ -51,7 +51,7 @@ export function canCustomizeColors(restaurant: Restaurant): boolean {
  * Compares the form against the saved restaurant: the request body with only the changed keys and
  * the field errors. Colors are only looked at when `customColors` is on, so a Basic account never
  * sends a color key (the API answers 403 for any of them). A color equal to the default is sent as
- * `null` ("use Menucito's"), which is also how "Usar los colores de Menucito" resets. A primary
+ * `null` ("use Sale Comanda's"), which is also how "Usar los colores de Sale Comanda" resets. A primary
  * color too close to the background is only a warning: it is saved like any other.
  */
 export function checkAppearance(saved: Restaurant, values: AppearanceValues, customColors: boolean): AppearanceCheck {
@@ -92,7 +92,7 @@ export function checkAppearance(saved: Restaurant, values: AppearanceValues, cus
 
 /**
  * Colors the preview draws: the draft ones on plans with custom colors (a half-typed hex keeps the
- * saved color), the Menucito defaults otherwise, like the public menu.
+ * saved color), the Sale Comanda defaults otherwise, like the public menu.
  */
 export function draftColors(saved: Restaurant, values: AppearanceValues, customColors: boolean): ThemeColors {
   if (!customColors) return { ...DEFAULT_COLORS };

@@ -60,7 +60,7 @@ export interface PublicMenuRestaurant {
   description: string;
   /**
    * Colors to render with, always `#RRGGBB`: the saved ones on plans with `customColors`, the
-   * Menucito defaults otherwise (or where nothing was saved).
+   * Sale Comanda defaults otherwise (or where nothing was saved).
    */
   colors: { background: string; primary: string };
   /** Whether the store is currently accepting orders. */

@@ -1,6 +1,6 @@
-// Menucito brand geometry. Every mark is built from these paths: no fonts involved.
-// Wordmark grid: baseline y=60, x-height top y=20, stem 9 units.
-// Symbol grid: 120 x 120, a comanda ticket with a perforation row and the wordmark "m".
+// Sale Comanda brand geometry. Every mark is built from these paths: no fonts involved.
+// Wordmark grid: baseline y=60, x-height top y=20, ascender top y=4, stem 9 units.
+// Symbol grid: 120 x 120, a comanda ticket with a perforation row and a big "S" (for "¡Sale!").
 
 const f = (n) => String(Math.round(n * 100) / 100);
 
@@ -16,6 +16,37 @@ export const COLORS = {
 // Round letters overshoot the x-height a little so they look the same size as straight ones.
 const R = 20.8;
 const r = 11.8;
+
+// One outline for an S built from two stacked rings: the outer edge of the top bowl
+// turns into the inner edge of the bottom one. Terminals are cut along the radius.
+// cx: centre x, top: top of the letter, Ro/Ri: outer/inner radius, a0/a1: terminal angles (deg, SVG y-down),
+// k: horizontal stretch (bowls become ellipses, so the curves are a touch heavier than the spine).
+export function sCurve(cx, top, Ro, Ri, a0, a1, k = 1) {
+  const cyT = top + Ro;
+  const cyB = cyT + Ro + Ri;
+  const P = (cy, rad, deg) => {
+    const t = (deg * Math.PI) / 180;
+    return `${f(cx + rad * k * Math.cos(t))} ${f(cy + rad * Math.sin(t))}`;
+  };
+  return (
+    `M${P(cyT, Ro, a0)}A${f(Ro * k)} ${Ro} 0 1 0 ${f(cx)} ${f(cyT + Ro)}` +
+    `A${f(Ri * k)} ${Ri} 0 1 1 ${P(cyB, Ri, a1)}L${P(cyB, Ro, a1)}` +
+    `A${f(Ro * k)} ${Ro} 0 1 0 ${f(cx)} ${f(cyB - Ro)}` +
+    `A${f(Ri * k)} ${Ri} 0 1 1 ${P(cyT, Ri, a0)}Z`
+  );
+}
+
+function bowlStem(X, stemTop) {
+  const cx = X + R;
+  const sx = cx + r; // stem left edge, where the counter touches it
+  const dy = Math.sqrt(R * R - r * r);
+  return {
+    w: 2 * R,
+    d:
+      `M${f(sx)} ${f(40 - dy)}A${R} ${R} 0 1 0 ${f(sx)} ${f(40 + dy)}V60H${f(cx + R)}V${stemTop}H${f(sx)}Z` +
+      `M${f(cx)} ${f(40 - r)}A${r} ${r} 0 1 0 ${f(cx)} ${f(40 + r)}A${r} ${r} 0 1 0 ${f(cx)} ${f(40 - r)}Z`,
+  };
+}
 
 const glyphs = {
   m: (X) => ({
@@ -69,46 +100,75 @@ const glyphs = {
       d: `M${f(cx)} ${f(40 - R)}A${R} ${R} 0 1 1 ${f(cx)} ${f(40 + R)}A${R} ${R} 0 1 1 ${f(cx)} ${f(40 - R)}ZM${f(cx)} ${f(40 - r)}A${r} ${r} 0 1 0 ${f(cx)} ${f(40 + r)}A${r} ${r} 0 1 0 ${f(cx)} ${f(40 - r)}Z`,
     };
   },
+  // Single-storey a: a closed bowl fused to a right stem (the inner circle is tangent to the stem).
+  a: (X) => bowlStem(X, 20),
+  // d is the a with the stem raised to the ascender.
+  d: (X) => bowlStem(X, 4),
+  l: (X) => ({ w: 9, d: `M${f(X)} 4H${f(X + 9)}V60H${f(X)}Z` }),
+  s: (X) => {
+    const k = 1.12;
+    return { w: 24.8 * k, d: sCurve(X + 12.4 * k, 19.2, 12.4, 4.4, -36, 144, k) };
+  },
 };
 
 // Letter-by-letter spacing, tuned by eye: round sides sit closer.
-const WORD = [
-  ["m", 6],
-  ["e", 6],
-  ["n", 8],
-  ["u", 6],
-  ["c", 7],
-  ["i", 5],
-  ["t", 4],
-  ["o", 0],
+const LINE1 = [
+  ["s", 6],
+  ["a", 5],
+  ["l", 6],
+  ["e", 0],
 ];
+const LINE2 = [
+  ["c", 4],
+  ["o", 6],
+  ["m", 6],
+  ["a", 6],
+  ["n", 6],
+  ["d", 5],
+  ["a", 0],
+];
+const SPACE = 20;
 
-export function wordmark() {
-  let x = 0;
+function setLine(seq, x0 = 0) {
+  let x = x0;
   const parts = [];
-  let dot = "";
-  for (const [ch, gap] of WORD) {
+  for (const [ch, gap] of seq) {
     const g = glyphs[ch](x);
     parts.push(g.d);
-    if (g.dot) dot = g.dot;
     x += g.w + gap;
   }
-  return { body: parts.join(""), dot, width: x, top: 6, bottom: 40 + R };
+  return { d: parts.join(""), end: x };
 }
 
-// The symbol "m" is the wordmark m, centred in the ticket.
-export const SYMBOL_M = (() => {
-  const d = glyphs.m(35.5).d;
-  // shift down by 26 units: rebuild with a translate applied to y values
+// Moves every point of a path down by dy (absolute commands only, as all paths here are).
+export function shiftY(d, dy) {
   return d.replace(/([MLHVAZ])([^MLHVAZ]*)/g, (all, cmd, args) => {
     const n = args.trim().split(/[\s,]+/).filter(Boolean).map(Number);
     if (cmd === "Z") return "Z";
     if (cmd === "H") return `H${f(n[0])}`;
-    if (cmd === "V") return `V${f(n[0] + 26)}`;
-    if (cmd === "A") return `A${n[0]} ${n[1]} ${n[2]} ${n[3]} ${n[4]} ${f(n[5])} ${f(n[6] + 26)}`;
-    return `${cmd}${f(n[0])} ${f(n[1] + 26)}`;
+    if (cmd === "V") return `V${f(n[0] + dy)}`;
+    if (cmd === "A") return `A${n[0]} ${n[1]} ${n[2]} ${n[3]} ${n[4]} ${f(n[5])} ${f(n[6] + dy)}`;
+    return `${cmd}${f(n[0])} ${f(n[1] + dy)}`;
   });
-})();
+}
+
+// One line: "sale comanda".
+export function wordmark() {
+  const a = setLine(LINE1);
+  const b = setLine(LINE2, a.end + SPACE);
+  return { body: a.d + b.d, width: b.end, top: 4, bottom: 40 + R };
+}
+
+// Two lines, left aligned: "sale" over "comanda". The second baseline sits LINE_GAP below the first.
+export const LINE_GAP = 62;
+export function wordmark2() {
+  const a = setLine(LINE1);
+  const b = setLine(LINE2);
+  return { body: a.d + shiftY(b.d, LINE_GAP), width: Math.max(a.end, b.end), top: 4, bottom: 40 + R + LINE_GAP };
+}
+
+// The symbol "S": the wordmark s drawn bigger and heavier, centred under the perforation.
+export const SYMBOL_MARK = sCurve(60, 37, 16.5, 6.5, -36, 144, 1.3);
 
 export function ticket(teeth = 6) {
   const left = 22;

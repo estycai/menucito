@@ -30,8 +30,8 @@ const groupsFor = (ids: readonly string[]) =>
   ids.map((id) => addonGroupsById.get(id)).filter((g): g is NonNullable<typeof g> => g !== undefined);
 const logo = menu ? assetUrl(apiUrl, menu.restaurant.logoUrl) : null;
 const cover = menu ? assetUrl(apiUrl, menu.restaurant.coverUrl) : null;
-const title = menu ? `${menu.restaurant.name} · Menucito` : "Menucito";
-const description = menu ? menu.restaurant.description || `Menú de ${menu.restaurant.name}` : "Menucito";
+const title = menu ? `${menu.restaurant.name} · Sale Comanda` : "Sale Comanda";
+const description = menu ? menu.restaurant.description || `Menú de ${menu.restaurant.name}` : "Sale Comanda";
 const featured = menu?.featured ?? null;
 // Depends on the diner's clock, so the islands work it out after hydration. A paused store shows only
 // the pause banner: "Abierto" would contradict it and "Cerrado" would repeat it.

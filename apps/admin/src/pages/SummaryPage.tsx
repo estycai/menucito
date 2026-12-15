@@ -10,7 +10,7 @@ import { publicMenuHref } from "@/lib/public-link";
 import { PUBLIC_BASE, publicMenuUrl, useMyRestaurant } from "@/lib/restaurant";
 import { useSession } from "@/lib/session";
 
-const WHATSAPP_TEST_MESSAGE = "Hola! Este es un mensaje de prueba de Menucito.";
+const WHATSAPP_TEST_MESSAGE = "Hola! Este es un mensaje de prueba de Sale Comanda.";
 
 /** `5491112345678` -> `+54 9 1112345678`; the area code length varies, so it is not split further. */
 function formatWhatsapp(digits: string) {
