@@ -14,7 +14,8 @@ export default defineConfig({
     // The Maps loader is only reached through a dynamic import() when the address map opens, so the
     // dev server never prebundles it on startup and the first load 404s. Prebundle it up front.
     // zod comes in through @menucito/shared (consumed as source), so the scanner finds it late, re-optimizes
-    // mid-load and the islands fail to hydrate on a stale zod.js hash. Prebundle it too.
-    optimizeDeps: { include: ["@googlemaps/js-api-loader", "zod"] },
+    // mid-load and the islands fail to hydrate on a stale zod.js hash. Prebundle it too; it is not a
+    // direct dependency of web (pnpm keeps it under shared), so it must be named through shared.
+    optimizeDeps: { include: ["@googlemaps/js-api-loader", "@menucito/shared > zod"] },
   },
 });
