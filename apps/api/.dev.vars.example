@@ -28,3 +28,8 @@ WHATSAPP_TOKEN_KEY=
 MP_ACCESS_TOKEN=
 # Webhooks > "Clave secreta" of that same app; validates x-signature on POST /api/webhooks/mercadopago.
 MP_WEBHOOK_SECRET=
+# Optional: where Mercado Pago sends the owner back after paying (default BETTER_AUTH_URL/plan).
+# Mercado Pago may refuse a localhost back_url: then use the https URL of a tunnel.
+MP_BACK_URL=
+# Optional, dev only: payer email sent to Mercado Pago (the TEST buyer's email) instead of the owner's.
+MP_TEST_PAYER_EMAIL=

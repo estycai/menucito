@@ -1,9 +1,12 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 import { PLAN_IDS, isPlanId, type BillingCycle, type LocaleSummary, type PlanId } from "@menucito/shared";
+import { SubscriptionPanel } from "@/components/billing/SubscriptionPanel";
 import { PlanCard } from "@/components/PlanCard";
 import { PlanComparison } from "@/components/PlanComparison";
 import { Button } from "@/components/ui/button";
 import { KeepLocalesDialog } from "@/components/KeepLocalesDialog";
+import { useBilling, useCheckout } from "@/lib/billing";
 import { PLAN_SWITCH_ENABLED } from "@/lib/config";
 import { useChangePlan } from "@/lib/plan";
 import { planName } from "@/lib/plans";
@@ -23,19 +26,33 @@ function overLimitOf(error: unknown): { locales: LocaleSummary[]; maxLocales: nu
 }
 
 /**
- * "Plan y pagos": the current plan, a monthly/annual toggle, the three plans side by side and a
- * comparison table. While payments do not exist, a build flag (`VITE_PLAN_SWITCH`) shows a free
- * switch; Mercado Pago will replace it by passing `onSubscribe` to `PlanCard`.
+ * "Plan y pagos": the current plan, the Mercado Pago subscription (21c), a monthly/annual toggle, the
+ * three plans side by side and a comparison table. A paid plan is bought through Mercado Pago's
+ * checkout; Mercado Pago sends the owner back here (`preapproval_id` in the URL) and the page polls
+ * until the first charge lands. The build flag `VITE_PLAN_SWITCH` keeps the free test switch.
  */
 export function PlanPage() {
   // `RequireRestaurant` guarantees the restaurant is loaded.
   const { data: restaurant } = useMyRestaurant();
   const changePlan = useChangePlan();
+  const [searchParams] = useSearchParams();
+  const billing = useBilling({ awaitingPayment: searchParams.has("preapproval_id") });
+  const checkout = useCheckout();
   const [cycle, setCycle] = useState<BillingCycle>("annual");
   const [downgrade, setDowngrade] = useState<PendingDowngrade | null>(null);
   if (!restaurant) return null;
 
   const currentName = planName(restaurant.plan);
+  const subscription = billing.data?.subscription ?? null;
+  const subscribed = subscription !== null && subscription.status !== "pending";
+  const canSubscribe = billing.data?.available === true && !subscribed && !checkout.isPending;
+  const unavailableLabel = subscribed
+    ? "Cancelá tu suscripción para cambiar"
+    : checkout.isPending
+      ? "Abriendo Mercado Pago…"
+      : billing.data && !billing.data.available
+        ? "Pago disponible pronto"
+        : undefined;
   const { used, max } = restaurant.account.localesUsage;
 
   function switchTo(plan: PlanId, keepRestaurantIds?: string[]) {
@@ -68,11 +85,25 @@ export function PlanPage() {
         <CycleToggle cycle={cycle} onChange={setCycle} />
       </div>
 
+      {billing.data && <SubscriptionPanel summary={billing.data} />}
+      {checkout.isError && (
+        <p role="alert" className="m-0 text-sm text-danger">
+          {checkout.error.message || "No pudimos abrir Mercado Pago. Probá de nuevo."}
+        </p>
+      )}
+
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         {PLAN_IDS.map((plan) => {
           const isCurrent = plan === (isPlanId(restaurant.plan) ? restaurant.plan : "free");
           return (
-            <PlanCard key={plan} plan={plan} cycle={cycle} isCurrent={isCurrent}>
+            <PlanCard
+              key={plan}
+              plan={plan}
+              cycle={cycle}
+              isCurrent={isCurrent}
+              onSubscribe={canSubscribe ? (paid, chosen) => checkout.mutate({ plan: paid as "basic" | "pro", cycle: chosen }) : undefined}
+              unavailableLabel={unavailableLabel}
+            >
               {PLAN_SWITCH_ENABLED && !isCurrent && (
                 <SwitchPlan
                   plan={plan}
@@ -104,7 +135,7 @@ export function PlanPage() {
         <p className="m-0">
           Si bajás de plan no perdés nada: tus datos se guardan y lo que tu plan no incluye se oculta hasta que vuelvas.
         </p>
-        {!PLAN_SWITCH_ENABLED && <p className="m-0">El pago de planes estará disponible pronto.</p>}
+        <p className="m-0">El cobro es automático con Mercado Pago. Podés cancelar la renovación cuando quieras.</p>
       </div>
     </div>
   );

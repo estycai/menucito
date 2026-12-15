@@ -294,20 +294,16 @@ describe("GET /api/public/menus/:slug (scenarios 8 and 9)", () => {
     expect(menu2).not.toContain("Plato del uno");
   });
 
-  it("works for any plan and any status", async () => {
+  it("works for any plan", async () => {
     const { client, restaurant } = await owner();
     const category = await createCategory(client, "Comidas");
     await createProduct(client, category.id);
 
-    for (const [plan, status] of [
-      ["pro", "active"],
-      ["basic", "suspended"],
-      ["pro", "anything-else"],
-    ] as const) {
+    for (const plan of ["pro", "basic", "anything-else"] as const) {
       await env.DB.prepare(
-        "UPDATE owner_accounts SET plan = ?, status = ? WHERE id = (SELECT account_id FROM restaurants WHERE id = ?)",
+        "UPDATE owner_accounts SET plan = ? WHERE id = (SELECT account_id FROM restaurants WHERE id = ?)",
       )
-        .bind(plan, status, restaurant.id)
+        .bind(plan, restaurant.id)
         .run();
       const res = await getMenu(restaurant.slug);
       expect(res.status).toBe(200);

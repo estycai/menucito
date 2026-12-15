@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { createAuth } from "./auth";
 import type { AppEnv } from "./env";
 import { addonGroupsRoutes } from "./routes/addon-groups";
+import { billingRoutes } from "./routes/billing";
 import { cashRoutes } from "./routes/cash";
 import { categoriesRoutes } from "./routes/categories";
 import { couriersRoutes } from "./routes/couriers";
@@ -20,6 +21,7 @@ import { reportsRoutes } from "./routes/reports";
 import { restaurantsRoutes } from "./routes/restaurants";
 import { rolesRoutes } from "./routes/roles";
 import { whatsappWebhookRoutes } from "./routes/webhooks";
+import { billingServiceFor } from "./services/billing";
 
 const app = new Hono<AppEnv>();
 
@@ -53,7 +55,20 @@ app.route("/api/members", membersRoutes);
 app.route("/api/roles", rolesRoutes);
 app.route("/api/reports", reportsRoutes);
 app.route("/api/integrations", integrationsRoutes);
+app.route("/api/billing", billingRoutes);
 app.route("/api/webhooks", whatsappWebhookRoutes);
 app.route("/api/public", publicRoutes);
 
-export default app;
+/**
+ * Daily cron (`triggers.crons` in wrangler.jsonc): plan expirations and "por vencer" emails (21c).
+ * Exported on the app so `app.request` keeps working in tests.
+ */
+export default Object.assign(app, {
+  scheduled(_controller: ScheduledController, env: AppEnv["Bindings"], ctx: ExecutionContext) {
+    ctx.waitUntil(
+      billingServiceFor(env)
+        .runDaily()
+        .then((result) => console.log(`[billing:daily] ${JSON.stringify(result)}`)),
+    );
+  },
+});

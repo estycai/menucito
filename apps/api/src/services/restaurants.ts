@@ -85,7 +85,6 @@ function toRestaurant(row: RestaurantRow): Restaurant {
     bgColor: row.bgColor,
     primaryColor: row.primaryColor,
     plan: row.plan,
-    status: row.status,
     paused: row.pausedAt !== null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -126,7 +125,7 @@ export function createRestaurantsService(
   } = {},
 ) {
   const now = options.now ?? (() => new Date());
-  return {
+  const service = {
     /** The active locale plus member access, account quota and the locales this member can open. */
     async getMine(member: MemberContext): Promise<MyRestaurant> {
       const [row, account, allLocales] = await Promise.all([
@@ -208,36 +207,62 @@ export function createRestaurantsService(
       const current = await repository.findById(restaurantId);
       if (!current || current.accountId !== accountId) throw new RestaurantNotFoundError();
       if (current.plan === plan) return toRestaurant(current);
+      return toRestaurant(await applyAccountPlan(accountId, current.id, plan, options.keepRestaurantIds ?? null));
+    },
 
+    /**
+     * Billing (21c) sets the plan of an account: an approved charge upgrades it, an expired subscription
+     * drops it to free. Same rules as `changePlan`, but a downgrade over the locale cap keeps the oldest
+     * active locales instead of asking. No-op when the plan is already `plan`.
+     */
+    async setAccountPlan(accountId: string, plan: PlanId): Promise<void> {
       const [account, locales] = await Promise.all([repository.findAccountById(accountId), repository.listByAccount(accountId)]);
-      if (!account) throw new RestaurantNotFoundError();
+      if (!account || account.plan === plan || locales.length === 0) return;
       const max = maxLocalesFor({ ...account, plan });
       const active = locales.filter((locale) => !locale.paused);
-
-      let keep: string[];
-      if (max !== null && active.length > max) {
-        const requested = options.keepRestaurantIds;
-        if (!requested) throw new LocalesOverLimitError(locales, max);
-        const known = new Set(locales.map((locale) => locale.id));
-        if (requested.length !== max || new Set(requested).size !== max || !requested.every((id) => known.has(id))) {
-          throw new ValidationError(`keepRestaurantIds: elegí exactamente ${max} ${max === 1 ? "local" : "locales"} de tu cuenta`);
-        }
-        keep = [...requested];
-      } else {
-        const room = max === null ? null : max - active.length;
-        keep = [...active.map((locale) => locale.id), ...pickLocalesToKeep(locales.filter((locale) => locale.paused), room)];
-      }
-
-      const kept = new Set(keep);
-      const changes = {
-        pause: active.filter((locale) => !kept.has(locale.id)).map((locale) => locale.id),
-        resume: locales.filter((locale) => locale.paused && kept.has(locale.id)).map((locale) => locale.id),
-      };
-      const members = memberPlanChanges(await repository.listMembersForPlan(accountId), limitsFor(plan).maxMembers);
-      const updated = await repository.updatePlan(accountId, current.id, plan, now(), { ...changes, ...members });
-      if (!updated) throw new RestaurantNotFoundError();
-      return toRestaurant(updated);
+      const keep = max !== null && active.length > max ? pickLocalesToKeep(active, max) : undefined;
+      await applyAccountPlan(accountId, locales[0]!.id, plan, keep ?? null);
     },
+  };
+
+  async function applyAccountPlan(
+    accountId: string,
+    restaurantId: string,
+    plan: PlanId,
+    keepRestaurantIds: readonly string[] | null,
+  ): Promise<RestaurantRow> {
+    const [account, locales] = await Promise.all([repository.findAccountById(accountId), repository.listByAccount(accountId)]);
+    if (!account) throw new RestaurantNotFoundError();
+    const max = maxLocalesFor({ ...account, plan });
+    const active = locales.filter((locale) => !locale.paused);
+
+    let keep: string[];
+    if (max !== null && active.length > max) {
+      const requested = keepRestaurantIds;
+      if (!requested) throw new LocalesOverLimitError(locales, max);
+      const known = new Set(locales.map((locale) => locale.id));
+      if (requested.length !== max || new Set(requested).size !== max || !requested.every((id) => known.has(id))) {
+        throw new ValidationError(`keepRestaurantIds: elegí exactamente ${max} ${max === 1 ? "local" : "locales"} de tu cuenta`);
+      }
+      keep = [...requested];
+    } else {
+      const room = max === null ? null : max - active.length;
+      keep = [...active.map((locale) => locale.id), ...pickLocalesToKeep(locales.filter((locale) => locale.paused), room)];
+    }
+
+    const kept = new Set(keep);
+    const changes = {
+      pause: active.filter((locale) => !kept.has(locale.id)).map((locale) => locale.id),
+      resume: locales.filter((locale) => locale.paused && kept.has(locale.id)).map((locale) => locale.id),
+    };
+    const members = memberPlanChanges(await repository.listMembersForPlan(accountId), limitsFor(plan).maxMembers);
+    const updated = await repository.updatePlan(accountId, restaurantId, plan, now(), { ...changes, ...members });
+    if (!updated) throw new RestaurantNotFoundError();
+    return updated;
+  }
+
+  return {
+    ...service,
 
     /**
      * Onboarding: creates the owner's account and first locale. `input` must already be validated with
@@ -293,7 +318,7 @@ export function createRestaurantsService(
     async createLocale(
       accountId: string,
       input: CreateLocaleInput,
-      /** `ALLOW_PLAN_SWITCH`: until billing exists (21c), extra locales are only a testing aid. */
+      /** Whether an extra Pro locale may be contracted: an authorized Pro subscription (21c) or `ALLOW_PLAN_SWITCH`. */
       extraLocales: { enabled: boolean } = { enabled: false },
     ): Promise<Restaurant> {
       const whatsapp = normalizeArWhatsapp(input.whatsapp);

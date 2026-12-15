@@ -64,7 +64,6 @@ describe("POST /api/restaurants", () => {
       delivery: true,
       takeaway: true,
       plan: "free",
-      status: "trial",
     });
     expect(restaurant.id).toBeTruthy();
   });
@@ -319,11 +318,11 @@ describe("restaurants service (no database)", () => {
       findBySlug: async () => null,
       insertFirst: async (_ownerUserId, row) => {
         if (insertError) throw insertError;
-        return { plan: "free", status: "trial", ...row } as Awaited<ReturnType<RestaurantsRepository["insertFirst"]>>;
+        return { plan: "free", ...row } as Awaited<ReturnType<RestaurantsRepository["insertFirst"]>>;
       },
       insertAdditional: async (row) => {
         if (insertError) throw insertError;
-        return { plan: "free", status: "trial", ...row } as Awaited<ReturnType<RestaurantsRepository["insertAdditional"]>>;
+        return { plan: "free", ...row } as Awaited<ReturnType<RestaurantsRepository["insertAdditional"]>>;
       },
       updateLogoUrl: async () => null,
       updateCoverUrl: async () => null,

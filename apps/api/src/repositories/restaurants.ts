@@ -29,7 +29,7 @@ export interface AppearanceChanges {
 }
 
 /**
- * Reads and writes restaurants merged with their `owner_accounts` (`plan`, `status`) and
+ * Reads and writes restaurants merged with their `owner_accounts` (`plan`) and
  * `restaurant_appearance` rows into one `RestaurantRow`, so callers never see where a field lives.
  */
 export interface RestaurantsRepository {
@@ -114,7 +114,6 @@ export function createRestaurantsRepository(d1: D1Database): RestaurantsReposito
     return {
       ...restaurant,
       plan: account.plan,
-      status: account.status,
       logoUrl: appearance.logoUrl,
       coverUrl: appearance.coverUrl,
       description: appearance.description,
@@ -259,7 +258,6 @@ export function createRestaurantsRepository(d1: D1Database): RestaurantsReposito
             id: row.accountId,
             ownerUserId,
             plan: "free",
-            status: "trial",
             maxLocalesOverride: null,
             createdAt: row.createdAt,
             updatedAt: row.updatedAt,

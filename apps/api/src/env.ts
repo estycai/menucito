@@ -31,6 +31,19 @@ export interface Env {
   WHATSAPP_WEBHOOK_VERIFY_TOKEN?: string;
   /** 32-byte AES-GCM key in base64 that encrypts the locals' access tokens in D1. */
   WHATSAPP_TOKEN_KEY?: string;
+  /**
+   * Mercado Pago access token of the app that charges the plans (21c). Locally: the APP_USR- token of the
+   * app created inside the TEST seller. Without it billing answers 503 `BILLING_UNAVAILABLE`.
+   */
+  MP_ACCESS_TOKEN?: string;
+  /** Secret of the Mercado Pago webhook (`x-signature`). Without it the webhook answers 503. */
+  MP_WEBHOOK_SECRET?: string;
+  /** Overrides where Mercado Pago sends the owner back (default `BETTER_AUTH_URL/plan`); MP may refuse localhost. */
+  MP_BACK_URL?: string;
+  /** Dev only: payer email sent to Mercado Pago instead of the owner's (the test buyer's email). */
+  MP_TEST_PAYER_EMAIL?: string;
+  /** Test seam: replaces the Mercado Pago client. Never set in a deployed environment. */
+  MP_CLIENT?: import("./mercadopago").MercadoPagoClient;
   /** Test seam: replaces the Meta client. Never set in a deployed environment. */
   WHATSAPP_CLIENT?: import("./whatsapp/graph").WhatsappClient;
 }

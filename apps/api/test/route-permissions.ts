@@ -23,6 +23,9 @@ const route = (method: RouteExpectation["method"], pattern: string, declared: De
 export const OWNER_ROUTES: readonly RouteExpectation[] = [
   route("GET", "/api/restaurants/me", "member"),
   route("PUT", "/api/restaurants/me/plan", "owner"),
+  route("GET", "/api/billing", "owner"),
+  route("POST", "/api/billing/checkout", "owner"),
+  route("POST", "/api/billing/cancel", "owner"),
   route("PATCH", "/api/restaurants/me/appearance", "store.edit"),
   route("GET", "/api/restaurants/me/settings", "store.view"),
   route("PATCH", "/api/restaurants/me/settings", "store.edit"),

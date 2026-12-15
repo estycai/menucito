@@ -65,7 +65,7 @@ export const verification = sqliteTable(
   (t) => [index("verification_identifier_idx").on(t.identifier)],
 );
 
-// Owner account: holds the plan/status and groups every locale, role and member of an owner.
+// Owner account: holds the plan and groups every locale, role and member of an owner.
 export const ownerAccounts = sqliteTable("owner_accounts", {
   id: text("id").primaryKey(),
   ownerUserId: text("owner_user_id")
@@ -73,7 +73,6 @@ export const ownerAccounts = sqliteTable("owner_accounts", {
     .unique()
     .references(() => user.id, { onDelete: "cascade" }),
   plan: text("plan").notNull().default("free"),
-  status: text("status").notNull().default("trial"),
   maxLocalesOverride: integer("max_locales_override"),
   // Locales beyond the plan's included ones (Pro only, spec 25); billing writes it in 21c.
   extraLocales: integer("extra_locales").notNull().default(0),
@@ -129,9 +128,9 @@ export const restaurantAppearance = sqliteTable("restaurant_appearance", {
 
 export type AppearanceRow = typeof restaurantAppearance.$inferSelect;
 
-/** A restaurant as the services see it: its own row merged with its account's plan/status and appearance fields. */
+/** A restaurant as the services see it: its own row merged with its account's plan and appearance fields. */
 export type RestaurantRow = typeof restaurants.$inferSelect &
-  Pick<OwnerAccountRow, "plan" | "status"> &
+  Pick<OwnerAccountRow, "plan"> &
   Pick<AppearanceRow, "logoUrl" | "coverUrl" | "description" | "bgColor" | "primaryColor">;
 /** Input of `RestaurantsRepository.insert`: the appearance row is created with its defaults. */
 export type NewRestaurantRow = typeof restaurants.$inferInsert;
@@ -878,3 +877,59 @@ export const cashSessionTotals = sqliteTable(
 );
 
 export type CashSessionTotalsRow = typeof cashSessionTotals.$inferSelect;
+
+// Mercado Pago subscription (preapproval) of an owner account (change 21c). At most one open
+// (pending/authorized/paused) per account; cancelled ones stay for the history and the paid period.
+export const subscriptions = sqliteTable(
+  "subscriptions",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => ownerAccounts.id, { onDelete: "cascade" }),
+    mpPreapprovalId: text("mp_preapproval_id").notNull().unique(),
+    // `basic` or `pro`.
+    plan: text("plan").notNull(),
+    // `monthly` or `annual`.
+    cycle: text("cycle").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    // `pending`, `authorized`, `paused` or `cancelled`.
+    status: text("status").notNull(),
+    paidUntil: integer("paid_until", { mode: "timestamp_ms" }),
+    cancelRequestedAt: integer("cancel_requested_at", { mode: "timestamp_ms" }),
+    // Set when the last charge was rejected; cleared by the next approved one.
+    lastPaymentRejectedAt: integer("last_payment_rejected_at", { mode: "timestamp_ms" }),
+    // The "Pro por vencer" email of a cancelled subscription went out (sent once).
+    expiryNoticeSentAt: integer("expiry_notice_sent_at", { mode: "timestamp_ms" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [
+    index("subscriptions_account_idx").on(t.accountId),
+    uniqueIndex("subscriptions_account_open_unique")
+      .on(t.accountId)
+      .where(sql`${t.status} IN ('pending', 'authorized', 'paused')`),
+  ],
+);
+
+export type SubscriptionRow = typeof subscriptions.$inferSelect;
+
+// Charges of a subscription, idempotent by Mercado Pago's authorized payment id.
+export const subscriptionPayments = sqliteTable(
+  "subscription_payments",
+  {
+    id: text("id").primaryKey(),
+    subscriptionId: text("subscription_id")
+      .notNull()
+      .references(() => subscriptions.id, { onDelete: "cascade" }),
+    mpPaymentId: text("mp_payment_id").notNull().unique(),
+    amountCents: integer("amount_cents").notNull(),
+    // Mercado Pago payment status: `approved`, `rejected`, ...
+    status: text("status").notNull(),
+    paidAt: integer("paid_at", { mode: "timestamp_ms" }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [index("subscription_payments_subscription_idx").on(t.subscriptionId)],
+);
+
+export type SubscriptionPaymentRow = typeof subscriptionPayments.$inferSelect;

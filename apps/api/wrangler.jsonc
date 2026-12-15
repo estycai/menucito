@@ -4,6 +4,8 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],
+  // Daily billing job (21c) at 09:00 UTC = 06:00 in Buenos Aires. Cron Triggers are free on Workers Free.
+  "triggers": { "crons": ["0 9 * * *"] },
   "d1_databases": [
     {
       "binding": "DB",

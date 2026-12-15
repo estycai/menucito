@@ -1,7 +1,9 @@
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { AppEnv } from "../env";
+import { validMercadoPagoSignature } from "../mercadopago";
 import { createWhatsappRepository } from "../repositories/whatsapp";
+import { billingServiceFor } from "../services/billing";
 import { createWhatsappWebhookService, validWebhookSignature } from "../services/whatsapp-webhook";
 import { errorResponse } from "./http";
 
@@ -12,7 +14,7 @@ const webhookBodyLimit = bodyLimit({
 });
 
 /**
- * Public webhooks of Meta. They carry no member guard: Meta calls them with the app secret's
+ * Public webhooks of Meta (WhatsApp) and Mercado Pago (plan billing). They carry no member guard: Meta calls them with the app secret's
  * signature, and the verification GET answers with the configured token.
  */
 export const whatsappWebhookRoutes = new Hono<AppEnv>()
@@ -47,5 +49,30 @@ export const whatsappWebhookRoutes = new Hono<AppEnv>()
       // No execution context (unit tests): await it instead.
       await task;
     }
+    return c.text("ok");
+  })
+
+  /**
+   * Mercado Pago notifications of subscriptions (21c): `subscription_preapproval` and
+   * `subscription_authorized_payment`. Signed with `x-signature`; the resource is then read from the
+   * API, never from the body. A failure answers 500 so Mercado Pago retries.
+   */
+  .post("/mercadopago", webhookBodyLimit, async (c) => {
+    const secret = c.env.MP_WEBHOOK_SECRET;
+    if (!secret) return errorResponse(c, 503, "BILLING_UNAVAILABLE", "El cobro no está disponible por ahora");
+    let payload: { type?: unknown; data?: { id?: unknown } };
+    try {
+      payload = JSON.parse((await c.req.text()) || "{}");
+    } catch {
+      return errorResponse(c, 400, "VALIDATION_ERROR", "JSON inválido");
+    }
+    const dataId = c.req.query("data.id") ?? (payload.data?.id === undefined ? undefined : String(payload.data.id));
+    const type = c.req.query("type") ?? (typeof payload.type === "string" ? payload.type : "");
+    const valid = await validMercadoPagoSignature(
+      { signature: c.req.header("x-signature"), requestId: c.req.header("x-request-id"), dataId },
+      secret,
+    );
+    if (!valid || !dataId) return errorResponse(c, 401, "UNAUTHORIZED", "Firma inválida");
+    await billingServiceFor(c.env).handleNotification(type, dataId);
     return c.text("ok");
   });

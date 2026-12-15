@@ -17,6 +17,7 @@ import {
 import type { AppEnv } from "../env";
 import { allowAnyMember, requireMember, requireOwner, requirePermission } from "../middleware/require-member";
 import { requireSession } from "../middleware/require-session";
+import { billingServiceFor } from "../services/billing";
 import { coverServiceFor } from "../services/covers";
 import { deliveryServiceFor } from "../services/delivery";
 import { hoursServiceFor } from "../services/hours";
@@ -61,9 +62,12 @@ export const restaurantsRoutes = new Hono<AppEnv>()
     }
     const body = await parseJsonBody(c, createLocaleSchema);
     if ("response" in body) return body.response;
-    // Extra locales (Pro) are charged by billing (21c); until then they only work with the plan-switch aid.
-    const extraLocales = { enabled: c.env.ALLOW_PLAN_SWITCH === "true" };
-    return c.json(await service.createLocale(accountId, body.data, extraLocales), 201);
+    // Extra locales (Pro) are added to the authorized subscription's charge (21c), or free with the testing switch.
+    const billing = billingServiceFor(c.env);
+    const enabled = c.env.ALLOW_PLAN_SWITCH === "true" || (body.data.addExtraLocale === true && (await billing.canAddExtraLocale(accountId)));
+    const created = await service.createLocale(accountId, body.data, { enabled });
+    if (body.data.addExtraLocale) await billing.syncExtraLocales(accountId);
+    return c.json(created, 201);
   })
 
   .put("/me/plan", requireOwner, async (c) => {

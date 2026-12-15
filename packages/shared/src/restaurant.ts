@@ -245,7 +245,6 @@ export interface Restaurant {
   /** Saved primary color (`#RRGGBB`), or `null` for the default. Only published on plans with custom colors. */
   primaryColor: string | null;
   plan: string;
-  status: string;
   /** `true` when a plan downgrade paused this locale: read-only in the admin, unavailable for diners. */
   paused: boolean;
   createdAt: string;

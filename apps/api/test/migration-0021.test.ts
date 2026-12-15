@@ -96,12 +96,13 @@ describe("migration 0021_owner_accounts", () => {
     expect(restIndexes).toContain("restaurants_account_id_idx");
 
     const accounts = (
-      await db.prepare("SELECT owner_user_id, plan, status, max_locales_override FROM owner_accounts ORDER BY owner_user_id").all()
+      await db.prepare("SELECT owner_user_id, plan, max_locales_override FROM owner_accounts ORDER BY owner_user_id").all()
     ).results;
     expect(accounts).toEqual([
       // Migration 0026 (spec 25) later renames the old free plan `basic` to `free`.
-      { owner_user_id: "u1", plan: "free", status: "trial", max_locales_override: null },
-      { owner_user_id: "u2", plan: "pro", status: "active", max_locales_override: null },
+      // 0027 (21c) later drops the unused `status` column.
+      { owner_user_id: "u1", plan: "free", max_locales_override: null },
+      { owner_user_id: "u2", plan: "pro", max_locales_override: null },
     ]);
   });
 
