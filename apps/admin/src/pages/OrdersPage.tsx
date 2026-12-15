@@ -38,6 +38,7 @@ import { useDocumentTitle } from "@/lib/use-document-title";
 import { useOrdersExport } from "@/lib/use-orders-export";
 import { useOrdersNavigationTarget } from "@/lib/use-orders-navigation-target";
 import { cn } from "@/lib/utils";
+import { planHas } from "@/lib/plans";
 
 export type OrdersTab = "active" | "history";
 
@@ -47,7 +48,8 @@ export function OrdersPage() {
   // Without these keys the actions are not offered (the API refuses them anyway).
   const { can, canEditOrderSettings, canCreateOrders } = useAccess();
   const canMove = can("orders.status");
-  const canAssign = can("orders.assign");
+  // Assigning couriers needs the permission and a plan with couriers (spec 25).
+  const canAssign = can("orders.assign") && planHas(restaurant?.account.plan ?? "", "couriers");
   const canExport = can("orders.export");
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);

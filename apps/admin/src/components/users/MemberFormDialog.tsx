@@ -23,7 +23,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { memberFullName, parseFieldMessage, useCreateMember, useUpdateMember } from "@/lib/members";
 import { PHONE_PREFIXES, splitPhone } from "@/lib/phone";
-import { ApiError } from "@/lib/restaurant";
+import { ApiError, useMyRestaurant } from "@/lib/restaurant";
+import { planHas } from "@/lib/plans";
 import { PlansLink } from "@/components/PlansLink";
 import { MEMBERS_LIMIT_MESSAGE, isMembersLimit } from "@/lib/members";
 import { assignableRoles } from "@/lib/roles";
@@ -95,6 +96,9 @@ export function MemberFormDialog({ member, roles, locales, activeRestaurantId, o
   const create = useCreateMember();
   const update = useUpdateMember();
   const courierId = useId();
+  // Couriers are a plan feature (spec 25): without it the checkbox is hidden (an existing courier keeps the flag).
+  const { data: restaurant } = useMyRestaurant();
+  const couriersInPlan = restaurant ? planHas(restaurant.account.plan, "couriers") : false;
   const allLocalesId = useId();
   const roleFieldId = useId();
   const prefixId = useId();
@@ -362,6 +366,7 @@ export function MemberFormDialog({ member, roles, locales, activeRestaurantId, o
               )}
             </fieldset>
 
+            {couriersInPlan && (
             <div className="flex flex-col gap-0.5">
               <label htmlFor={courierId} className="flex min-h-11 cursor-pointer items-center gap-3 text-[15px]">
                 <input
@@ -377,6 +382,7 @@ export function MemberFormDialog({ member, roles, locales, activeRestaurantId, o
                 En “Mis repartos” ve los envíos del local activo de su pestaña.
               </p>
             </div>
+            )}
           </div>
         </div>
 

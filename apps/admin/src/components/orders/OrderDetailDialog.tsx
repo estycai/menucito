@@ -55,6 +55,7 @@ import {
 import { useScrollLock } from "@/lib/use-scroll-lock";
 import { useBackdropClose } from "@/lib/backdrop-close";
 import { orderCashNote } from "@/lib/order-cash-note";
+import { planHas } from "@/lib/plans";
 
 /** Modal with the full order and its actions: next status, payment toggle and cancel. */
 export function OrderDetailDialog({ orderId, onClose }: { orderId: string; onClose: () => void }) {
@@ -67,7 +68,8 @@ export function OrderDetailDialog({ orderId, onClose }: { orderId: string; onClo
   const { can } = useAccess();
   const canChangeStatus = can("orders.status");
   const canChangePayment = can("orders.payment");
-  const canAssign = can("orders.assign");
+  // Assigning couriers needs the permission and a plan with couriers (spec 25).
+  const canAssign = can("orders.assign") && planHas(restaurant?.account.plan ?? "", "couriers");
   const canSettle = can("cash.settle");
   const canEditItems = can("orders.edit");
   const statusMutation = useChangeOrderStatus();

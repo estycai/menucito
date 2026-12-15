@@ -132,6 +132,13 @@ describe("plan features (403 PLAN_FEATURE)", () => {
     expect((await errorBody(zones)).code).toBe("PLAN_FEATURE");
   });
 
+  it("refuses marking a member as courier on a plan without couriers", async () => {
+    const owner = await ownerWithRestaurant({ plan: "free" });
+    const res = await owner.client.request(`/api/members/${owner.memberId}`, { method: "PATCH", body: JSON.stringify({ isCourier: true }) });
+    expect(res.status).toBe(403);
+    expect((await errorBody(res)).code).toBe("PLAN_FEATURE");
+  });
+
   it("opens them on Común", async () => {
     const owner = await ownerWithRestaurant({ plan: "basic" });
     for (const path of ["/api/couriers", "/api/customers", "/api/integrations/whatsapp"]) {

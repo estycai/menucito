@@ -11,6 +11,7 @@ import {
   MemberHasHistoryError,
   MemberNotFoundError,
   OwnerImmutableError,
+  PlanFeatureError,
   PlanLimitError,
   RestaurantNotFoundError,
   ValidationError,
@@ -95,6 +96,14 @@ export function createMembersService({
     }
   }
 
+  /** 403 `PLAN_FEATURE` when marking someone as courier on a plan without couriers (spec 25). */
+  async function assertCouriersFeature(accountId: string): Promise<void> {
+    const account = await restaurants.findAccountById(accountId);
+    if (!planLimitsFor(account?.plan ?? "").couriers) {
+      throw new PlanFeatureError("Los repartidores están disponibles desde el plan Común");
+    }
+  }
+
   return {
     async list(accountId: string, query: MemberListQuery): Promise<MemberList> {
       const { records, total } = await members.list(accountId, query);
@@ -108,6 +117,7 @@ export function createMembersService({
      */
     async create(accountId: string, input: CreateMemberInput): Promise<Member> {
       await assertMemberRoom(accountId);
+      if (input.isCourier) await assertCouriersFeature(accountId);
       await assertAssignable(accountId, input.roleId);
       if (!input.allLocales) await assertAccountLocales(accountId, input.restaurantIds);
 
@@ -156,6 +166,7 @@ export function createMembersService({
     /** The owner's name, phone and courier flag can change; its role and locales cannot. */
     async update(accountId: string, id: string, input: UpdateMemberInput): Promise<Member> {
       const current = await recordOf(accountId, id);
+      if (input.isCourier === true && !current.member.isCourier) await assertCouriersFeature(accountId);
       if (input.roleId !== undefined && input.roleId !== current.role.id) {
         assertNotOwner(current);
         await assertAssignable(accountId, input.roleId);
