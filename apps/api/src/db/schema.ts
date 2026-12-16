@@ -909,6 +909,8 @@ export const subscriptions = sqliteTable(
     lastPaymentRejectedAt: integer("last_payment_rejected_at", { mode: "timestamp_ms" }),
     // The "Pro por vencer" email of a cancelled subscription went out (sent once).
     expiryNoticeSentAt: integer("expiry_notice_sent_at", { mode: "timestamp_ms" }),
+    // Scheduled downgrade (change 26): the next approved charge moves the account to this plan.
+    nextPlan: text("next_plan"),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
@@ -941,3 +943,30 @@ export const subscriptionPayments = sqliteTable(
 );
 
 export type SubscriptionPaymentRow = typeof subscriptionPayments.$inferSelect;
+
+// Upgrade of an active subscription (change 26): a one-time Mercado Pago payment (Checkout Pro) of the
+// prorated difference. Its id is the preference's `external_reference`.
+export const planChanges = sqliteTable(
+  "plan_changes",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => ownerAccounts.id, { onDelete: "cascade" }),
+    subscriptionId: text("subscription_id")
+      .notNull()
+      .references(() => subscriptions.id, { onDelete: "cascade" }),
+    toPlan: text("to_plan").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    mpPreferenceId: text("mp_preference_id"),
+    initPoint: text("init_point"),
+    mpPaymentId: text("mp_payment_id"),
+    // `pending`, `approved` or `cancelled`.
+    status: text("status").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [index("plan_changes_account_idx").on(t.accountId), index("plan_changes_status_idx").on(t.status)],
+);
+
+export type PlanChangeRow = typeof planChanges.$inferSelect;

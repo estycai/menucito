@@ -1,5 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { BillingCheckoutInput, BillingCheckoutResponse, BillingSummary } from "@menucito/shared";
+import type {
+  BillingChangeQuote,
+  BillingChangeResult,
+  BillingCheckoutInput,
+  BillingCheckoutResponse,
+  BillingSummary,
+  PaidPlanId,
+} from "@menucito/shared";
 import { CATALOG_KEY } from "./catalog";
 import { RESTAURANT_KEY, api } from "./restaurant";
 
@@ -47,5 +54,64 @@ export function useCancelSubscription() {
         queryClient.invalidateQueries({ queryKey: CATALOG_KEY }),
       ]);
     },
+  });
+}
+
+async function refreshAfterPlanChange(queryClient: ReturnType<typeof useQueryClient>, summary?: BillingSummary) {
+  if (summary) queryClient.setQueryData(BILLING_KEY, summary);
+  else await queryClient.invalidateQueries({ queryKey: BILLING_KEY });
+  await Promise.all([queryClient.invalidateQueries({ queryKey: RESTAURANT_KEY }), queryClient.invalidateQueries({ queryKey: CATALOG_KEY })]);
+}
+
+/** What changing to `plan` costs today and from the next charge (change 26). */
+export function useChangeQuote(plan: PaidPlanId | null) {
+  return useQuery({
+    queryKey: ["billing", "change", plan],
+    queryFn: () => api<BillingChangeQuote>(`/api/billing/change?plan=${plan}`),
+    enabled: plan !== null,
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
+/** Upgrade (goes to Mercado Pago for the difference, or applies at once) or scheduled downgrade. */
+export function useChangePlanBilling() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (plan: PaidPlanId) => api<BillingChangeResult>("/api/billing/change", { method: "POST", body: JSON.stringify({ plan }) }),
+    onSuccess: async (result) => {
+      if (result.kind === "payment") {
+        window.location.assign(result.initPoint);
+        return;
+      }
+      await refreshAfterPlanChange(queryClient);
+    },
+  });
+}
+
+/** Asks the API to look for the difference payment ("Ya pagué", or back from Mercado Pago). */
+export function useConfirmChange() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<BillingSummary>("/api/billing/change/confirm", { method: "POST", body: "{}" }),
+    onSuccess: (summary) => refreshAfterPlanChange(queryClient, summary),
+  });
+}
+
+/** Drops the pending difference payment. */
+export function useCancelChange() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<BillingSummary>("/api/billing/change/cancel", { method: "POST", body: "{}" }),
+    onSuccess: (summary) => refreshAfterPlanChange(queryClient, summary),
+  });
+}
+
+/** Undoes a scheduled downgrade ("Seguir en Pro"). */
+export function useKeepPlan() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<BillingSummary>("/api/billing/change/keep", { method: "POST", body: "{}" }),
+    onSuccess: (summary) => refreshAfterPlanChange(queryClient, summary),
   });
 }

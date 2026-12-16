@@ -1,12 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
-import { PLAN_IDS, isPlanId, type BillingCycle, type LocaleSummary, type PlanId } from "@menucito/shared";
+import { PLAN_IDS, isPlanId, type BillingCycle, type LocaleSummary, type PaidPlanId, type PlanId } from "@menucito/shared";
+import { ChangePlanDialog, billingDateAr } from "@/components/billing/ChangePlanDialog";
 import { SubscriptionPanel } from "@/components/billing/SubscriptionPanel";
 import { PlanCard } from "@/components/PlanCard";
 import { PlanComparison } from "@/components/PlanComparison";
 import { Button } from "@/components/ui/button";
 import { KeepLocalesDialog } from "@/components/KeepLocalesDialog";
-import { useBilling, useCheckout } from "@/lib/billing";
+import { useBilling, useCheckout, useConfirmChange } from "@/lib/billing";
 import { PLAN_SWITCH_ENABLED } from "@/lib/config";
 import { useChangePlan } from "@/lib/plan";
 import { planName } from "@/lib/plans";
@@ -38,16 +39,49 @@ export function PlanPage() {
   const [searchParams] = useSearchParams();
   const billing = useBilling({ awaitingPayment: searchParams.has("preapproval_id") });
   const checkout = useCheckout();
-  const [cycle, setCycle] = useState<BillingCycle>("annual");
+  const confirmChange = useConfirmChange();
+  const [cycleChoice, setCycle] = useState<BillingCycle | null>(null);
   const [downgrade, setDowngrade] = useState<PendingDowngrade | null>(null);
+  const [changingTo, setChangingTo] = useState<PaidPlanId | null>(null);
+  const backFromChange = searchParams.has("cambio");
+  const { mutate: confirmMutate } = confirmChange;
+
+  // Back from paying a plan difference (change 26): look for the payment a few times until it shows up.
+  useEffect(() => {
+    if (!backFromChange) return;
+    let tries = 0;
+    const check = () => {
+      tries++;
+      confirmMutate(undefined, {
+        onSuccess: (summary) => {
+          if (!summary.pendingChange) window.clearInterval(timer);
+        },
+      });
+      if (tries >= 12) window.clearInterval(timer);
+    };
+    const timer = window.setInterval(check, 5000);
+    check();
+    return () => window.clearInterval(timer);
+  }, [backFromChange, confirmMutate]);
+
   if (!restaurant) return null;
 
   const currentName = planName(restaurant.plan);
   const subscription = billing.data?.subscription ?? null;
   const subscribed = subscription !== null && subscription.status !== "pending";
+  // Change 26: an active, paid, not-cancelled subscription changes plan without cancelling (same cycle only).
+  const changeable =
+    billing.data?.available === true &&
+    subscription !== null &&
+    subscription.status === "authorized" &&
+    subscription.paidUntil !== null &&
+    !subscription.cancelRequested;
+  const cycle: BillingCycle = cycleChoice ?? subscription?.cycle ?? "annual";
   const canSubscribe = billing.data?.available === true && !subscribed && !checkout.isPending;
   const unavailableLabel = subscribed
-    ? "Cancelá tu suscripción para cambiar"
+    ? subscription?.cancelRequested && subscription.paidUntil
+      ? `Disponible desde el ${billingDateAr(subscription.paidUntil)}`
+      : "Esperando el primer cobro"
     : checkout.isPending
       ? "Abriendo Mercado Pago…"
       : billing.data && !billing.data.available
@@ -95,15 +129,20 @@ export function PlanPage() {
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         {PLAN_IDS.map((plan) => {
           const isCurrent = plan === (isPlanId(restaurant.plan) ? restaurant.plan : "free");
+          let onSubscribe: ((paid: PlanId, chosen: BillingCycle) => void) | undefined = canSubscribe
+            ? (paid, chosen) => checkout.mutate({ plan: paid as PaidPlanId, cycle: chosen })
+            : undefined;
+          let label = unavailableLabel;
+          if (changeable && subscription) {
+            onSubscribe = undefined;
+            if (subscription.nextPlan === plan) label = `Pasás a ${planName(plan)} el ${billingDateAr(subscription.paidUntil!)}`;
+            else if (billing.data?.pendingChange?.plan === plan) label = "Falta pagar la diferencia";
+            else if (cycle !== subscription.cycle)
+              label = `Para pasar a ${cycle === "annual" ? "anual" : "mensual"}, cancelá la renovación`;
+            else onSubscribe = (paid) => setChangingTo(paid as PaidPlanId);
+          }
           return (
-            <PlanCard
-              key={plan}
-              plan={plan}
-              cycle={cycle}
-              isCurrent={isCurrent}
-              onSubscribe={canSubscribe ? (paid, chosen) => checkout.mutate({ plan: paid as "basic" | "pro", cycle: chosen }) : undefined}
-              unavailableLabel={unavailableLabel}
-            >
+            <PlanCard key={plan} plan={plan} cycle={cycle} isCurrent={isCurrent} onSubscribe={onSubscribe} unavailableLabel={label}>
               {PLAN_SWITCH_ENABLED && !isCurrent && (
                 <SwitchPlan
                   plan={plan}
@@ -118,6 +157,8 @@ export function PlanPage() {
       </div>
 
       <PlanComparison />
+
+      {changingTo && <ChangePlanDialog plan={changingTo} usedLocales={used} onClose={() => setChangingTo(null)} />}
 
       {downgrade && (
         <KeepLocalesDialog

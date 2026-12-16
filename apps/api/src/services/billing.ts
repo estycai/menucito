@@ -1,5 +1,7 @@
 import {
   addBillingCycle,
+  billingDaysLeft,
+  billingPeriodStart,
   BILLING_EXPIRY_NOTICE_DAYS,
   BILLING_GRACE_DAYS,
   BILLING_MESSAGES,
@@ -7,6 +9,9 @@ import {
   isPaidActive,
   planChargeCents,
   planName,
+  prorateUpgradeCents,
+  type BillingChangeQuote,
+  type BillingChangeResult,
   type BillingCheckoutInput,
   type BillingCycle,
   type BillingSummary,
@@ -14,7 +19,7 @@ import {
   type PlanId,
   type SubscriptionStatus,
 } from "@menucito/shared";
-import type { SubscriptionRow } from "../db/schema";
+import type { PlanChangeRow, SubscriptionRow } from "../db/schema";
 import { sendEmail } from "../email";
 import type { Env } from "../env";
 import { createMercadoPagoClient, type MercadoPagoClient } from "../mercadopago";
@@ -25,6 +30,8 @@ import { restaurantsServiceFor } from "./restaurants";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PAYMENTS_SHOWN = 24;
+/** A difference payment not made in this time is dropped by the daily job (change 26). */
+const PENDING_CHANGE_TTL_MS = 2 * DAY_MS;
 
 /** Mercado Pago credentials are not configured (503). */
 export class BillingUnavailableError extends DomainError {
@@ -47,6 +54,14 @@ export class NoSubscriptionError extends DomainError {
   readonly code = "NO_SUBSCRIPTION";
   constructor() {
     super(BILLING_MESSAGES.noSubscription);
+  }
+}
+
+/** The plan cannot be changed: no authorized, paid subscription, or its renewal was cancelled (409). */
+export class PlanChangeNotAllowedError extends DomainError {
+  readonly code = "PLAN_CHANGE_NOT_ALLOWED";
+  constructor(message: string = BILLING_MESSAGES.changeNotAllowed) {
+    super(message);
   }
 }
 
@@ -107,19 +122,99 @@ export function createBillingService(deps: BillingDeps) {
     if (payment.status === "approved") {
       const base = sub.paidUntil && sub.paidUntil.getTime() > payment.date.getTime() ? sub.paidUntil : payment.date;
       const paidUntil = addBillingCycle(base, sub.cycle as BillingCycle);
-      await billing.update(sub.id, { paidUntil, lastPaymentRejectedAt: null }, now());
-      await deps.setAccountPlan(sub.accountId, sub.plan as PlanId);
+      // A scheduled downgrade (change 26) starts with the first charge at the new price.
+      const plan = sub.nextPlan ?? sub.plan;
+      await billing.update(sub.id, { paidUntil, lastPaymentRejectedAt: null, plan, nextPlan: null }, now());
+      await deps.setAccountPlan(sub.accountId, plan as PlanId);
     } else if (payment.status === "rejected") {
       await billing.update(sub.id, { lastPaymentRejectedAt: now() }, now());
       await notifyOwner(sub.accountId, "payment_rejected", sub);
     }
   }
 
-  return {
+  /** The authorized, paid, not-cancelled subscription a plan change applies to, or a 409. */
+  async function changeableSubscription(accountId: string): Promise<SubscriptionRow & { paidUntil: Date }> {
+    const open = await billing.findOpen(accountId);
+    if (!open || open.status !== "authorized" || !open.paidUntil || open.paidUntil.getTime() <= now().getTime()) {
+      throw new PlanChangeNotAllowedError();
+    }
+    return open as SubscriptionRow & { paidUntil: Date };
+  }
+
+  async function chargeFor(accountId: string, plan: PaidPlanId, cycle: BillingCycle): Promise<number> {
+    const account = await deps.restaurants.findAccountById(accountId);
+    if (!account) throw new RestaurantNotFoundError();
+    return planChargeCents(plan, cycle, plan === "pro" ? account.extraLocales : 0);
+  }
+
+  async function quote(accountId: string, plan: PaidPlanId): Promise<{ quote: BillingChangeQuote; sub: SubscriptionRow & { paidUntil: Date } }> {
+    const sub = await changeableSubscription(accountId);
+    const cycle = sub.cycle as BillingCycle;
+    const current = (sub.nextPlan ?? sub.plan) as PaidPlanId;
+    if (plan === current) throw new PlanChangeNotAllowedError(BILLING_MESSAGES.samePlan);
+    const nextChargeCents = await chargeFor(accountId, plan, cycle);
+    // Choosing the subscribed plan again while a downgrade is scheduled counts as a downgrade: it undoes it.
+    const upgrade = planChargeCents(plan, cycle) > planChargeCents(sub.plan as PaidPlanId, cycle);
+    const at = now();
+    const payNowCents = upgrade
+      ? prorateUpgradeCents({
+          currentAmountCents: sub.amountCents,
+          newAmountCents: nextChargeCents,
+          periodStart: billingPeriodStart(sub.paidUntil, cycle),
+          periodEnd: sub.paidUntil,
+          now: at,
+        })
+      : 0;
+    return {
+      sub,
+      quote: {
+        plan,
+        fromPlan: sub.plan as PaidPlanId,
+        kind: upgrade ? "upgrade" : "downgrade",
+        cycle,
+        payNowCents,
+        daysLeft: billingDaysLeft(sub.paidUntil, at),
+        nextChargeCents,
+        nextChargeDate: sub.paidUntil.toISOString(),
+      },
+    };
+  }
+
+  /** Moves the subscription and the account to `plan` now and re-prices the next charges. Idempotent per change. */
+  async function applyUpgrade(change: PlanChangeRow, mpPaymentId: string | null): Promise<void> {
+    if (!deps.mp) return;
+    const sub = await billing.findOpen(change.accountId);
+    if (!sub || sub.id !== change.subscriptionId) {
+      await billing.settleChange(change.id, { status: "cancelled" }, now());
+      return;
+    }
+    const plan = change.toPlan as PaidPlanId;
+    const amountCents = await chargeFor(change.accountId, plan, sub.cycle as BillingCycle);
+    // Mercado Pago first: if it fails the change stays pending and the next confirmation retries.
+    if (amountCents !== sub.amountCents) await deps.mp.updatePreapprovalAmount(sub.mpPreapprovalId, amountCents);
+    if (!(await billing.settleChange(change.id, { status: "approved", mpPaymentId }, now()))) return;
+    await billing.update(sub.id, { plan, amountCents, nextPlan: null }, now());
+    await deps.setAccountPlan(change.accountId, plan);
+  }
+
+  /** Looks up the payments of a pending change and applies it when one was approved. */
+  async function reconcileChange(change: PlanChangeRow): Promise<boolean> {
+    if (!deps.mp || change.status !== "pending") return false;
+    const approved = (await deps.mp.searchPayments(change.id)).find((payment) => payment.status === "approved");
+    if (!approved) return false;
+    await applyUpgrade(change, approved.id);
+    return true;
+  }
+
+  const service = {
     async summary(accountId: string): Promise<BillingSummary> {
       const account = await deps.restaurants.findAccountById(accountId);
       if (!account) throw new RestaurantNotFoundError();
-      const [current, payments] = await Promise.all([billing.findCurrent(accountId), billing.listPayments(accountId, PAYMENTS_SHOWN)]);
+      const [current, payments, pending] = await Promise.all([
+        billing.findCurrent(accountId),
+        billing.listPayments(accountId, PAYMENTS_SHOWN),
+        billing.findPendingChange(accountId),
+      ]);
       const at = now();
       // A cancelled subscription is still shown while its paid period lasts.
       const shown = current && (isOpen(current.status) || isPaidActive(current, at, 0)) ? current : null;
@@ -136,8 +231,13 @@ export function createBillingService(deps: BillingDeps) {
               paidUntil: shown.paidUntil?.toISOString() ?? null,
               cancelRequested: shown.cancelRequestedAt !== null,
               lastPaymentRejected: shown.lastPaymentRejectedAt !== null,
+              nextPlan: shown.nextPlan ? (shown.nextPlan as PaidPlanId) : null,
             }
           : null,
+        pendingChange:
+          pending?.initPoint && shown && isOpen(shown.status)
+            ? { plan: pending.toPlan as PaidPlanId, amountCents: pending.amountCents, initPoint: pending.initPoint }
+            : null,
         payments: payments.map((payment) => ({
           id: payment.id,
           amountCents: payment.amountCents,
@@ -199,7 +299,95 @@ export function createBillingService(deps: BillingDeps) {
       const open = await billing.findOpen(accountId);
       if (!open) throw new NoSubscriptionError();
       await deps.mp.cancelPreapproval(open.mpPreapprovalId);
-      await billing.update(open.id, { status: "cancelled", cancelRequestedAt: open.status === "pending" ? null : now() }, now());
+      await billing.update(
+        open.id,
+        { status: "cancelled", cancelRequestedAt: open.status === "pending" ? null : now(), nextPlan: null },
+        now(),
+      );
+      await billing.cancelPendingChanges(accountId, now());
+    },
+
+    /** What moving the active subscription to `plan` costs and when (change 26). */
+    async quoteChange(accountId: string, plan: PaidPlanId): Promise<BillingChangeQuote> {
+      if (!deps.mp) throw new BillingUnavailableError();
+      return (await quote(accountId, plan)).quote;
+    },
+
+    /**
+     * Upgrade: a one-time payment of the prorated difference (or nothing under the minimum, applied at
+     * once). Downgrade: the next charges are re-priced and the plan changes with the next charge.
+     */
+    async changePlan(accountId: string, plan: PaidPlanId): Promise<BillingChangeResult> {
+      if (!deps.mp) throw new BillingUnavailableError();
+      const { quote: q, sub } = await quote(accountId, plan);
+      await billing.cancelPendingChanges(accountId, now());
+
+      if (q.kind === "downgrade") {
+        if (q.nextChargeCents !== sub.amountCents) await deps.mp.updatePreapprovalAmount(sub.mpPreapprovalId, q.nextChargeCents);
+        // Back to the plan it had: just drop the scheduled change.
+        await billing.update(sub.id, { amountCents: q.nextChargeCents, nextPlan: plan === sub.plan ? null : plan }, now());
+        return { kind: "scheduled" };
+      }
+
+      const at = now();
+      const change: PlanChangeRow = {
+        id: generateId(),
+        accountId,
+        subscriptionId: sub.id,
+        toPlan: plan,
+        amountCents: q.payNowCents,
+        mpPreferenceId: null,
+        initPoint: null,
+        mpPaymentId: null,
+        status: "pending",
+        createdAt: at,
+        updatedAt: at,
+      };
+      if (q.payNowCents === 0) {
+        await billing.insertChange(change);
+        await applyUpgrade(change, null);
+        return { kind: "applied" };
+      }
+
+      const ownerEmail = await billing.ownerEmail(accountId);
+      if (!ownerEmail) throw new RestaurantNotFoundError();
+      const backUrl = new URL(deps.backUrl);
+      backUrl.searchParams.set("cambio", "1");
+      const preference = await deps.mp.createPreference({
+        title: BILLING_MESSAGES.changeReason(planName(plan)),
+        amountCents: q.payNowCents,
+        externalReference: change.id,
+        payerEmail: deps.payerEmailOverride || ownerEmail,
+        backUrl: backUrl.toString(),
+      });
+      if (!preference.initPoint) throw new BillingUnavailableError();
+      await billing.insertChange({ ...change, mpPreferenceId: preference.id, initPoint: preference.initPoint });
+      return { kind: "payment", initPoint: preference.initPoint };
+    },
+
+    /** Checks Mercado Pago for the payment of the pending upgrade (back from the checkout, or "Ya pagué"). */
+    async confirmChange(accountId: string): Promise<BillingSummary> {
+      const pending = await billing.findPendingChange(accountId);
+      if (pending) await reconcileChange(pending);
+      return service.summary(accountId);
+    },
+
+    /** Drops the pending upgrade payment. */
+    async cancelChange(accountId: string): Promise<BillingSummary> {
+      await billing.cancelPendingChanges(accountId, now());
+      return service.summary(accountId);
+    },
+
+    /** Undoes a scheduled downgrade: the next charges go back to the current plan's price. */
+    async keepPlan(accountId: string): Promise<BillingSummary> {
+      if (!deps.mp) throw new BillingUnavailableError();
+      const sub = await changeableSubscription(accountId);
+      if (sub.nextPlan) {
+        const amountCents = await chargeFor(accountId, sub.plan as PaidPlanId, sub.cycle as BillingCycle);
+        if (amountCents !== sub.amountCents) await deps.mp.updatePreapprovalAmount(sub.mpPreapprovalId, amountCents);
+        await billing.update(sub.id, { amountCents, nextPlan: null }, now());
+      }
+      return service.summary(accountId);
     },
 
     /** Whether a Pro owner may contract an extra locale (it is added to the next charges). */
@@ -236,6 +424,12 @@ export function createBillingService(deps: BillingDeps) {
         await billing.update(sub.id, { status, ...(status === "cancelled" ? { cancelRequestedAt: now() } : {}) }, now());
         return;
       }
+      if (type === "payment") {
+        const payment = await deps.mp.getPayment(dataId);
+        const change = payment.externalReference ? await billing.findChange(payment.externalReference) : null;
+        if (change && change.status === "pending" && payment.status === "approved") await applyUpgrade(change, payment.id);
+        return;
+      }
       if (type === "subscription_authorized_payment") {
         const payment = await deps.mp.getAuthorizedPayment(dataId);
         const sub = await billing.findByPreapprovalId(payment.preapprovalId);
@@ -251,6 +445,12 @@ export function createBillingService(deps: BillingDeps) {
      */
     async runDaily(): Promise<{ expired: number; warned: number }> {
       const at = now();
+      for (const change of await billing.listPendingChanges()) {
+        const applied = await reconcileChange(change).catch(() => false);
+        if (!applied && at.getTime() - change.createdAt.getTime() > PENDING_CHANGE_TTL_MS) {
+          await billing.settleChange(change.id, { status: "cancelled" }, at);
+        }
+      }
       let expired = 0;
       for (const account of await billing.listBilledAccounts()) {
         const current = await billing.findCurrent(account.accountId);
@@ -275,6 +475,7 @@ export function createBillingService(deps: BillingDeps) {
       return { expired, warned };
     },
   };
+  return service;
 }
 
 export type BillingService = ReturnType<typeof createBillingService>;

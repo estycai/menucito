@@ -1,12 +1,22 @@
 import { and, desc, eq, inArray, isNotNull, isNull, lte, gt, ne, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
-import { ownerAccounts, subscriptionPayments, subscriptions, user, type SubscriptionPaymentRow, type SubscriptionRow } from "../db/schema";
+import {
+  ownerAccounts,
+  planChanges,
+  subscriptionPayments,
+  subscriptions,
+  user,
+  type PlanChangeRow,
+  type SubscriptionPaymentRow,
+  type SubscriptionRow,
+} from "../db/schema";
 
 const OPEN_STATUSES = ["pending", "authorized", "paused"] as const;
 
 export type NewSubscriptionRow = typeof subscriptions.$inferInsert;
+export type PlanChangeChanges = Partial<Pick<PlanChangeRow, "status" | "mpPaymentId">>;
 export type SubscriptionChanges = Partial<
-  Pick<SubscriptionRow, "status" | "paidUntil" | "cancelRequestedAt" | "lastPaymentRejectedAt" | "expiryNoticeSentAt" | "amountCents">
+  Pick<SubscriptionRow, "status" | "paidUntil" | "cancelRequestedAt" | "lastPaymentRejectedAt" | "expiryNoticeSentAt" | "amountCents" | "plan" | "nextPlan">
 >;
 
 /** An account on a paid plan whose plan comes from billing, with its latest paid date. */
@@ -38,6 +48,18 @@ export interface BillingRepository {
   listExpiringCancelled(now: Date, until: Date): Promise<SubscriptionRow[]>;
   /** Email of the account's owner. */
   ownerEmail(accountId: string): Promise<string | null>;
+
+  // Plan changes (change 26).
+  insertChange(row: PlanChangeRow): Promise<void>;
+  findChange(id: string): Promise<PlanChangeRow | null>;
+  /** The account's upgrade waiting for its payment (at most one is kept pending). */
+  findPendingChange(accountId: string): Promise<PlanChangeRow | null>;
+  /** Pending changes of every account (daily reconciliation). */
+  listPendingChanges(): Promise<PlanChangeRow[]>;
+  /** Moves a pending change to `status`. Returns false when it was not pending anymore (someone else applied it). */
+  settleChange(id: string, changes: PlanChangeChanges & { status: "approved" | "cancelled" }, updatedAt: Date): Promise<boolean>;
+  /** Cancels every pending change of the account. */
+  cancelPendingChanges(accountId: string, updatedAt: Date): Promise<void>;
 }
 
 export function createBillingRepository(d1: D1Database): BillingRepository {
@@ -141,6 +163,45 @@ export function createBillingRepository(d1: D1Database): BillingRepository {
           ),
         )
         .all();
+    },
+
+    async insertChange(row) {
+      await db.insert(planChanges).values(row);
+    },
+
+    async findChange(id) {
+      return (await db.select().from(planChanges).where(eq(planChanges.id, id)).get()) ?? null;
+    },
+
+    async findPendingChange(accountId) {
+      const row = await db
+        .select()
+        .from(planChanges)
+        .where(and(eq(planChanges.accountId, accountId), eq(planChanges.status, "pending")))
+        .orderBy(desc(planChanges.createdAt))
+        .get();
+      return row ?? null;
+    },
+
+    async listPendingChanges() {
+      return db.select().from(planChanges).where(eq(planChanges.status, "pending")).all();
+    },
+
+    async settleChange(id, changes, updatedAt) {
+      const rows = await db
+        .update(planChanges)
+        .set({ ...changes, updatedAt })
+        .where(and(eq(planChanges.id, id), eq(planChanges.status, "pending")))
+        .returning({ id: planChanges.id })
+        .all();
+      return rows.length > 0;
+    },
+
+    async cancelPendingChanges(accountId, updatedAt) {
+      await db
+        .update(planChanges)
+        .set({ status: "cancelled", updatedAt })
+        .where(and(eq(planChanges.accountId, accountId), eq(planChanges.status, "pending")));
     },
 
     async ownerEmail(accountId) {

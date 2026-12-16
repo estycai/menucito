@@ -2,7 +2,8 @@ import { useState } from "react";
 import { formatArs, planName, type BillingSummary } from "@menucito/shared";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
-import { useCancelSubscription } from "@/lib/billing";
+import { useCancelChange, useCancelSubscription, useConfirmChange, useKeepPlan } from "@/lib/billing";
+import { billingDateAr } from "./ChangePlanDialog";
 
 const dateAr = (iso: string) =>
   new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", day: "numeric", month: "long", year: "numeric" }).format(
@@ -22,6 +23,9 @@ const PAYMENT_STATUS: Record<string, string> = {
 /** The account's Mercado Pago subscription: state, next charge, rejected-charge warning and cancellation. */
 export function SubscriptionPanel({ summary }: { summary: BillingSummary }) {
   const cancel = useCancelSubscription();
+  const keep = useKeepPlan();
+  const confirmChange = useConfirmChange();
+  const cancelChange = useCancelChange();
   const [confirming, setConfirming] = useState(false);
   const sub = summary.subscription;
   if (!sub) return null;
@@ -44,7 +48,9 @@ export function SubscriptionPanel({ summary }: { summary: BillingSummary }) {
             Tu suscripción
           </h2>
           <p className="m-0 text-[15px]">
-            <strong>{name}</strong> · {formatArs(sub.amountCents)} {sub.cycle === "annual" ? "por año" : "por mes"}
+            <strong>{name}</strong>
+            {/* With a scheduled downgrade the amount is already the next plan's: the notice below says it. */}
+            {!sub.nextPlan && ` · ${formatArs(sub.amountCents)} ${sub.cycle === "annual" ? "por año" : "por mes"}`}
           </p>
           <p className="m-0 text-sm text-muted">{detail}</p>
         </div>
@@ -54,6 +60,40 @@ export function SubscriptionPanel({ summary }: { summary: BillingSummary }) {
           </Button>
         )}
       </div>
+
+      {sub.nextPlan && sub.paidUntil && sub.status !== "cancelled" && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-primary-soft px-4 py-3 text-sm">
+          <p className="m-0">
+            El {billingDateAr(sub.paidUntil)} pasás a <strong>{planName(sub.nextPlan)}</strong> y empezás a pagar {formatArs(sub.amountCents)}{" "}
+            {sub.cycle === "annual" ? "por año" : "por mes"}.
+          </p>
+          <Button variant="outline" disabled={keep.isPending} onClick={() => keep.mutate()}>
+            {keep.isPending ? "Un momento…" : `Seguir en ${planName(sub.plan)}`}
+          </Button>
+        </div>
+      )}
+
+      {summary.pendingChange && (
+        <div className="flex flex-col gap-3 rounded-lg bg-primary-soft px-4 py-3 text-sm">
+          <p className="m-0">
+            Falta pagar <strong>{formatArs(summary.pendingChange.amountCents)}</strong> para pasar a {planName(summary.pendingChange.plan)}.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => window.location.assign(summary.pendingChange!.initPoint)}>Pagar</Button>
+            <Button variant="outline" disabled={confirmChange.isPending} onClick={() => confirmChange.mutate()}>
+              {confirmChange.isPending ? "Buscando tu pago…" : "Ya pagué"}
+            </Button>
+            <Button variant="outline" disabled={cancelChange.isPending} onClick={() => cancelChange.mutate()}>
+              Descartar
+            </Button>
+          </div>
+          {confirmChange.isSuccess && confirmChange.data.pendingChange && (
+            <p role="status" className="m-0 text-muted">
+              Todavía no vemos tu pago. Si ya pagaste, esperá un minuto y tocá de nuevo "Ya pagué".
+            </p>
+          )}
+        </div>
+      )}
 
       {sub.lastPaymentRejected && sub.status !== "cancelled" && (
         <p role="alert" className="m-0 rounded-lg bg-danger-soft px-4 py-3 text-sm text-danger">

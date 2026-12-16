@@ -204,6 +204,13 @@
       "when": 1797380727458,
       "tag": "0028_rate_limit",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1797382951641,
+      "tag": "0029_plan_changes",
+      "breakpoints": true
     }
   ]
 }

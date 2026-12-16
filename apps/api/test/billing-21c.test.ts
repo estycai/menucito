@@ -3,7 +3,14 @@ import { describe, expect, it } from "vitest";
 import type { BillingSummary, MyRestaurant } from "@menucito/shared";
 import app from "../src/index";
 import type { Env } from "../src/env";
-import { signMercadoPagoNotification, type MercadoPagoClient, type MpAuthorizedPayment, type MpPreapproval } from "../src/mercadopago";
+import {
+  signMercadoPagoNotification,
+  type CreatePreferenceInput,
+  type MercadoPagoClient,
+  type MpAuthorizedPayment,
+  type MpPayment,
+  type MpPreapproval,
+} from "../src/mercadopago";
 import { billingServiceFor } from "../src/services/billing";
 import { captureEmails, ownerWithRestaurant, type OwnerFixture } from "./helpers";
 
@@ -14,6 +21,8 @@ function fakeMercadoPago() {
   const preapprovals = new Map<string, MpPreapproval & { frequencyMonths: number; payerEmail: string }>();
   const payments = new Map<string, MpAuthorizedPayment>();
   const cancelled: string[] = [];
+  const preferences: (CreatePreferenceInput & { id: string })[] = [];
+  const oneTime = new Map<string, MpPayment>();
   const prefix = crypto.randomUUID().slice(0, 8);
   let sequence = 0;
   const client: MercadoPagoClient = {
@@ -50,8 +59,28 @@ function fakeMercadoPago() {
       if (!row) throw new Error("not found");
       return row;
     },
+    async createPreference(input) {
+      const id = `pref-${prefix}-${preferences.length + 1}`;
+      preferences.push({ ...input, id });
+      return { id, initPoint: `https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=${id}` };
+    },
+    async getPayment(id) {
+      const row = oneTime.get(id);
+      if (!row) throw new Error("not found");
+      return row;
+    },
+    async searchPayments(reference) {
+      return [...oneTime.values()].filter((payment) => payment.externalReference === reference);
+    },
   };
-  return { client, preapprovals, payments, cancelled, idOf: (n: number) => `pre-${prefix}-${n}` };
+  /** Simulates the owner paying the last preference. */
+  const payLastPreference = (status = "approved") => {
+    const pref = preferences.at(-1)!;
+    const id = `op-${prefix}-${oneTime.size + 1}`;
+    oneTime.set(id, { id, status, externalReference: pref.externalReference, amountCents: pref.amountCents, date: new Date() });
+    return id;
+  };
+  return { client, preapprovals, payments, cancelled, preferences, oneTime, payLastPreference, idOf: (n: number) => `pre-${prefix}-${n}` };
 }
 
 type Fake = ReturnType<typeof fakeMercadoPago>;
@@ -266,5 +295,122 @@ describe("billing (21c)", () => {
     expect(extra.status).toBe(201);
     expect(fake.preapprovals.get(preapprovalId)!.amountCents).toBe(999_000 + 499_000);
     expect((await summary(owner)).subscription?.amountCents).toBe(999_000 + 499_000);
+  });
+});
+
+describe("plan change (26)", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+
+  /** Subscribed to Común monthly, with half of the paid month left. */
+  async function onBasicHalfMonth() {
+    const { owner, fake } = await ownerWithMp();
+    const { preapprovalId } = await subscribe(owner, fake, { plan: "basic", cycle: "monthly" });
+    const accountId = await accountIdOf(owner);
+    // Paid period: 15 days ago .. 15 days ahead (a 30-day month).
+    const end = Date.UTC(2030, 3, 16);
+    await env.DB.prepare("UPDATE subscriptions SET paid_until = ? WHERE account_id = ?").bind(end, accountId).run();
+    const now = new Date(end - 15 * DAY);
+    const service = billingServiceFor({ ...env, MP_CLIENT: fake.client, MP_WEBHOOK_SECRET: SECRET } as Env);
+    return { owner, fake, preapprovalId, accountId, now, service };
+  }
+
+  it("quotes an upgrade with the prorated difference and the next full charge", async () => {
+    const { owner, fake } = await ownerWithMp();
+    await subscribe(owner, fake, { plan: "basic", cycle: "monthly" });
+    const res = await owner.client.get("/api/billing/change?plan=pro");
+    expect(res.status).toBe(200);
+    const quote = (await res.json()) as { kind: string; payNowCents: number; nextChargeCents: number; daysLeft: number };
+    expect(quote.kind).toBe("upgrade");
+    expect(quote.nextChargeCents).toBe(999_000);
+    // Just paid: almost the whole difference (9.990 - 5.990), in whole pesos.
+    expect(quote.payNowCents).toBeGreaterThan(380_000);
+    expect(quote.payNowCents).toBeLessThanOrEqual(400_000);
+    expect(quote.payNowCents % 100).toBe(0);
+  });
+
+  it("charges the difference once and moves to Pro with the new price on the subscription", async () => {
+    const { owner, fake, preapprovalId } = await onBasicHalfMonth();
+    const res = await owner.client.post("/api/billing/change", { plan: "pro" });
+    expect(res.status).toBe(200);
+    const result = (await res.json()) as { kind: string; initPoint: string };
+    expect(result.kind).toBe("payment");
+    expect(result.initPoint).toContain("pref_id=");
+    const pref = fake.preferences.at(-1)!;
+    expect(pref.backUrl).toContain("cambio=1");
+    expect(pref.payerEmail).toBe(owner.email);
+
+    // Not paid yet: still Común, the pending payment is shown.
+    expect(await plan(owner)).toBe("basic");
+    expect((await summary(owner)).pendingChange).toMatchObject({ plan: "pro", amountCents: pref.amountCents });
+
+    fake.payLastPreference();
+    const confirmed = (await (await owner.client.post("/api/billing/change/confirm", {})).json()) as BillingSummary;
+    expect(confirmed.pendingChange).toBeNull();
+    expect(confirmed.subscription).toMatchObject({ plan: "pro", amountCents: 999_000 });
+    expect(fake.preapprovals.get(preapprovalId)!.amountCents).toBe(999_000);
+    expect(await plan(owner)).toBe("pro");
+
+    // A repeated confirmation or webhook changes nothing.
+    await owner.client.post("/api/billing/change/confirm", {});
+    const paymentId = [...fake.oneTime.keys()].at(-1)!;
+    expect((await notify(fake, "payment", paymentId)).status).toBe(200);
+    expect((await summary(owner)).subscription).toMatchObject({ plan: "pro", amountCents: 999_000 });
+  });
+
+  it("applies the upgrade from the payment webhook", async () => {
+    const { owner, fake } = await onBasicHalfMonth();
+    await owner.client.post("/api/billing/change", { plan: "pro" });
+    const paymentId = fake.payLastPreference();
+    expect((await notify(fake, "payment", paymentId)).status).toBe(200);
+    expect(await plan(owner)).toBe("pro");
+  });
+
+  it("schedules a downgrade for the next charge and can undo it", async () => {
+    const { owner, fake } = await ownerWithMp();
+    const { preapprovalId } = await subscribe(owner, fake, { plan: "pro", cycle: "monthly" });
+    const quote = (await (await owner.client.get("/api/billing/change?plan=basic")).json()) as { kind: string; payNowCents: number };
+    expect(quote).toMatchObject({ kind: "downgrade", payNowCents: 0 });
+
+    expect(((await (await owner.client.post("/api/billing/change", { plan: "basic" })).json()) as { kind: string }).kind).toBe("scheduled");
+    expect(await plan(owner)).toBe("pro");
+    expect((await summary(owner)).subscription).toMatchObject({ plan: "pro", nextPlan: "basic", amountCents: 599_000 });
+    expect(fake.preapprovals.get(preapprovalId)!.amountCents).toBe(599_000);
+
+    const kept = (await (await owner.client.post("/api/billing/change/keep", {})).json()) as BillingSummary;
+    expect(kept.subscription).toMatchObject({ plan: "pro", nextPlan: null, amountCents: 999_000 });
+    expect(fake.preapprovals.get(preapprovalId)!.amountCents).toBe(999_000);
+  });
+
+  it("applies the scheduled downgrade with the next approved charge", async () => {
+    const { owner, fake } = await ownerWithMp();
+    const { preapprovalId } = await subscribe(owner, fake, { plan: "pro", cycle: "monthly" });
+    await owner.client.post("/api/billing/change", { plan: "basic" });
+    fake.payments.set("next-1", { id: "next-1", preapprovalId, paymentStatus: "approved", amountCents: 599_000, date: new Date() });
+    await notify(fake, "subscription_authorized_payment", "next-1");
+    expect(await plan(owner)).toBe("basic");
+    expect((await summary(owner)).subscription).toMatchObject({ plan: "basic", nextPlan: null });
+  });
+
+  it("refuses a change without an active paid subscription or to the same plan", async () => {
+    const { owner, fake } = await ownerWithMp();
+    const none = await owner.client.get("/api/billing/change?plan=pro");
+    expect(none.status).toBe(409);
+    expect(((await none.json()) as { error: { code: string } }).error.code).toBe("PLAN_CHANGE_NOT_ALLOWED");
+
+    await subscribe(owner, fake, { plan: "basic", cycle: "monthly" });
+    expect((await owner.client.post("/api/billing/change", { plan: "basic" })).status).toBe(409);
+    expect((await owner.client.get("/api/billing/change?plan=gratis")).status).toBe(400);
+
+    await owner.client.post("/api/billing/cancel", {});
+    expect((await owner.client.post("/api/billing/change", { plan: "pro" })).status).toBe(409);
+  });
+
+  it("daily job drops an unpaid difference after two days", async () => {
+    const { owner, accountId, service } = await onBasicHalfMonth();
+    await owner.client.post("/api/billing/change", { plan: "pro" });
+    await env.DB.prepare("UPDATE plan_changes SET created_at = ? WHERE account_id = ?").bind(Date.now() - 3 * DAY, accountId).run();
+    await service.runDaily();
+    expect((await summary(owner)).pendingChange).toBeNull();
+    expect(await plan(owner)).toBe("basic");
   });
 });

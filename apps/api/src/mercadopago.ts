@@ -33,6 +33,29 @@ export interface CreatePreapprovalInput {
   backUrl: string;
 }
 
+/** A one-time payment (Checkout Pro), used for the difference of a plan upgrade (change 26). */
+export interface MpPayment {
+  id: string;
+  /** `approved`, `rejected`, `pending`, `in_process`, ... */
+  status: string;
+  externalReference: string | null;
+  amountCents: number;
+  date: Date;
+}
+
+export interface CreatePreferenceInput {
+  title: string;
+  amountCents: number;
+  externalReference: string;
+  payerEmail: string;
+  backUrl: string;
+}
+
+export interface MpPreference {
+  id: string;
+  initPoint: string;
+}
+
 export interface MercadoPagoClient {
   createPreapproval(input: CreatePreapprovalInput): Promise<MpPreapproval>;
   getPreapproval(id: string): Promise<MpPreapproval>;
@@ -41,6 +64,11 @@ export interface MercadoPagoClient {
   /** Changes the amount of the next charges. */
   updatePreapprovalAmount(id: string, amountCents: number): Promise<void>;
   getAuthorizedPayment(id: string): Promise<MpAuthorizedPayment>;
+  /** Checkout Pro preference for a single payment. */
+  createPreference(input: CreatePreferenceInput): Promise<MpPreference>;
+  getPayment(id: string): Promise<MpPayment>;
+  /** Payments whose `external_reference` is `reference`, newest first. */
+  searchPayments(reference: string): Promise<MpPayment[]>;
 }
 
 export class MercadoPagoError extends Error {
@@ -65,6 +93,17 @@ function readPreapproval(body: Record<string, unknown>): MpPreapproval {
     externalReference: str(body.external_reference),
     initPoint: str(body.init_point),
     amountCents: toCents(recurring.transaction_amount),
+  };
+}
+
+function readPayment(body: Record<string, unknown>): MpPayment {
+  const date = str(body.date_approved) ?? str(body.date_created);
+  return {
+    id: str(body.id) ?? "",
+    status: str(body.status) ?? "pending",
+    externalReference: str(body.external_reference),
+    amountCents: toCents(body.transaction_amount) ?? 0,
+    date: date ? new Date(date) : new Date(),
   };
 }
 
@@ -114,6 +153,30 @@ export function createMercadoPagoClient(accessToken: string, fetcher: typeof fet
       await call("PUT", `/preapproval/${encodeURIComponent(id)}`, {
         auto_recurring: { transaction_amount: toPesos(amountCents), currency_id: "ARS" },
       });
+    },
+
+    async createPreference(input) {
+      const body = await call("POST", "/checkout/preferences", {
+        items: [{ title: input.title, quantity: 1, unit_price: toPesos(input.amountCents), currency_id: "ARS" }],
+        payer: { email: input.payerEmail },
+        external_reference: input.externalReference,
+        back_urls: { success: input.backUrl, failure: input.backUrl, pending: input.backUrl },
+        auto_return: "approved",
+      });
+      return { id: str(body.id) ?? "", initPoint: str(body.init_point) ?? "" };
+    },
+
+    async getPayment(id) {
+      return readPayment(await call("GET", `/v1/payments/${encodeURIComponent(id)}`));
+    },
+
+    async searchPayments(reference) {
+      const body = await call(
+        "GET",
+        `/v1/payments/search?sort=date_created&criteria=desc&external_reference=${encodeURIComponent(reference)}`,
+      );
+      const results = Array.isArray(body.results) ? (body.results as Record<string, unknown>[]) : [];
+      return results.map(readPayment);
     },
 
     async getAuthorizedPayment(id) {
