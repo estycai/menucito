@@ -1,0 +1,56 @@
+---
+import LandingLayout from "../../layouts/LandingLayout.astro";
+import BrandLogo from "./BrandLogo.astro";
+
+/** Shell of the legal pages (/privacidad, /terminos): logo back home, title, last update and plain text. */
+interface Props {
+  title: string;
+  description: string;
+  updated: string;
+}
+
+const { title, description, updated } = Astro.props;
+---
+
+<LandingLayout title={`${title} · Sale Comanda`} description={description}>
+  <main class="legal">
+    <a href="/" class="legal-home" aria-label="Sale Comanda, ir al inicio"><BrandLogo /></a>
+    <h1>{title}</h1>
+    <p class="legal-updated">Última actualización: {updated}</p>
+    <slot />
+    <p class="legal-foot"><a href="/privacidad">Privacidad</a> · <a href="/terminos">Términos</a> · <a href="/">Inicio</a></p>
+  </main>
+</LandingLayout>
+
+<style>
+  .legal {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 32px 20px 64px;
+    line-height: 1.6;
+    font-size: 16px;
+  }
+  .legal-home {
+    display: inline-block;
+    margin-bottom: 32px;
+  }
+  .legal h1 {
+    margin: 0 0 4px;
+    font-size: 32px;
+  }
+  .legal :global(h2) {
+    margin: 32px 0 8px;
+    font-size: 20px;
+  }
+  .legal :global(ul) {
+    padding-left: 20px;
+  }
+  .legal-updated,
+  .legal-foot {
+    color: #6b6b6b;
+    font-size: 14px;
+  }
+  .legal-foot {
+    margin-top: 48px;
+  }
+</style>
