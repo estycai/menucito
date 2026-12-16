@@ -65,6 +65,14 @@ export const verification = sqliteTable(
   (t) => [index("verification_identifier_idx").on(t.identifier)],
 );
 
+/** Better Auth rate limit counters (`rateLimit.storage: "database"`): memory is per isolate on Workers. */
+export const rateLimit = sqliteTable("rate_limit", {
+  id: text("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  count: integer("count").notNull(),
+  lastRequest: integer("last_request").notNull(),
+});
+
 // Owner account: holds the plan and groups every locale, role and member of an owner.
 export const ownerAccounts = sqliteTable("owner_accounts", {
   id: text("id").primaryKey(),

@@ -18,13 +18,20 @@ export interface CreateAuthOptions {
 export function createAuth(env: Env, options: CreateAuthOptions = {}) {
   const db = drizzle(env.DB, { schema });
   const hasGoogle = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+  const local = isLocalAuthUrl(env.BETTER_AUTH_URL);
 
   return betterAuth({
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
-    trustedOrigins: [env.BETTER_AUTH_URL, "http://localhost:5173"],
+    trustedOrigins: authTrustedOrigins(env.BETTER_AUTH_URL),
     database: drizzleAdapter(db, { provider: "sqlite", schema }),
-    advanced: options.waitUntil ? { backgroundTasks: { handler: options.waitUntil } } : undefined,
+    // Deployed only: counters live in D1 because memory is per isolate. Login, sign-up and reset keep
+    // Better Auth's stricter built-in rules on top of this default.
+    rateLimit: { enabled: !local, storage: "database", window: 60, max: 100 },
+    advanced: {
+      ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
+      ...(options.waitUntil ? { backgroundTasks: { handler: options.waitUntil } } : {}),
+    },
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 8,
@@ -83,3 +90,18 @@ export function createAuth(env: Env, options: CreateAuthOptions = {}) {
 }
 
 export type Auth = ReturnType<typeof createAuth>;
+
+/** True when the admin runs on this machine (dev and tests). */
+export function isLocalAuthUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname;
+    return host === "localhost" || host === "127.0.0.1";
+  } catch {
+    return false;
+  }
+}
+
+/** The admin origin, plus the Vite dev origin only when running locally. */
+export function authTrustedOrigins(authUrl: string): string[] {
+  return isLocalAuthUrl(authUrl) ? [authUrl, "http://localhost:5173"] : [authUrl];
+}

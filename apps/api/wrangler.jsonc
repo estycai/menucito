@@ -6,6 +6,8 @@
   "compatibility_flags": ["nodejs_compat"],
   // Daily billing job (21c) at 09:00 UTC = 06:00 in Buenos Aires. Cron Triggers are free on Workers Free.
   "triggers": { "crons": ["0 9 * * *"] },
+  "observability": { "enabled": true },
+  // Local dev only (`wrangler dev`): Miniflare state in .wrangler, placeholder id.
   "d1_databases": [
     {
       "binding": "DB",
@@ -19,5 +21,56 @@
       "binding": "MEDIA",
       "bucket_name": "menucito-media"
     }
-  ]
+  ],
+  // Deploy targets (21a). The Worker serves the API and the admin build (same origin, so auth cookies
+  // work like behind the Vite proxy). Secrets go through `wrangler secret put --env <env>`; see README.
+  // ALLOW_PLAN_SWITCH is never set in production.
+  "env": {
+    "staging": {
+      "name": "menucito-api-staging",
+      "routes": [{ "pattern": "app-staging.salecomanda.com", "custom_domain": true }],
+      "assets": {
+        "directory": "../admin/dist",
+        "not_found_handling": "single-page-application",
+        "run_worker_first": ["/api/*", "/health"]
+      },
+      "vars": {
+        "BETTER_AUTH_URL": "https://app-staging.salecomanda.com",
+        "WEB_ORIGINS": "https://staging.salecomanda.com",
+        "EMAIL_FROM": "Sale Comanda <no-reply@salecomanda.com>"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "menucito-staging",
+          "database_id": "b19e953d-a8d0-4157-966c-876fef2bbc16",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "menucito-media-staging" }]
+    },
+    "production": {
+      "name": "menucito-api",
+      "routes": [{ "pattern": "app.salecomanda.com", "custom_domain": true }],
+      "assets": {
+        "directory": "../admin/dist",
+        "not_found_handling": "single-page-application",
+        "run_worker_first": ["/api/*", "/health"]
+      },
+      "vars": {
+        "BETTER_AUTH_URL": "https://app.salecomanda.com",
+        "WEB_ORIGINS": "https://salecomanda.com",
+        "EMAIL_FROM": "Sale Comanda <no-reply@salecomanda.com>"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "menucito-prod",
+          "database_id": "9ed8df75-80fa-4839-913b-f63fea5a28ed",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "menucito-media-prod" }]
+    }
+  }
 }

@@ -3,5 +3,17 @@
   "name": "menucito-web",
   "main": "@astrojs/cloudflare/entrypoints/server",
   "compatibility_date": "2026-10-01",
-  "compatibility_flags": ["nodejs_compat"]
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  // Deploy targets (21a). Build with CLOUDFLARE_ENV=<env> so the adapter flattens that env: see scripts/deploy.mjs.
+  "env": {
+    "staging": {
+      "name": "menucito-web-staging",
+      "routes": [{ "pattern": "staging.salecomanda.com", "custom_domain": true }]
+    },
+    "production": {
+      "name": "menucito-web",
+      "routes": [{ "pattern": "salecomanda.com", "custom_domain": true }]
+    }
+  }
 }
