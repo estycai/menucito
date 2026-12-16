@@ -37,8 +37,8 @@ function readEnvFile(path) {
 }
 
 // The browser Maps keys are public (they ship in the bundle) but stay out of git; reuse the local ones.
-const adminLocal = readEnvFile(join(root, "apps/admin/.env"));
-const webLocal = readEnvFile(join(root, "apps/web/.env"));
+const adminLocal = { ...readEnvFile(join(root, "apps/admin/.env")), ...readEnvFile(join(root, "apps/admin/.env.local")) };
+const webLocal = { ...readEnvFile(join(root, "apps/web/.env")), ...readEnvFile(join(root, "apps/web/.env.local")) };
 
 function run(cmd, cwd, env = {}) {
   console.log(`\n> ${cmd}  (${cwd})`);
