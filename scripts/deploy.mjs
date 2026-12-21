@@ -52,8 +52,10 @@ run("pnpm build", "apps/admin", {
   VITE_GOOGLE_MAPS_KEY: adminLocal.VITE_GOOGLE_MAPS_KEY ?? "",
   // Never ship the free plan switch; process env wins over apps/admin/.env.
   VITE_PLAN_SWITCH: "false",
-  VITE_META_APP_ID: "",
-  VITE_META_ES_CONFIG_ID: "",
+  // Public ids of the Meta app (one app for staging and production); Integraciones stays hidden
+  // until the API also has META_APP_ID/META_APP_SECRET/WHATSAPP_TOKEN_KEY for that environment.
+  VITE_META_APP_ID: adminLocal.VITE_META_APP_ID ?? "",
+  VITE_META_ES_CONFIG_ID: adminLocal.VITE_META_ES_CONFIG_ID ?? "",
 });
 run(`pnpm exec wrangler deploy --env ${envName}`, "apps/api");
 
