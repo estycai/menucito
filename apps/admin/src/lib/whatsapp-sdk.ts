@@ -79,6 +79,22 @@ interface EmbeddedSignupMessage {
   data?: { waba_id?: string; phone_number_id?: string };
 }
 
+/** How long to wait for the session message once the login callback returned a code. */
+const SESSION_TIMEOUT_MS = 15_000;
+
+/** Meta posts the session info as a JSON string; accept an already parsed object too. */
+function parseSignupMessage(data: unknown): EmbeddedSignupMessage | null {
+  if (typeof data === "string") {
+    try {
+      const parsed: unknown = JSON.parse(data);
+      return parsed && typeof parsed === "object" ? (parsed as EmbeddedSignupMessage) : null;
+    } catch {
+      return null;
+    }
+  }
+  return data && typeof data === "object" ? (data as EmbeddedSignupMessage) : null;
+}
+
 /** Runs Embedded Signup with coexistence and resolves with the three ids the API needs. */
 export async function startWhatsappSignup(appId: string, configId: string): Promise<WhatsappSignupResult> {
   const sdk = await loadSdk(appId);
@@ -87,8 +103,11 @@ export async function startWhatsappSignup(appId: string, configId: string): Prom
     let code: string | null = null;
     let session: { wabaId: string; phoneNumberId?: string } | null = null;
 
+    let sessionTimer: ReturnType<typeof setTimeout> | undefined;
+
     function finish() {
       if (!code || !session) return;
+      clearTimeout(sessionTimer);
       window.removeEventListener("message", onMessage);
       resolve({ code, ...session });
     }
@@ -102,7 +121,7 @@ export async function startWhatsappSignup(appId: string, configId: string): Prom
         }
       })();
       if (!/\.facebook\.com$/.test(hostname)) return;
-      const message = event.data as EmbeddedSignupMessage | null;
+      const message = parseSignupMessage(event.data);
       if (message?.type !== "WA_EMBEDDED_SIGNUP") return;
       if (message.event === "CANCEL" || message.event === "ERROR") {
         window.removeEventListener("message", onMessage);
@@ -128,6 +147,13 @@ export async function startWhatsappSignup(appId: string, configId: string): Prom
           return;
         }
         finish();
+        // The session message normally arrives before the login callback; never hang on "Conectando…".
+        if (!session) {
+          sessionTimer = setTimeout(() => {
+            window.removeEventListener("message", onMessage);
+            reject(new Error("Meta no informó la cuenta de WhatsApp. Probá de nuevo."));
+          }, SESSION_TIMEOUT_MS);
+        }
       },
       {
         config_id: configId,

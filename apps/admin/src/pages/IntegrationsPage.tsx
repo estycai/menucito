@@ -162,8 +162,8 @@ function NotConnectedCard({
         <li>Usá el número de WhatsApp Business del local, no uno compartido.</li>
         <li>Seguís usando WhatsApp Business en el celular: los mensajes también llegan ahí.</li>
         <li>
-          Sale Comanda solo manda avisos gratis, cuando el cliente te escribió en las últimas 24 horas. Meta igual
-          pide cargar una tarjeta al conectar.
+          Sale Comanda solo manda avisos gratis, cuando el cliente te escribió en las últimas 24 horas. Si Meta te pide
+          un método de pago al conectar, tocá &quot;Omitir&quot;: solo hace falta si pasás los 1.000 mensajes por mes.
         </li>
       </ul>
       {canEdit ? (
