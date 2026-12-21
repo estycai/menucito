@@ -39,9 +39,9 @@
         "WEB_ORIGINS": "https://staging.salecomanda.com",
         "WHATSAPP_WEBHOOK_URL": "https://app-staging.salecomanda.com/api/webhooks/whatsapp",
         "EMAIL_FROM": "Sale Comanda <no-reply@salecomanda.com>",
-        "ACCESS_TEAM_DOMAIN": "",
-        "ACCESS_AUD": "",
-        "SUPERADMIN_EMAILS": ""
+        "ACCESS_TEAM_DOMAIN": "restless-shadow-69bc.cloudflareaccess.com",
+        // SUPERADMIN_EMAILS is a secret (wrangler secret put SUPERADMIN_EMAILS --env <env>), not a var.
+        "ACCESS_AUD": "9444eac8ddfe7ed63ba0405fb91d74ecf7e291751cfd1cf491235b9371ce0f57"
       },
       "d1_databases": [
         {
@@ -66,9 +66,9 @@
         "WEB_ORIGINS": "https://salecomanda.com",
         "WHATSAPP_WEBHOOK_URL": "https://app.salecomanda.com/api/webhooks/whatsapp",
         "EMAIL_FROM": "Sale Comanda <no-reply@salecomanda.com>",
-        "ACCESS_TEAM_DOMAIN": "",
-        "ACCESS_AUD": "",
-        "SUPERADMIN_EMAILS": ""
+        "ACCESS_TEAM_DOMAIN": "restless-shadow-69bc.cloudflareaccess.com",
+        // SUPERADMIN_EMAILS is a secret (wrangler secret put SUPERADMIN_EMAILS --env <env>), not a var.
+        "ACCESS_AUD": "469672ac52d5abdfd46d4355de9ecc4d3b5ceb3f7a9aba761f8709bc90e36748"
       },
       "d1_databases": [
         {
