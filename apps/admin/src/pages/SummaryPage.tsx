@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { formatCustomerPhone } from "@menucito/shared";
 import { Link } from "react-router";
 import { Notice } from "@/components/AuthLayout";
 import { MenuQr } from "@/components/MenuQr";
@@ -12,10 +13,6 @@ import { useSession } from "@/lib/session";
 
 const WHATSAPP_TEST_MESSAGE = "Hola! Este es un mensaje de prueba de Sale Comanda.";
 
-/** `5491112345678` -> `+54 9 1112345678`; the area code length varies, so it is not split further. */
-function formatWhatsapp(digits: string) {
-  return `+${digits.slice(0, 2)} ${digits.slice(2, 3)} ${digits.slice(3)}`;
-}
 
 function whatsappTestUrl(digits: string) {
   return `https://wa.me/${digits}?text=${encodeURIComponent(WHATSAPP_TEST_MESSAGE)}`;
@@ -86,7 +83,7 @@ export function SummaryPage() {
             {publicMenuUrl(restaurant.slug)}
           </a>
           <p className="m-0 mt-2 text-sm text-muted">Tu WhatsApp</p>
-          <p className="m-0 text-[15px] font-bold">{formatWhatsapp(restaurant.whatsapp)}</p>
+          <p className="m-0 text-[15px] font-bold">{formatCustomerPhone(restaurant.whatsapp)}</p>
           <a
             href={whatsappTestUrl(restaurant.whatsapp)}
             target="_blank"

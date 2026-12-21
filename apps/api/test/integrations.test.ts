@@ -81,7 +81,7 @@ describe("the connected number and the local's WhatsApp", () => {
     expect(((await res.json()) as { localWhatsapp: string }).localWhatsapp).toBe("5491100000000");
   });
 
-  it("keeps the local's WhatsApp with a non-Argentine test number and refuses to use it", async () => {
+  it("keeps the local's WhatsApp with a foreign number until the local chooses to use it", async () => {
     const fake = fakeClient();
     fake.client.phoneProfile = async () => ({ displayPhone: "15556478308", displayName: "Test Number" });
     const owner = await ownerWithRestaurant({ bindings: bindings(fake.client) });
@@ -89,7 +89,8 @@ describe("the connected number and the local's WhatsApp", () => {
     expect(await localWhatsapp(owner.restaurantId)).toBe("5491112345678");
 
     const res = await owner.client.post("/api/integrations/whatsapp/use-as-local", {});
-    expect(await errorCode(res)).toBe("WHATSAPP_ERROR");
+    expect(res.status).toBe(200);
+    expect(await localWhatsapp(owner.restaurantId)).toBe("15556478308");
   });
 
   it("uses the connected number as the local's WhatsApp on request", async () => {

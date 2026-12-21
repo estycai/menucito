@@ -1,6 +1,7 @@
 import {
   WHATSAPP_MESSAGES,
   WHATSAPP_WINDOW_MS,
+  anyLocalWhatsappFor,
   localWhatsappFor,
   type WhatsappAutoSendInput,
   type WhatsappConnection,
@@ -140,8 +141,8 @@ export function createWhatsappIntegrationsService({
       requireConfigured();
       const connection = await repo.findConnection(restaurantId);
       if (connection?.status !== "connected") throw new WhatsappError(WHATSAPP_MESSAGES.notConnected);
-      const whatsapp = localWhatsappFor(connection.displayPhone);
-      if (!whatsapp) throw new WhatsappError(WHATSAPP_MESSAGES.notArgentine);
+      const whatsapp = anyLocalWhatsappFor(connection.displayPhone);
+      if (!whatsapp) throw new WhatsappError(WHATSAPP_MESSAGES.invalidLocalNumber);
       await repo.setLocalWhatsapp(restaurantId, whatsapp, now());
       return get(restaurantId);
     },

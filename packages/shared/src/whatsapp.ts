@@ -47,7 +47,7 @@ export const WHATSAPP_MESSAGES = {
   connectFailed: "No pudimos conectar WhatsApp. Probá de nuevo.",
   phoneInUse: "Ese número de WhatsApp ya está conectado en otro local",
   notificationNotFound: "Aviso no encontrado",
-  notArgentine: "Ese número no es de Argentina: no puede ser el WhatsApp del local",
+  invalidLocalNumber: "Ese número no se puede usar como WhatsApp del local",
 } as const;
 
 /**
@@ -58,6 +58,18 @@ export const WHATSAPP_MESSAGES = {
 export function localWhatsappFor(displayPhone: string): string | null {
   const digits = displayPhone.replace(/\D/g, "");
   return digits.startsWith("54") ? normalizeArWhatsapp(digits) : null;
+}
+
+/**
+ * The local's WhatsApp for "Usar WhatsApp Business": an Argentine number as `549…`, any other as its
+ * international digits (8 to 15), which `wa.me` accepts too. Only an explicit choice of the local uses a
+ * foreign number; connecting syncs Argentine numbers only (`localWhatsappFor`).
+ */
+export function anyLocalWhatsappFor(displayPhone: string): string | null {
+  const argentine = localWhatsappFor(displayPhone);
+  if (argentine) return argentine;
+  const digits = displayPhone.replace(/\D/g, "");
+  return digits.length >= 8 && digits.length <= 15 ? digits : null;
 }
 
 /** Body of `POST /api/integrations/whatsapp/connect` (what Embedded Signup returns). */

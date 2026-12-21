@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { formatCustomerPhone, localWhatsappFor, type WhatsappConnection } from "@menucito/shared";
+import { anyLocalWhatsappFor, formatCustomerPhone, localWhatsappFor, type WhatsappConnection } from "@menucito/shared";
 import { Notice } from "@/components/AuthLayout";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { Modal } from "@/components/Modal";
 import { QueryError } from "@/components/QueryError";
 import { SectionCard } from "@/components/SectionCard";
 import { Badge } from "@/components/ui/badge";
@@ -41,6 +42,8 @@ export function IntegrationsPage() {
   const [connecting, setConnecting] = useState(false);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The popup right after connecting: whether notices already reach customers. */
+  const [connectedPopup, setConnectedPopup] = useState<"match" | "mismatch" | null>(null);
 
   const unavailableByBuild = !META_APP_ID || !META_ES_CONFIG_ID;
   const unavailableByApi = integration.error instanceof ApiError && integration.error.code === "WHATSAPP_UNAVAILABLE";
@@ -56,6 +59,10 @@ export function IntegrationsPage() {
     try {
       const result = await startWhatsappSignup(META_APP_ID, META_ES_CONFIG_ID);
       await connectMutation.mutateAsync(result);
+      const fresh = (await integration.refetch()).data;
+      if (fresh?.connection) {
+        setConnectedPopup(numbersMatch(fresh.connection.displayPhone, fresh.localWhatsapp) ? "match" : "mismatch");
+      }
     } catch (err: unknown) {
       // The API's Spanish reason (number already in another local) or the signup's own ("Cancelaste…");
       // a network failure keeps the generic text.
@@ -79,7 +86,9 @@ export function IntegrationsPage() {
     setError(null);
     try {
       await useAsLocalMutation.mutateAsync();
+      setConnectedPopup("match");
     } catch (err: unknown) {
+      setConnectedPopup(null);
       setError(err instanceof ApiError ? err.message : CONNECTION_MESSAGES.useAsLocalFailed);
     }
   }
@@ -146,6 +155,46 @@ export function IntegrationsPage() {
         ))}
       </section>
 
+      {connectedPopup === "match" && connection && (
+        <Modal title="¡Listo para mandar avisos!" size="sm" onClose={() => setConnectedPopup(null)}>
+          <Notice tone="success">
+            Tus clientes te mandan el pedido al {formatCustomerPhone(connection.displayPhone)} y los avisos salen de
+            ese mismo número.
+          </Notice>
+          <p className="m-0 text-[15px] leading-normal text-ink">
+            Cada vez que cambies el estado de un pedido, al cliente le llega el aviso por WhatsApp.
+          </p>
+          <Button type="button" onClick={() => setConnectedPopup(null)} className="min-h-12 self-end rounded-xl px-5 text-[15px]">
+            Entendido
+          </Button>
+        </Modal>
+      )}
+
+      {connectedPopup === "mismatch" && connection && integration.data && (
+        <Modal title="Falta un paso para que lleguen los avisos" size="sm" onClose={() => setConnectedPopup(null)}>
+          <MismatchText connectedPhone={connection.displayPhone} localWhatsapp={integration.data.localWhatsapp} />
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={useAsLocalMutation.isPending}
+              onClick={() => setConnectedPopup(null)}
+              className="px-5"
+            >
+              Ahora no
+            </Button>
+            <Button
+              type="button"
+              disabled={useAsLocalMutation.isPending || !anyLocalWhatsappFor(connection.displayPhone)}
+              onClick={() => void handleUseAsLocal()}
+              className="min-h-12 rounded-xl px-5 text-[15px]"
+            >
+              {useAsLocalMutation.isPending ? "Guardando…" : "Usar WhatsApp Business"}
+            </Button>
+          </div>
+        </Modal>
+      )}
+
       {confirmDisconnect && connection && (
         <ConfirmDialog
           title="Desconectar WhatsApp"
@@ -197,10 +246,35 @@ function NotConnectedCard({
   );
 }
 
+/** The local's WhatsApp a connected number stands for (Argentine numbers as `549…`). */
+function numbersMatch(connectedPhone: string, localWhatsapp: string): boolean {
+  return (localWhatsappFor(connectedPhone) ?? anyLocalWhatsappFor(connectedPhone)) === localWhatsapp;
+}
+
 /**
- * Customers send their order to the local's WhatsApp, and Meta opens the free 24-hour window only for
- * that number: notices from any other number never reach them.
+ * Why notices do not reach customers: they order to the local's WhatsApp, and Meta opens the free 24-hour
+ * window only for the number the customer wrote to.
  */
+function MismatchText({ connectedPhone, localWhatsapp }: { connectedPhone: string; localWhatsapp: string }) {
+  const local = formatCustomerPhone(localWhatsapp);
+  const connected = formatCustomerPhone(connectedPhone);
+  return (
+    <div className="flex flex-col gap-2 text-[15px] leading-normal text-ink">
+      <p className="m-0">
+        Tus clientes te mandan el pedido al <strong>{local}</strong>, pero los avisos salen del{" "}
+        <strong>{connected}</strong>. WhatsApp solo deja mandarle avisos al cliente desde el número al que te escribió.
+      </p>
+      <p className="m-0">
+        Con <strong>Usar WhatsApp Business</strong>, tu link de pedidos pasa a usar el {connected} y los avisos
+        empiezan a llegar.
+      </p>
+      {!localWhatsappFor(connectedPhone) && (
+        <p className="m-0 text-muted">Es un número de otro país: tus clientes le van a escribir a ese número.</p>
+      )}
+    </div>
+  );
+}
+
 function NumbersMatchNotice({
   connectedPhone,
   localWhatsapp,
@@ -214,8 +288,7 @@ function NumbersMatchNotice({
   pending: boolean;
   onUseAsLocal: () => void;
 }) {
-  const usable = localWhatsappFor(connectedPhone);
-  if (usable && usable === localWhatsapp) {
+  if (numbersMatch(connectedPhone, localWhatsapp)) {
     return (
       <Notice tone="success">
         Todo listo: tus clientes te mandan el pedido a este mismo número, así que cada vez que cambies el estado les
@@ -226,6 +299,7 @@ function NumbersMatchNotice({
 
   const local = formatCustomerPhone(localWhatsapp);
   const connected = formatCustomerPhone(connectedPhone);
+  const usable = anyLocalWhatsappFor(connectedPhone) !== null;
   return (
     <div role="status" className="flex flex-col gap-3 rounded-xl border border-warning/30 bg-warning-soft px-4 py-3 text-sm text-warning">
       <div className="flex flex-col gap-1">
@@ -234,12 +308,6 @@ function NumbersMatchNotice({
           Tus clientes te mandan el pedido al {local}, pero los avisos salen del {connected}. WhatsApp solo deja
           mandarle avisos al cliente desde el número al que te escribió.
         </span>
-        {!usable && (
-          <span>
-            Este número no es de Argentina, así que no puede recibir pedidos. Conectá el WhatsApp Business del local
-            para que los avisos funcionen.
-          </span>
-        )}
       </div>
       {usable &&
         (canEdit ? (
@@ -252,7 +320,10 @@ function NumbersMatchNotice({
             >
               {pending ? "Guardando…" : "Usar WhatsApp Business"}
             </Button>
-            <span className="text-xs">Tu link de pedidos va a pasar a usar el {connected}.</span>
+            <span className="text-xs">
+              Tu link de pedidos va a pasar a usar el {connected}.
+              {!localWhatsappFor(connectedPhone) && " Es un número de otro país."}
+            </span>
           </div>
         ) : (
           <span className="text-xs">Pedile al dueño o a un usuario con permiso que lo cambie.</span>
