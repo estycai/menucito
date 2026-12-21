@@ -12,7 +12,7 @@ import {
   type WhatsappNotificationList,
 } from "@menucito/shared";
 import { ORDERS_POLL_MS } from "./orders";
-import { api } from "./restaurant";
+import { RESTAURANT_KEY, api } from "./restaurant";
 
 /**
  * WhatsApp integration and notices (change 17b). The pure helpers below decide the hand-off to
@@ -53,6 +53,21 @@ export function useConnectWhatsapp() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: WHATSAPP_KEY });
       void queryClient.invalidateQueries({ queryKey: WHATSAPP_NOTICE_CONFIG_KEY });
+      // Connecting an Argentine number also makes it the local's WhatsApp.
+      void queryClient.invalidateQueries({ queryKey: RESTAURANT_KEY });
+    },
+  });
+}
+
+/** "Usar WhatsApp Business": the connected number becomes the local's WhatsApp. */
+export function useUseWhatsappAsLocal() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      api<WhatsappIntegration>("/api/integrations/whatsapp/use-as-local", { method: "POST", body: "{}" }),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(WHATSAPP_KEY, saved);
+      void queryClient.invalidateQueries({ queryKey: RESTAURANT_KEY });
     },
   });
 }

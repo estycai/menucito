@@ -21,6 +21,10 @@ export const integrationsRoutes = new Hono<AppEnv>()
     return c.json({ connection }, 201);
   })
 
+  .post("/whatsapp/use-as-local", requirePermission("integrations.edit"), async (c) => {
+    return c.json(await whatsappIntegrationsFor(c.env).useAsLocalWhatsapp(c.get("member").restaurantId));
+  })
+
   .patch("/whatsapp", requirePermission("integrations.edit"), async (c) => {
     const body = await parseJsonBody(c, whatsappAutoSendSchema);
     if ("response" in body) return body.response;

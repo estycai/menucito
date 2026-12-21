@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { OrderMessageTargetStatus, OrderMessageTemplate } from "./order-messages";
+import { normalizeArWhatsapp } from "./restaurant";
 
 /**
  * WhatsApp notices (change 17b). Sale Comanda only sends free-form text messages while Meta's 24-hour
@@ -46,7 +47,18 @@ export const WHATSAPP_MESSAGES = {
   connectFailed: "No pudimos conectar WhatsApp. Probá de nuevo.",
   phoneInUse: "Ese número de WhatsApp ya está conectado en otro local",
   notificationNotFound: "Aviso no encontrado",
+  notArgentine: "Ese número no es de Argentina: no puede ser el WhatsApp del local",
 } as const;
+
+/**
+ * The local's WhatsApp (`549…`) for a connected number, or `null` when it is not Argentine (Meta's test
+ * numbers are from the US). Customers write to the local's WhatsApp when they order, and Meta opens the
+ * free 24-hour window only for that number, so notices need both to be the same.
+ */
+export function localWhatsappFor(displayPhone: string): string | null {
+  const digits = displayPhone.replace(/\D/g, "");
+  return digits.startsWith("54") ? normalizeArWhatsapp(digits) : null;
+}
 
 /** Body of `POST /api/integrations/whatsapp/connect` (what Embedded Signup returns). */
 export const whatsappConnectSchema = z.object({
@@ -92,6 +104,8 @@ export interface WhatsappStats {
 export interface WhatsappIntegration {
   connection: WhatsappConnection | null;
   stats: WhatsappStats;
+  /** The local's WhatsApp (`549…`), where customers send their orders. */
+  localWhatsapp: string;
 }
 
 /** One notice of an order and a transition, as the detail history shows it. */

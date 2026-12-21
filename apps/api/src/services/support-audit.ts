@@ -107,6 +107,10 @@ export const SUPPORT_AUDIT_ROUTES: Readonly<Record<string, SupportAuditSpec>> = 
 
   // Integrations
   "POST /api/integrations/whatsapp/connect": { action: "integration.whatsapp.connect", label: "Conectó WhatsApp" },
+  "POST /api/integrations/whatsapp/use-as-local": {
+    action: "integration.whatsapp.use_as_local",
+    label: "Usó WhatsApp Business como WhatsApp del local",
+  },
   "PATCH /api/integrations/whatsapp": { action: "integration.whatsapp.update", label: "Editó configuración de WhatsApp" },
   "DELETE /api/integrations/whatsapp": { action: "integration.whatsapp.disconnect", label: "Desconectó WhatsApp" },
 };

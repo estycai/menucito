@@ -202,7 +202,7 @@ export function OnboardingPage() {
             type="tel"
             autoComplete="tel"
             placeholder="011 15 1234-5678"
-            hint="Número de Argentina, con código de área. Nosotros armamos el link internacional."
+            hint="Usá el WhatsApp Business del local, con código de área. Si después activás los avisos automáticos, conectás este mismo número."
             error={errors.whatsapp?.message}
             {...register("whatsapp")}
           />

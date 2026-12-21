@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { WhatsappConnection } from "@menucito/shared";
+import { formatCustomerPhone, localWhatsappFor, type WhatsappConnection } from "@menucito/shared";
 import { Notice } from "@/components/AuthLayout";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { QueryError } from "@/components/QueryError";
@@ -14,6 +14,7 @@ import {
   useConnectWhatsapp,
   useDisconnectWhatsapp,
   useSetWhatsappAutoSend,
+  useUseWhatsappAsLocal,
   useWhatsappIntegration,
 } from "@/lib/whatsapp";
 import { startWhatsappSignup } from "@/lib/whatsapp-sdk";
@@ -24,6 +25,7 @@ const CONNECTION_MESSAGES = {
   connectFailed: "No pudimos conectar WhatsApp. Probá de nuevo.",
   disconnectFailed: "No pudimos desconectar WhatsApp. Probá de nuevo.",
   switchFailed: "No pudimos guardar el interruptor. Probá de nuevo.",
+  useAsLocalFailed: "No pudimos cambiar el WhatsApp del local. Probá de nuevo.",
 } as const;
 
 /** "Integraciones": connect the local's own WhatsApp Business number through Meta. */
@@ -35,6 +37,7 @@ export function IntegrationsPage() {
   const connectMutation = useConnectWhatsapp();
   const autoSendMutation = useSetWhatsappAutoSend();
   const disconnectMutation = useDisconnectWhatsapp();
+  const useAsLocalMutation = useUseWhatsappAsLocal();
   const [connecting, setConnecting] = useState(false);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -69,6 +72,15 @@ export function IntegrationsPage() {
       await autoSendMutation.mutateAsync(autoSend);
     } catch {
       setError(CONNECTION_MESSAGES.switchFailed);
+    }
+  }
+
+  async function handleUseAsLocal() {
+    setError(null);
+    try {
+      await useAsLocalMutation.mutateAsync();
+    } catch (err: unknown) {
+      setError(err instanceof ApiError ? err.message : CONNECTION_MESSAGES.useAsLocalFailed);
     }
   }
 
@@ -108,6 +120,9 @@ export function IntegrationsPage() {
         ) : showConnection && connection ? (
           <ConnectedCard
             connection={connection}
+            localWhatsapp={integration.data?.localWhatsapp ?? ""}
+            onUseAsLocal={() => void handleUseAsLocal()}
+            usingAsLocal={useAsLocalMutation.isPending}
             stats={stats}
             canEdit={canEdit}
             onAutoSend={(checked) => void handleAutoSend(checked)}
@@ -182,8 +197,75 @@ function NotConnectedCard({
   );
 }
 
+/**
+ * Customers send their order to the local's WhatsApp, and Meta opens the free 24-hour window only for
+ * that number: notices from any other number never reach them.
+ */
+function NumbersMatchNotice({
+  connectedPhone,
+  localWhatsapp,
+  canEdit,
+  pending,
+  onUseAsLocal,
+}: {
+  connectedPhone: string;
+  localWhatsapp: string;
+  canEdit: boolean;
+  pending: boolean;
+  onUseAsLocal: () => void;
+}) {
+  const usable = localWhatsappFor(connectedPhone);
+  if (usable && usable === localWhatsapp) {
+    return (
+      <Notice tone="success">
+        Todo listo: tus clientes te mandan el pedido a este mismo número, así que cada vez que cambies el estado les
+        llega el aviso por WhatsApp.
+      </Notice>
+    );
+  }
+
+  const local = formatCustomerPhone(localWhatsapp);
+  const connected = formatCustomerPhone(connectedPhone);
+  return (
+    <div role="status" className="flex flex-col gap-3 rounded-xl border border-warning/30 bg-warning-soft px-4 py-3 text-sm text-warning">
+      <div className="flex flex-col gap-1">
+        <span className="font-bold">Los avisos no les van a llegar a tus clientes</span>
+        <span>
+          Tus clientes te mandan el pedido al {local}, pero los avisos salen del {connected}. WhatsApp solo deja
+          mandarle avisos al cliente desde el número al que te escribió.
+        </span>
+        {!usable && (
+          <span>
+            Este número no es de Argentina, así que no puede recibir pedidos. Conectá el WhatsApp Business del local
+            para que los avisos funcionen.
+          </span>
+        )}
+      </div>
+      {usable &&
+        (canEdit ? (
+          <div className="flex flex-col gap-1.5">
+            <Button
+              type="button"
+              disabled={pending}
+              onClick={onUseAsLocal}
+              className="min-h-11 self-start px-5 text-sm font-bold"
+            >
+              {pending ? "Guardando…" : "Usar WhatsApp Business"}
+            </Button>
+            <span className="text-xs">Tu link de pedidos va a pasar a usar el {connected}.</span>
+          </div>
+        ) : (
+          <span className="text-xs">Pedile al dueño o a un usuario con permiso que lo cambie.</span>
+        ))}
+    </div>
+  );
+}
+
 function ConnectedCard({
   connection,
+  localWhatsapp,
+  onUseAsLocal,
+  usingAsLocal,
   stats,
   canEdit,
   onAutoSend,
@@ -193,6 +275,9 @@ function ConnectedCard({
   pending,
 }: {
   connection: WhatsappConnection;
+  localWhatsapp: string;
+  onUseAsLocal: () => void;
+  usingAsLocal: boolean;
   stats: { sent: number; free: number; failed: number };
   canEdit: boolean;
   onAutoSend: (checked: boolean) => void;
@@ -217,6 +302,16 @@ function ConnectedCard({
           </Badge>
         </div>
       </div>
+
+      {connection.status === "connected" && localWhatsapp && (
+        <NumbersMatchNotice
+          connectedPhone={connection.displayPhone}
+          localWhatsapp={localWhatsapp}
+          canEdit={canEdit}
+          pending={usingAsLocal || pending}
+          onUseAsLocal={onUseAsLocal}
+        />
+      )}
 
       {connection.status === "error" && (
         <Notice tone="warning">

@@ -64,7 +64,15 @@ export interface WhatsappRepository {
   findConnection(restaurantId: string): Promise<WhatsappConnectionRow | null>;
   findConnectionByPhoneNumberId(phoneNumberId: string): Promise<WhatsappConnectionRow | null>;
   findConnectionByWabaId(wabaId: string): Promise<WhatsappConnectionRow | null>;
-  upsertConnection(restaurantId: string, fields: ConnectionFields, updatedAt: Date): Promise<void>;
+  /** With `localWhatsapp`, also sets the local's WhatsApp in the same batch. */
+  upsertConnection(
+    restaurantId: string,
+    fields: ConnectionFields,
+    updatedAt: Date,
+    localWhatsapp?: string | null,
+  ): Promise<void>;
+  findLocalWhatsapp(restaurantId: string): Promise<string | null>;
+  setLocalWhatsapp(restaurantId: string, whatsapp: string, updatedAt: Date): Promise<void>;
   updateConnection(
     restaurantId: string,
     fields: Partial<ConnectionFields> & { updatedAt: Date },
@@ -143,14 +151,35 @@ export function createWhatsappRepository(d1: D1Database): WhatsappRepository {
       return (await db.select().from(whatsappConnections).where(eq(whatsappConnections.wabaId, wabaId)).get()) ?? null;
     },
 
-    async upsertConnection(restaurantId, fields, updatedAt) {
-      await db
+    async upsertConnection(restaurantId, fields, updatedAt, localWhatsapp) {
+      const upsert = db
         .insert(whatsappConnections)
         .values({ restaurantId, ...fields, updatedAt })
         .onConflictDoUpdate({
           target: whatsappConnections.restaurantId,
           set: { ...fields, updatedAt },
         });
+      if (!localWhatsapp) {
+        await upsert;
+        return;
+      }
+      await db.batch([
+        upsert,
+        db.update(restaurants).set({ whatsapp: localWhatsapp, updatedAt }).where(eq(restaurants.id, restaurantId)),
+      ]);
+    },
+
+    async findLocalWhatsapp(restaurantId) {
+      const row = await db
+        .select({ whatsapp: restaurants.whatsapp })
+        .from(restaurants)
+        .where(eq(restaurants.id, restaurantId))
+        .get();
+      return row?.whatsapp ?? null;
+    },
+
+    async setLocalWhatsapp(restaurantId, whatsapp, updatedAt) {
+      await db.update(restaurants).set({ whatsapp, updatedAt }).where(eq(restaurants.id, restaurantId));
     },
 
     async updateConnection(restaurantId, fields) {

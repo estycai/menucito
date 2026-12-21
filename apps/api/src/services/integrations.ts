@@ -1,5 +1,7 @@
 import {
+  WHATSAPP_MESSAGES,
   WHATSAPP_WINDOW_MS,
+  localWhatsappFor,
   type WhatsappAutoSendInput,
   type WhatsappConnection,
   type WhatsappConnectInput,
@@ -59,11 +61,12 @@ export function createWhatsappIntegrationsService({
 
   async function get(restaurantId: string): Promise<WhatsappIntegration> {
     requireConfigured();
-    const [connection, stats] = await Promise.all([
+    const [connection, stats, localWhatsapp] = await Promise.all([
       repo.findConnection(restaurantId),
       repo.statsSince(restaurantId, new Date(now().getTime() - 30 * WHATSAPP_WINDOW_MS)),
+      repo.findLocalWhatsapp(restaurantId),
     ]);
-    return { connection: toConnection(connection), stats };
+    return { connection: toConnection(connection), stats, localWhatsapp: localWhatsapp ?? "" };
   }
 
   /** The orders screen needs the switch, the connection and the messages to decide the hand-off. */
@@ -118,6 +121,8 @@ export function createWhatsappIntegrationsService({
               connectedAt: at,
             },
             at,
+            // Customers write to the local's WhatsApp: notices only reach them from that same number.
+            localWhatsappFor(profile.displayPhone),
           ),
         );
         return toConnection(await repo.findConnection(restaurantId))!;
@@ -128,6 +133,17 @@ export function createWhatsappIntegrationsService({
         console.error("[whatsapp] connect failed", error instanceof Error ? error.message : String(error));
         throw new WhatsappError();
       }
+    },
+
+    /** "Usar WhatsApp Business": the connected number becomes the local's WhatsApp. */
+    async useAsLocalWhatsapp(restaurantId: string): Promise<WhatsappIntegration> {
+      requireConfigured();
+      const connection = await repo.findConnection(restaurantId);
+      if (connection?.status !== "connected") throw new WhatsappError(WHATSAPP_MESSAGES.notConnected);
+      const whatsapp = localWhatsappFor(connection.displayPhone);
+      if (!whatsapp) throw new WhatsappError(WHATSAPP_MESSAGES.notArgentine);
+      await repo.setLocalWhatsapp(restaurantId, whatsapp, now());
+      return get(restaurantId);
     },
 
     async setAutoSend(restaurantId: string, input: WhatsappAutoSendInput): Promise<WhatsappIntegration> {
