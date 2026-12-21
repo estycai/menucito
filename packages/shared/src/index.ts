@@ -24,3 +24,4 @@ export * from "./theme";
 export * from "./time";
 export * from "./whatsapp";
 export * from "./billing";
+export * from "./superadmin";

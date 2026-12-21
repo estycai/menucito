@@ -100,6 +100,12 @@ const STATUS_BY_CODE: Readonly<Record<string, ContentfulStatusCode>> = {
   WHATSAPP_UNAVAILABLE: 503,
   WHATSAPP_ERROR: 502,
   WHATSAPP_PHONE_IN_USE: 409,
+  ACCOUNT_NOT_FOUND: 404,
+  SUPPORT_SESSION_NOT_FOUND: 404,
+  SUPPORT_FORBIDDEN: 403,
+  MP_SUBSCRIPTION_ACTIVE: 409,
+  MANUAL_PLAN_ACTIVE: 409,
+  INVALID_MANUAL_PAYMENT: 400,
 };
 
 export function statusFor(error: DomainError): ContentfulStatusCode {

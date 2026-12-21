@@ -157,6 +157,8 @@ export interface BillingSummary {
   pendingChange: BillingPendingChange | null;
   /** Newest first. */
   payments: BillingPayment[];
+  /** ISO date when an active manual plan expires, or `null` (spec 27). */
+  manualPaidUntil?: string | null;
 }
 
 /** Response of `POST /api/billing/checkout`. */

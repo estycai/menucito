@@ -110,6 +110,17 @@ export function clearActiveRestaurantId() {
   if (changed) notifyActiveLocale();
 }
 
+// Support handoff (`GET /api/support/enter`): pin the requested locale for this tab and strip the query param.
+if (typeof window !== "undefined" && window.location?.href) {
+  const url = new URL(window.location.href);
+  const supportRestaurantId = url.searchParams.get("supportRestaurantId")?.trim();
+  if (supportRestaurantId) {
+    setActiveRestaurantId(supportRestaurantId);
+    url.searchParams.delete("supportRestaurantId");
+    window.history?.replaceState({}, "", url.pathname + url.search + url.hash);
+  }
+}
+
 // A brand-new tab adopts the last locale used before the first render reads it (no remount later).
 getActiveRestaurantId();
 

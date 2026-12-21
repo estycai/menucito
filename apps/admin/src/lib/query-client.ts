@@ -37,7 +37,14 @@ export function isLocalPausedError(err: unknown): boolean {
  */
 export function createQueryClient(): QueryClient {
   const onError = (err: unknown, failedKey?: QueryKey) => {
-    if (isUnauthorizedError(err)) clearSession(queryClient);
+    if (isUnauthorizedError(err)) {
+      const cached = queryClient.getQueryData<{ support?: unknown }>(RESTAURANT_KEY);
+      const wasSupport = Boolean(cached?.support);
+      clearSession(queryClient);
+      if (wasSupport && typeof window !== "undefined") {
+        window.location.replace("/login?supportExpired=1");
+      }
+    }
     // `restaurants/me` itself answering 403 (`NO_LOCALES`) must not invalidate itself: its observer
     // would refetch right away and loop forever. Its own error already drives the screen.
     else if (isAccessError(err)) {

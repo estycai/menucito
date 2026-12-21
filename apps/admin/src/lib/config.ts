@@ -12,3 +12,6 @@ export const GOOGLE_MAPS_KEY: string = import.meta.env.VITE_GOOGLE_MAPS_KEY ?? "
 /** Meta app id and Embedded Signup configuration id. Empty means WhatsApp is not offered. */
 export const META_APP_ID: string = import.meta.env.VITE_META_APP_ID ?? "";
 export const META_ES_CONFIG_ID: string = import.meta.env.VITE_META_ES_CONFIG_ID ?? "";
+
+/** Sale Comanda sales WhatsApp digits (e.g. `5491112345678`) for manual plan renewal CTA. */
+export const SALES_WHATSAPP: string = (import.meta.env.VITE_SALES_WHATSAPP ?? "").replace(/\D/g, "");

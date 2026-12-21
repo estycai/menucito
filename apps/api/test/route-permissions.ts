@@ -1,7 +1,7 @@
 import type { PermissionKey } from "@menucito/shared";
 
-/** What each route of the owner's API declares: a permission key, `owner` (owner only), `member` (any member) or `courier` (a member marked as a courier). */
-export type Declared = PermissionKey | "owner" | "member" | "courier";
+/** What each route of the owner's API declares: a permission key, `owner` (owner only), `member` (any member), `courier` (a member marked as a courier) or `superadmin`. */
+export type Declared = PermissionKey | "owner" | "member" | "courier" | "superadmin";
 
 export interface RouteExpectation {
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -170,4 +170,6 @@ export const NON_OWNER_PREFIXES: readonly string[] = [
   "/api/public",
   "/api/media",
   "/api/webhooks",
+  "/api/support",
+  "/api/superadmin",
 ];

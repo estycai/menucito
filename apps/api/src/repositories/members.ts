@@ -233,7 +233,7 @@ export function createMembersRepository(d1: D1Database): MembersRepository {
     listAccessibleLocales,
 
     async list(accountId, filter) {
-      const conditions: SQL[] = [eq(restaurantMembers.accountId, accountId)];
+      const conditions: SQL[] = [eq(restaurantMembers.accountId, accountId), eq(restaurantMembers.isSupport, false)];
       if (filter.courier !== undefined) conditions.push(eq(restaurantMembers.isCourier, filter.courier));
       if (filter.active !== undefined) conditions.push(eq(restaurantMembers.active, filter.active));
       if (filter.restaurantId !== undefined) conditions.push(hasAccessToRestaurant(filter.restaurantId));
@@ -266,7 +266,7 @@ export function createMembersRepository(d1: D1Database): MembersRepository {
         })
         .from(restaurantMembers)
         .innerJoin(restaurants, and(eq(restaurants.id, restaurantId), eq(restaurants.accountId, restaurantMembers.accountId)))
-        .where(and(eq(restaurantMembers.isCourier, true), hasAccessToRestaurant(restaurantId)))
+        .where(and(eq(restaurantMembers.isCourier, true), eq(restaurantMembers.isSupport, false), hasAccessToRestaurant(restaurantId)))
         .orderBy(
           asc(sql`lower(${restaurantMembers.firstName})`),
           asc(sql`lower(${restaurantMembers.lastName})`),
@@ -309,7 +309,7 @@ export function createMembersRepository(d1: D1Database): MembersRepository {
       const row = await db
         .select({ total: sql<number>`count(*)` })
         .from(restaurantMembers)
-        .where(and(eq(restaurantMembers.accountId, accountId), eq(restaurantMembers.active, true)))
+        .where(and(eq(restaurantMembers.accountId, accountId), eq(restaurantMembers.active, true), eq(restaurantMembers.isSupport, false)))
         .get();
       return row?.total ?? 0;
     },

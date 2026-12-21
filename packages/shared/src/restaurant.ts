@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Access } from "./permissions";
 import { PLAN_IDS, type LocalesUsage } from "./plans";
+import type { PlanExpiryInfo, SupportSessionInfo } from "./superadmin";
 import { normalizeHexColor } from "./theme";
 
 export const SLUG_MIN_LENGTH = 3;
@@ -280,6 +281,10 @@ export interface MyRestaurant extends Restaurant {
   ordersThisMonth: number;
   /** Plan cap of online orders per month, or `null` when unlimited. */
   maxMonthlyOrders: number | null;
+  /** Present only while signed in as a support session (spec 27). */
+  support: SupportSessionInfo | null;
+  /** Present only for the owner when a manual plan expires in <= 7 days (spec 27). */
+  planExpiry: PlanExpiryInfo | null;
 }
 
 export type SlugUnavailableReason = SlugProblem | "taken";

@@ -4,6 +4,7 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { ProBadge } from "@/components/ProBadge";
 import { NO_SECTIONS_MESSAGE } from "@/components/NoAccess";
 import { LocaleSwitcher } from "@/components/shell/LocaleSwitcher";
+import { PlanExpiryBadge } from "@/components/shell/PlanExpiryBadge";
 import { activeNavItem, navPlanLock, visibleNavItems } from "@/lib/nav";
 import { planName } from "@/lib/plans";
 import { useMyRestaurant } from "@/lib/restaurant";
@@ -32,8 +33,9 @@ export function NavPanel({
   const { data: session } = useSession();
   const signOut = useSignOut();
   const active = activeNavItem(pathname);
-  // Only the sections the member may open (spec 12, scenario 39).
-  const items = visibleNavItems(restaurant?.access);
+  const isSupport = Boolean(restaurant?.support);
+  // Only the sections the member may open (spec 12, scenario 39; spec 27 support mode).
+  const items = visibleNavItems(restaurant?.access, { isSupport });
   const userName = session?.user.name?.trim() || session?.user.email || "";
 
   return (
@@ -66,6 +68,11 @@ export function NavPanel({
                     NUEVO
                   </span>
                 )}
+                {isSupport && item.supportReadOnly && (
+                  <span className="ml-auto rounded-full bg-tab px-1.5 py-0.5 text-[10px] font-semibold text-muted">
+                    Solo ver
+                  </span>
+                )}
                 {lock && <ProBadge plan={lock} />}
               </Link>
             </li>
@@ -77,8 +84,13 @@ export function NavPanel({
         {restaurant && (
           <div className="flex flex-col px-3 pb-1">
             {userName && <span className="truncate text-sm font-bold text-ink">{userName}</span>}
-            <span className="truncate text-xs text-muted">
-              {restaurant.access.role.name} · Plan {planName(restaurant.account.plan)}
+            <span className="flex items-center truncate text-xs text-muted">
+              <span className="truncate">
+                {isSupport ? "Modo soporte" : restaurant.access.role.name} · Plan {planName(restaurant.account.plan)}
+              </span>
+              {restaurant.planExpiry && (
+                <PlanExpiryBadge plan={restaurant.account.plan} paidUntil={restaurant.planExpiry.paidUntil} />
+              )}
             </span>
           </div>
         )}

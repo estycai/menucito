@@ -12,5 +12,6 @@ export const requireSession = createMiddleware<AppEnv>(async (c, next) => {
     return c.json({ error: { code: "UNAUTHORIZED", message: "Authentication required" } }, 401);
   }
   c.set("userId", session.user.id);
+  c.set("sessionId", session.session.id);
   await next();
 });

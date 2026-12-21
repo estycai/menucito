@@ -1,6 +1,15 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
-import { PLAN_IDS, isPlanId, type BillingCycle, type LocaleSummary, type PaidPlanId, type PlanId } from "@menucito/shared";
+import {
+  formatDayMonthAr,
+  PLAN_IDS,
+  isPlanId,
+  SUPERADMIN_MESSAGES,
+  type BillingCycle,
+  type LocaleSummary,
+  type PaidPlanId,
+  type PlanId,
+} from "@menucito/shared";
 import { ChangePlanDialog, billingDateAr } from "@/components/billing/ChangePlanDialog";
 import { SubscriptionPanel } from "@/components/billing/SubscriptionPanel";
 import { PlanCard } from "@/components/PlanCard";
@@ -67,26 +76,30 @@ export function PlanPage() {
   if (!restaurant) return null;
 
   const currentName = planName(restaurant.plan);
+  const manualPaidUntil = billing.data?.manualPaidUntil ?? null;
   const subscription = billing.data?.subscription ?? null;
   const subscribed = subscription !== null && subscription.status !== "pending";
   // Change 26: an active, paid, not-cancelled subscription changes plan without cancelling (same cycle only).
   const changeable =
+    !manualPaidUntil &&
     billing.data?.available === true &&
     subscription !== null &&
     subscription.status === "authorized" &&
     subscription.paidUntil !== null &&
     !subscription.cancelRequested;
   const cycle: BillingCycle = cycleChoice ?? subscription?.cycle ?? "annual";
-  const canSubscribe = billing.data?.available === true && !subscribed && !checkout.isPending;
-  const unavailableLabel = subscribed
-    ? subscription?.cancelRequested && subscription.paidUntil
-      ? `Disponible desde el ${billingDateAr(subscription.paidUntil)}`
-      : "Esperando el primer cobro"
-    : checkout.isPending
-      ? "Abriendo Mercado Pago…"
-      : billing.data && !billing.data.available
-        ? "Pago disponible pronto"
-        : undefined;
+  const canSubscribe = !manualPaidUntil && billing.data?.available === true && !subscribed && !checkout.isPending;
+  const unavailableLabel = manualPaidUntil
+    ? `Pago hasta el ${formatDayMonthAr(manualPaidUntil)}`
+    : subscribed
+      ? subscription?.cancelRequested && subscription.paidUntil
+        ? `Disponible desde el ${billingDateAr(subscription.paidUntil)}`
+        : "Esperando el primer cobro"
+      : checkout.isPending
+        ? "Abriendo Mercado Pago…"
+        : billing.data && !billing.data.available
+          ? "Pago disponible pronto"
+          : undefined;
   const { used, max } = restaurant.account.localesUsage;
 
   function switchTo(plan: PlanId, keepRestaurantIds?: string[]) {
@@ -118,6 +131,14 @@ export function PlanPage() {
         </div>
         <CycleToggle cycle={cycle} onChange={setCycle} />
       </div>
+
+      {manualPaidUntil && (
+        <section className="rounded-2xl border border-line bg-primary-soft px-6 py-4 text-sm text-ink">
+          <p className="m-0 font-semibold">
+            {SUPERADMIN_MESSAGES.manualPlanActive(formatDayMonthAr(manualPaidUntil))}
+          </p>
+        </section>
+      )}
 
       {billing.data && <SubscriptionPanel summary={billing.data} />}
       {checkout.isError && (

@@ -52,7 +52,25 @@ describe("every route of the owner's API declares its permission (scenario 13)",
     }
     for (const [key, handlers] of routes) {
       const path = key.slice(key.indexOf(" ") + 1);
-      if (path.startsWith("/api/public/")) expect(handlers.some((handler) => guardOfRoute(handler))).toBe(false);
+      if (path.startsWith("/api/public/") || path.startsWith("/api/support/")) {
+        expect(handlers.some((handler) => guardOfRoute(handler))).toBe(false);
+      }
+    }
+  });
+
+  it("guards every /api/superadmin/* route with requireSuperadmin and no other route uses it", () => {
+    const superadminRoutes = [...routes].filter(([key]) => {
+      const path = key.slice(key.indexOf(" ") + 1);
+      return path === "/api/superadmin" || path.startsWith("/api/superadmin/");
+    });
+    expect(superadminRoutes.length).toBeGreaterThanOrEqual(7);
+    for (const [, handlers] of superadminRoutes) {
+      const guards = handlers.map(guardOfRoute).filter((g): g is RouteGuard => g !== undefined);
+      expect(guards).toEqual([{ kind: "superadmin" }]);
+    }
+    for (const [key, handlers] of ownerRoutes) {
+      const hasSuperadmin = handlers.some((h) => guardOfRoute(h)?.kind === "superadmin");
+      expect(hasSuperadmin, `${key} must not use requireSuperadmin`).toBe(false);
     }
   });
 });

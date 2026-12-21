@@ -84,6 +84,8 @@ export const ownerAccounts = sqliteTable("owner_accounts", {
   maxLocalesOverride: integer("max_locales_override"),
   // Locales beyond the plan's included ones (Pro only, spec 25); billing writes it in 21c.
   extraLocales: integer("extra_locales").notNull().default(0),
+  // End of an active manual paid plan (spec 27); null when no manual plan is active.
+  manualPaidUntil: integer("manual_paid_until", { mode: "timestamp_ms" }),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 });
@@ -761,6 +763,8 @@ export const restaurantMembers = sqliteTable(
     phone: text("phone"),
     isOwner: integer("is_owner", { mode: "boolean" }).notNull().default(false),
     isCourier: integer("is_courier", { mode: "boolean" }).notNull().default(false),
+    // Hidden support member created on demand for Sale Comanda operator (spec 27).
+    isSupport: integer("is_support", { mode: "boolean" }).notNull().default(false),
     allLocales: integer("all_locales", { mode: "boolean" }).notNull().default(false),
     active: integer("active", { mode: "boolean" }).notNull().default(true),
     // Set when a plan downgrade deactivated the member (spec 25); an upgrade reactivates these, oldest first.
@@ -970,3 +974,81 @@ export const planChanges = sqliteTable(
 );
 
 export type PlanChangeRow = typeof planChanges.$inferSelect;
+
+// Manual off-platform plan payments recorded by the superadmin (spec 27).
+export const manualPayments = sqliteTable(
+  "manual_payments",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => ownerAccounts.id, { onDelete: "cascade" }),
+    plan: text("plan").notNull(),
+    extraLocales: integer("extra_locales").notNull().default(0),
+    periodStart: integer("period_start", { mode: "timestamp_ms" }).notNull(),
+    paidUntil: integer("paid_until", { mode: "timestamp_ms" }).notNull(),
+    method: text("method").notNull(),
+    amountCents: integer("amount_cents"),
+    note: text("note"),
+    createdByEmail: text("created_by_email").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [index("manual_payments_account_idx").on(t.accountId)],
+);
+
+export type ManualPaymentRow = typeof manualPayments.$inferSelect;
+export type NewManualPaymentRow = typeof manualPayments.$inferInsert;
+
+// Cross-domain support handoff grants and active 2h support sessions (spec 27).
+export const supportSessions = sqliteTable(
+  "support_sessions",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => ownerAccounts.id, { onDelete: "cascade" }),
+    restaurantId: text("restaurant_id")
+      .notNull()
+      .references(() => restaurants.id, { onDelete: "cascade" }),
+    actorEmail: text("actor_email").notNull(),
+    grantTokenHash: text("grant_token_hash").notNull().unique(),
+    grantExpiresAt: integer("grant_expires_at", { mode: "timestamp_ms" }).notNull(),
+    sessionId: text("session_id").references(() => session.id, { onDelete: "set null" }),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }),
+    revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [
+    index("support_sessions_account_idx").on(t.accountId),
+    index("support_sessions_session_idx").on(t.sessionId),
+  ],
+);
+
+export type SupportSessionRow = typeof supportSessions.$inferSelect;
+export type NewSupportSessionRow = typeof supportSessions.$inferInsert;
+
+// Append-only audit log of every operator action in the panel or in support mode (spec 27).
+export const superadminAudit = sqliteTable(
+  "superadmin_audit",
+  {
+    id: text("id").primaryKey(),
+    at: integer("at", { mode: "timestamp_ms" }).notNull(),
+    origin: text("origin").notNull(),
+    actorEmail: text("actor_email").notNull(),
+    accountId: text("account_id").notNull(),
+    restaurantId: text("restaurant_id"),
+    supportSessionId: text("support_session_id"),
+    action: text("action").notNull(),
+    label: text("label").notNull(),
+    detail: text("detail"),
+    result: text("result").notNull(),
+    status: integer("status").notNull(),
+  },
+  (t) => [
+    index("superadmin_audit_account_at_idx").on(t.accountId, t.at),
+    index("superadmin_audit_at_idx").on(t.at),
+  ],
+);
+
+export type SuperadminAuditRow = typeof superadminAudit.$inferSelect;
+export type NewSuperadminAuditRow = typeof superadminAudit.$inferInsert;

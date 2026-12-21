@@ -1,8 +1,18 @@
 import { createMiddleware } from "hono/factory";
 import type { MiddlewareHandler } from "hono";
-import { ALL_PERMISSIONS, hasPermission, normalizePermissions, type ApiErrorBody, type PermissionKey } from "@menucito/shared";
+import {
+  ALL_PERMISSIONS,
+  hasPermission,
+  normalizePermissions,
+  SUPERADMIN_MESSAGES,
+  SUPPORT_PERMISSIONS,
+  type ApiErrorBody,
+  type PermissionKey,
+} from "@menucito/shared";
 import type { AppEnv } from "../env";
 import { createMembersRepository } from "../repositories/members";
+import { createSupportSessionsRepository } from "../repositories/support-sessions";
+import { captureBeforeSupportWrite, recordSupportWrite } from "../services/support-audit";
 
 /**
  * What a route declares about who may call it. Every route of the owner's API carries exactly one of
@@ -14,7 +24,9 @@ export type RouteGuard =
   /** Any member, with no permission needed (`GET /api/restaurants/me`: the admin needs it to know what the user can do). */
   | { kind: "member" }
   /** A member marked as a courier (`is_courier`), active: "Mis repartos" needs no permission (decision 10). */
-  | { kind: "courier" };
+  | { kind: "courier" }
+  /** Superadmin panel API (`/api/superadmin/*`, spec 27). */
+  | { kind: "superadmin" };
 
 type GuardedMiddleware = MiddlewareHandler<AppEnv> & { guard: RouteGuard };
 
@@ -52,8 +64,34 @@ export const requireMember = createMiddleware<AppEnv>(async (c, next) => {
     return c.json<ApiErrorBody>({ error: { code: "RESTAURANT_NOT_FOUND", message: "Local no encontrado" } }, 404);
   }
 
-  const permissions = member.isOwner ? [...ALL_PERMISSIONS] : role.active ? normalizePermissions(access.permissions) : [];
-  c.set("member", {
+  let supportSession: AppEnv["Variables"]["member"]["supportSession"];
+  if (member.isSupport) {
+    const activeSupport = await createSupportSessionsRepository(c.env.DB).findActiveBySessionId(
+      c.get("sessionId"),
+      new Date(),
+    );
+    if (!activeSupport || !activeSupport.expiresAt) {
+      return c.json<ApiErrorBody>(
+        { error: { code: "UNAUTHORIZED", message: SUPERADMIN_MESSAGES.supportSessionExpired } },
+        401,
+      );
+    }
+    supportSession = {
+      id: activeSupport.id,
+      actorEmail: activeSupport.actorEmail,
+      expiresAt: activeSupport.expiresAt,
+      restaurantId: activeSupport.restaurantId,
+    };
+  }
+
+  const permissions = member.isSupport
+    ? [...SUPPORT_PERMISSIONS]
+    : member.isOwner
+      ? [...ALL_PERMISSIONS]
+      : role.active
+        ? normalizePermissions(access.permissions)
+        : [];
+  const memberContext: AppEnv["Variables"]["member"] = {
     memberId: member.id,
     userId: member.userId,
     accountId: member.accountId,
@@ -61,11 +99,22 @@ export const requireMember = createMiddleware<AppEnv>(async (c, next) => {
     localePaused: activeLocale.paused,
     isOwner: member.isOwner,
     isCourier: member.isCourier,
+    isSupport: member.isSupport,
+    supportSession,
     allLocales: member.allLocales,
     active: member.active,
     permissions,
     role: { id: role.id, name: role.name, active: role.active },
-  });
+  };
+  c.set("member", memberContext);
+
+  if (memberContext.isSupport && !READ_METHODS.has(c.req.method)) {
+    const capture = await captureBeforeSupportWrite(c, memberContext);
+    await next();
+    await recordSupportWrite(c, memberContext, capture);
+    return;
+  }
+
   await next();
 });
 
@@ -102,10 +151,20 @@ export function requirePermission(permission: PermissionKey, options: { allowWhe
   });
 }
 
+const isPlanOrBillingPath = (path: string) =>
+  path === "/api/restaurants/me/plan" || path === "/api/billing" || path.startsWith("/api/billing/");
+
 /** Owner-only routes (users, roles, plan): not a permission anyone can be given. */
 export const requireOwner: GuardedMiddleware = guarded({ kind: "owner" }, async (c, next) => {
   const member = c.get("member");
   if (!member.active) return forbidden(c, "MEMBER_INACTIVE", INACTIVE_MESSAGE);
+  if (member.isSupport) {
+    if (isPlanOrBillingPath(c.req.path)) {
+      return forbidden(c, "SUPPORT_FORBIDDEN", SUPERADMIN_MESSAGES.supportForbidden);
+    }
+    await next();
+    return;
+  }
   if (!member.isOwner) return forbidden(c, "OWNER_ONLY", "Solo el dueño del local puede hacer esto");
   await next();
 });

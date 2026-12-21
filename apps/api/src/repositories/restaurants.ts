@@ -186,7 +186,7 @@ export function createRestaurantsRepository(d1: D1Database): RestaurantsReposito
           createdAt: restaurantMembers.createdAt,
         })
         .from(restaurantMembers)
-        .where(eq(restaurantMembers.accountId, accountId))
+        .where(and(eq(restaurantMembers.accountId, accountId), eq(restaurantMembers.isSupport, false)))
         .orderBy(asc(restaurantMembers.createdAt), asc(restaurantMembers.id))
         .all();
     },

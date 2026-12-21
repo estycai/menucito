@@ -36,3 +36,5 @@ MP_WEBHOOK_SECRET=
 MP_BACK_URL=
 # Optional, dev only: payer email sent to Mercado Pago (the TEST buyer's email) instead of the owner's.
 MP_TEST_PAYER_EMAIL=
+# Local dev only (never set in wrangler.jsonc): bypasses Cloudflare Access JWT on /api/superadmin/*
+# SUPERADMIN_DEV_EMAIL=admin@salecomanda.com

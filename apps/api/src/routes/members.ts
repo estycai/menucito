@@ -32,26 +32,36 @@ export const membersRoutes = new Hono<AppEnv>()
   .patch("/:id", requireOwner, async (c) => {
     const body = await parseJsonBody(c, updateMemberSchema);
     if ("response" in body) return body.response;
-    const member = await (await membersServiceFor(c.env)).update(c.get("member").accountId, c.req.param("id"), body.data);
+    const { accountId, isSupport } = c.get("member");
+    const member = await (await membersServiceFor(c.env)).update(accountId, c.req.param("id"), body.data, {
+      actorIsSupport: isSupport,
+    });
     return c.json(member);
   })
 
   .patch("/:id/active", requireOwner, async (c) => {
     const body = await parseJsonBody(c, setMemberActiveSchema);
     if ("response" in body) return body.response;
-    const member = await (await membersServiceFor(c.env)).setActive(c.get("member").accountId, c.req.param("id"), body.data.active);
+    const { accountId, isSupport } = c.get("member");
+    const member = await (await membersServiceFor(c.env)).setActive(accountId, c.req.param("id"), body.data.active, {
+      actorIsSupport: isSupport,
+    });
     return c.json(member);
   })
 
   .put("/:id/password", requireOwner, async (c) => {
     const body = await parseJsonBody(c, setMemberPasswordSchema);
     if ("response" in body) return body.response;
-    await (await membersServiceFor(c.env)).setPassword(c.get("member").accountId, c.req.param("id"), body.data.password);
+    const { accountId, isSupport } = c.get("member");
+    await (await membersServiceFor(c.env)).setPassword(accountId, c.req.param("id"), body.data.password, {
+      actorIsSupport: isSupport,
+    });
     return c.body(null, 204);
   })
 
   .delete("/:id", requireOwner, async (c) => {
-    await (await membersServiceFor(c.env)).remove(c.get("member").accountId, c.req.param("id"));
+    const { accountId, isSupport } = c.get("member");
+    await (await membersServiceFor(c.env)).remove(accountId, c.req.param("id"), { actorIsSupport: isSupport });
     return c.body(null, 204);
   })
 

@@ -1,10 +1,12 @@
-import { betterAuth } from "better-auth";
-import { createAuthMiddleware, APIError } from "better-auth/api";
+import { betterAuth, type BetterAuthPlugin } from "better-auth";
+import { createAuthEndpoint, createAuthMiddleware, APIError } from "better-auth/api";
+import { setSessionCookie } from "better-auth/cookies";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "./db/schema";
 import { sendEmail } from "./email";
 import type { Env } from "./env";
+import { supportSessionsServiceFor } from "./services/support-sessions";
 
 export interface CreateAuthOptions {
   /** Workers `ctx.waitUntil`, so emails keep sending after the response is returned. */
@@ -69,6 +71,7 @@ export function createAuth(env: Env, options: CreateAuthOptions = {}) {
           },
         }
       : {},
+    plugins: [supportEnterPlugin(env)],
     hooks: {
       // With requireEmailVerification Better Auth answers duplicate sign-ups with a generic
       // success (anti-enumeration). The product spec wants an explicit "email already in use"
@@ -90,6 +93,48 @@ export function createAuth(env: Env, options: CreateAuthOptions = {}) {
 }
 
 export type Auth = ReturnType<typeof createAuth>;
+
+/**
+ * Better Auth plugin for the cross-domain support handoff (`GET /api/support/enter?token=...`, spec 27).
+ * Uses Better Auth's own `internalAdapter.createSession` and `setSessionCookie` so cookies are signed
+ * identically to normal sign-ins.
+ */
+function supportEnterPlugin(env: Env): BetterAuthPlugin {
+  return {
+    id: "support-enter",
+    endpoints: {
+      supportEnter: createAuthEndpoint("/support/enter", { method: "GET" }, async (ctx) => {
+        const rawUrl = ctx.request?.url ?? `${env.BETTER_AUTH_URL}/api/auth/support/enter`;
+        const token = new URL(rawUrl).searchParams.get("token") ?? "";
+        const supportService = supportSessionsServiceFor(env.DB, env.BETTER_AUTH_URL);
+        const resolved = await supportService.resolveValidGrant(token);
+        if (!resolved) {
+          throw ctx.redirect("/?supportError=expired");
+        }
+
+        const supportUser = await ctx.context.internalAdapter.findUserById(resolved.supportUserId);
+        if (!supportUser) {
+          throw ctx.redirect("/?supportError=expired");
+        }
+
+        const createdSession = await ctx.context.internalAdapter.createSession(
+          resolved.supportUserId,
+          false,
+          { expiresAt: resolved.expiresAt },
+        );
+
+        const claimed = await supportService.claimGrant(resolved.grant.id, createdSession.id, resolved.expiresAt);
+        if (!claimed) {
+          await ctx.context.internalAdapter.deleteSession(createdSession.token).catch(() => undefined);
+          throw ctx.redirect("/?supportError=expired");
+        }
+
+        await setSessionCookie(ctx, { session: createdSession, user: supportUser });
+        throw ctx.redirect(`/?supportRestaurantId=${encodeURIComponent(resolved.grant.restaurantId)}`);
+      }),
+    },
+  };
+}
 
 /** True when the admin runs on this machine (dev and tests). */
 export function isLocalAuthUrl(url: string): boolean {

@@ -136,6 +136,8 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                 </Route>
                 <Route element={<RequirePermission ownerOnly />}>
                   <Route path="/reportes/configurar" element={<ReportConfigPage />} />
+                </Route>
+                <Route element={<RequirePermission ownerOnly hideInSupport />}>
                   <Route path="/plan" element={<PlanPage />} />
                 </Route>
               </Route>

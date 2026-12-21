@@ -1,4 +1,12 @@
-import { planLimitsFor, type CreateMemberInput, type Member, type MemberList, type MemberListQuery, type UpdateMemberInput } from "@menucito/shared";
+import {
+  planLimitsFor,
+  SUPERADMIN_MESSAGES,
+  type CreateMemberInput,
+  type Member,
+  type MemberList,
+  type MemberListQuery,
+  type UpdateMemberInput,
+} from "@menucito/shared";
 import { createAuthAdmin, EmailAlreadyRegisteredError, type AuthAdmin } from "../auth-admin";
 import type { Env } from "../env";
 import { UniqueViolationError } from "../repositories/errors";
@@ -14,6 +22,7 @@ import {
   PlanFeatureError,
   PlanLimitError,
   RestaurantNotFoundError,
+  SupportForbiddenError,
   ValidationError,
 } from "./errors";
 
@@ -82,8 +91,19 @@ export function createMembersService({
   }
 
   /** Never touches the owner's role, locales, active flag, password or deletion. */
-  function assertNotOwner(record: MemberRecord): void {
-    if (record.member.isOwner) throw new OwnerImmutableError();
+  function assertNotOwner(record: MemberRecord, actorIsSupport = false): void {
+    if (record.member.isOwner) {
+      if (actorIsSupport) throw new SupportForbiddenError(SUPERADMIN_MESSAGES.supportOwnerForbidden);
+      throw new OwnerImmutableError();
+    }
+  }
+
+  /** Never allows any mutation on the hidden support member. */
+  function assertNotSupport(record: MemberRecord, actorIsSupport = false): void {
+    if (record.member.isSupport) {
+      if (actorIsSupport) throw new SupportForbiddenError();
+      throw new MemberNotFoundError();
+    }
   }
 
   /** 403 `PLAN_LIMIT` when one more active member would go over the plan's `maxMembers` (owner included). */
@@ -164,17 +184,19 @@ export function createMembersService({
     },
 
     /** The owner's name, phone and courier flag can change; its role and locales cannot. */
-    async update(accountId: string, id: string, input: UpdateMemberInput): Promise<Member> {
+    async update(accountId: string, id: string, input: UpdateMemberInput, options: { actorIsSupport?: boolean } = {}): Promise<Member> {
+      const actorIsSupport = options.actorIsSupport ?? false;
       const current = await recordOf(accountId, id);
+      assertNotSupport(current, actorIsSupport);
       if (input.isCourier === true && !current.member.isCourier) await assertCouriersFeature(accountId);
       if (input.roleId !== undefined && input.roleId !== current.role.id) {
-        assertNotOwner(current);
+        assertNotOwner(current, actorIsSupport);
         await assertAssignable(accountId, input.roleId);
       }
 
       let nextRestaurantIds: readonly string[] | undefined;
       if (input.allLocales !== undefined || input.restaurantIds !== undefined) {
-        assertNotOwner(current);
+        assertNotOwner(current, actorIsSupport);
         const nextAllLocales = input.allLocales ?? current.member.allLocales;
         if (nextAllLocales) {
           nextRestaurantIds = [];
@@ -207,9 +229,11 @@ export function createMembersService({
     },
 
     /** Deactivating also deletes the sessions, so access stops now; reactivating does not bring them back. */
-    async setActive(accountId: string, id: string, active: boolean): Promise<Member> {
+    async setActive(accountId: string, id: string, active: boolean, options: { actorIsSupport?: boolean } = {}): Promise<Member> {
+      const actorIsSupport = options.actorIsSupport ?? false;
       const current = await recordOf(accountId, id);
-      assertNotOwner(current);
+      assertNotSupport(current, actorIsSupport);
+      assertNotOwner(current, actorIsSupport);
       if (active && !current.member.active) await assertMemberRoom(accountId);
       const updated = await members.update(accountId, id, { active, planPausedAt: null }, undefined, now());
       if (!updated) throw new MemberNotFoundError();
@@ -218,9 +242,11 @@ export function createMembersService({
     },
 
     /** Sets a new password for the person and signs them out everywhere. */
-    async setPassword(accountId: string, id: string, password: string): Promise<void> {
+    async setPassword(accountId: string, id: string, password: string, options: { actorIsSupport?: boolean } = {}): Promise<void> {
+      const actorIsSupport = options.actorIsSupport ?? false;
       const current = await recordOf(accountId, id);
-      assertNotOwner(current);
+      assertNotSupport(current, actorIsSupport);
+      assertNotOwner(current, actorIsSupport);
       await authAdmin.setPassword(current.member.userId, password);
       await authAdmin.revokeSessions(current.member.userId);
     },
@@ -229,9 +255,11 @@ export function createMembersService({
      * Deletes the account first: the member row, locale links, sessions and credentials all cascade
      * from it. A member with orders assigned in any locale is kept for the history (409).
      */
-    async remove(accountId: string, id: string): Promise<void> {
+    async remove(accountId: string, id: string, options: { actorIsSupport?: boolean } = {}): Promise<void> {
+      const actorIsSupport = options.actorIsSupport ?? false;
       const current = await recordOf(accountId, id);
-      assertNotOwner(current);
+      assertNotSupport(current, actorIsSupport);
+      assertNotOwner(current, actorIsSupport);
       if ((await orders.countByCourier(id)) > 0) throw new MemberHasHistoryError();
       await authAdmin.deleteUser(current.member.userId);
       // Safety net in case the cascade did not remove the row (it is a no-op when it did).

@@ -18,14 +18,16 @@ export interface NavItem {
   ownerOnly?: true;
   /** Only a member marked as a courier sees it (change 13): the mark, not a permission, enables it. */
   courierOnly?: true;
+  /** Shown with a "Solo ver" tag in the sidebar while in support mode (spec 27). */
+  supportReadOnly?: true;
 }
 
 /** Panel sections in the order of the design canvas ("Usuarios" goes after "Mi local", spec 12). */
 export const NAV_ITEMS: readonly NavItem[] = [
   { id: "summary", label: "Resumen", to: "/", title: "Resumen", permission: "summary.view" },
-  { id: "orders", label: "Pedidos", to: "/pedidos", title: "Pedidos", permission: "orders.view" },
-  { id: "customers", label: "Clientes", to: "/clientes", title: "Clientes", permission: "customers.view", planFeature: "customers" },
-  { id: "cash", label: "Cajas", to: "/cajas", title: "Cajas", permission: "cash.view", planFeature: "cashRegister" },
+  { id: "orders", label: "Pedidos", to: "/pedidos", title: "Pedidos", permission: "orders.view", supportReadOnly: true },
+  { id: "customers", label: "Clientes", to: "/clientes", title: "Clientes", permission: "customers.view", planFeature: "customers", supportReadOnly: true },
+  { id: "cash", label: "Cajas", to: "/cajas", title: "Cajas", permission: "cash.view", planFeature: "cashRegister", supportReadOnly: true },
     {
     id: "couriers",
     label: "Repartidores",
@@ -46,22 +48,31 @@ export const NAV_ITEMS: readonly NavItem[] = [
     permission: "integrations.view",
     planFeature: "customers",
   },
-  { id: "stats", label: "Reportes", to: "/reportes", title: "Reportes", planFeature: "reports", permission: "stats.view" },
+  { id: "stats", label: "Reportes", to: "/reportes", title: "Reportes", planFeature: "reports", permission: "stats.view", supportReadOnly: true },
   { id: "plan", label: "Plan y pagos", to: "/plan", title: "Plan y pagos", ownerOnly: true },
 ];
 
-/** Whether `access` may open `item`: owner-only items need the owner, the others their `.view` key. */
-export function canSeeNavItem(item: NavItem, access: Access | null | undefined): boolean {
+/** Whether `access` may open `item`: owner-only items need the owner (or support except Plan y pagos). */
+export function canSeeNavItem(
+  item: NavItem,
+  access: Access | null | undefined,
+  options: { isSupport?: boolean } = {},
+): boolean {
+  const isSupport = Boolean(options.isSupport);
+  if (isSupport && item.id === "plan") return false;
   const { can, isOwner } = accessApi(access);
-  if (item.ownerOnly) return isOwner;
+  if (item.ownerOnly) return isOwner || isSupport;
   // The courier section follows the `is_courier` mark, on top of whatever the role's permissions grant.
   if (item.courierOnly) return Boolean(access?.active && access.isCourier);
   return item.permission ? can(item.permission) : true;
 }
 
 /** The sections of the menu the member may open, in menu order. Empty while `access` is unknown. */
-export function visibleNavItems(access: Access | null | undefined): NavItem[] {
-  return access ? NAV_ITEMS.filter((item) => canSeeNavItem(item, access)) : [];
+export function visibleNavItems(
+  access: Access | null | undefined,
+  options: { isSupport?: boolean } = {},
+): NavItem[] {
+  return access ? NAV_ITEMS.filter((item) => canSeeNavItem(item, access, options)) : [];
 }
 
 /**

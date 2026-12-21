@@ -38,7 +38,10 @@
         "BETTER_AUTH_URL": "https://app-staging.salecomanda.com",
         "WEB_ORIGINS": "https://staging.salecomanda.com",
         "WHATSAPP_WEBHOOK_URL": "https://app-staging.salecomanda.com/api/webhooks/whatsapp",
-        "EMAIL_FROM": "Sale Comanda <no-reply@salecomanda.com>"
+        "EMAIL_FROM": "Sale Comanda <no-reply@salecomanda.com>",
+        "ACCESS_TEAM_DOMAIN": "",
+        "ACCESS_AUD": "",
+        "SUPERADMIN_EMAILS": ""
       },
       "d1_databases": [
         {
@@ -62,7 +65,10 @@
         "BETTER_AUTH_URL": "https://app.salecomanda.com",
         "WEB_ORIGINS": "https://salecomanda.com",
         "WHATSAPP_WEBHOOK_URL": "https://app.salecomanda.com/api/webhooks/whatsapp",
-        "EMAIL_FROM": "Sale Comanda <no-reply@salecomanda.com>"
+        "EMAIL_FROM": "Sale Comanda <no-reply@salecomanda.com>",
+        "ACCESS_TEAM_DOMAIN": "",
+        "ACCESS_AUD": "",
+        "SUPERADMIN_EMAILS": ""
       },
       "d1_databases": [
         {

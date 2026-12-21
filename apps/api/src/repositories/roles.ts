@@ -56,7 +56,7 @@ export function createRolesRepository(d1: D1Database): RolesRepository {
       db
         .select({ roleId: restaurantMembers.roleId, count: sql<number>`count(*)` })
         .from(restaurantMembers)
-        .where(and(eq(restaurantMembers.accountId, accountId), inArray(restaurantMembers.roleId, ids)))
+        .where(and(eq(restaurantMembers.accountId, accountId), eq(restaurantMembers.isSupport, false), inArray(restaurantMembers.roleId, ids)))
         .groupBy(restaurantMembers.roleId)
         .all(),
       db.select().from(rolePermissions).where(inArray(rolePermissions.roleId, ids)).all(),

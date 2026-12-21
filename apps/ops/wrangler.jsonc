@@ -1,0 +1,34 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "menucito-ops",
+  "main": "worker.ts",
+  "compatibility_date": "2026-10-01",
+  "observability": { "enabled": true },
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "env": {
+    "staging": {
+      "name": "menucito-ops-staging",
+      "routes": [{ "pattern": "ops-staging.salecomanda.com", "custom_domain": true }],
+      "assets": {
+        "directory": "./dist",
+        "not_found_handling": "single-page-application",
+        "run_worker_first": ["/api/*"]
+      },
+      "services": [{ "binding": "API", "service": "menucito-api-staging" }]
+    },
+    "production": {
+      "name": "menucito-ops",
+      "routes": [{ "pattern": "ops.salecomanda.com", "custom_domain": true }],
+      "assets": {
+        "directory": "./dist",
+        "not_found_handling": "single-page-application",
+        "run_worker_first": ["/api/*"]
+      },
+      "services": [{ "binding": "API", "service": "menucito-api" }]
+    }
+  }
+}

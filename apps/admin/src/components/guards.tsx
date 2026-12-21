@@ -1,4 +1,4 @@
-import { Navigate, Outlet } from "react-router";
+import { Navigate, Outlet, useSearchParams } from "react-router";
 import type { PermissionKey } from "@menucito/shared";
 import { MemberInactive } from "@/components/MemberInactive";
 import { NoAccess } from "@/components/NoAccess";
@@ -28,8 +28,13 @@ function LoadError() {
 export function RequireAuth() {
   const { data: session, isPending } = useSession();
   const activeRestaurantId = useActiveRestaurantId();
+  const [params] = useSearchParams();
   if (isPending) return <Loading />;
-  if (!session) return <Navigate to="/login" replace />;
+  if (!session) {
+    const supportError = params.get("supportError");
+    const target = supportError ? `/login?supportError=${encodeURIComponent(supportError)}` : "/login";
+    return <Navigate to={target} replace />;
+  }
   return <Outlet key={activeRestaurantId ?? "no-locale"} />;
 }
 
@@ -59,9 +64,20 @@ export function RequireRestaurant() {
  * A section that needs a permission (or the owner): a member without it sees "No tenés acceso" and the
  * section never mounts, so it fires no request. Use inside `RequireRestaurant`.
  */
-export function RequirePermission({ permission, ownerOnly = false }: { permission?: PermissionKey; ownerOnly?: boolean }) {
+export function RequirePermission({
+  permission,
+  ownerOnly = false,
+  hideInSupport = false,
+}: {
+  permission?: PermissionKey;
+  ownerOnly?: boolean;
+  hideInSupport?: boolean;
+}) {
   const { can, isOwner } = useAccess();
-  const allowed = ownerOnly ? isOwner : permission ? can(permission) : true;
+  const { data: restaurant } = useMyRestaurant();
+  const isSupport = Boolean(restaurant?.support);
+  if (hideInSupport && isSupport) return <NoAccess />;
+  const allowed = ownerOnly ? isOwner || isSupport : permission ? can(permission) : true;
   return allowed ? <Outlet /> : <NoAccess />;
 }
 

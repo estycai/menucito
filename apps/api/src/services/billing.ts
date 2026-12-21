@@ -6,10 +6,12 @@ import {
   BILLING_GRACE_DAYS,
   BILLING_MESSAGES,
   cycleMonths,
+  formatDayMonthAr,
   isPaidActive,
   planChargeCents,
   planName,
   prorateUpgradeCents,
+  SUPERADMIN_MESSAGES,
   type BillingChangeQuote,
   type BillingChangeResult,
   type BillingCheckoutInput,
@@ -24,8 +26,9 @@ import { sendEmail } from "../email";
 import type { Env } from "../env";
 import { createMercadoPagoClient, type MercadoPagoClient } from "../mercadopago";
 import { createBillingRepository, type BillingRepository } from "../repositories/billing";
+import { createManualPaymentsRepository, type ManualPaymentsRepository } from "../repositories/manual-payments";
 import { createRestaurantsRepository, type RestaurantsRepository } from "../repositories/restaurants";
-import { DomainError, RestaurantNotFoundError } from "./errors";
+import { DomainError, ManualPlanActiveError, RestaurantNotFoundError } from "./errors";
 import { restaurantsServiceFor } from "./restaurants";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -70,11 +73,12 @@ export type BillingEmailKind = "payment_rejected" | "plan_expiring" | "plan_expi
 
 export interface BillingDeps {
   billing: BillingRepository;
+  manualPayments?: Pick<ManualPaymentsRepository, "listExpiredManualAccounts" | "clearManualPlan">;
   restaurants: Pick<RestaurantsRepository, "findAccountById">;
   /** `null` when MP_ACCESS_TOKEN is missing: checkout answers 503, notifications are ignored. */
   mp: MercadoPagoClient | null;
   /** Applies a plan to an account with the downgrade/upgrade rules (`RestaurantsService.setAccountPlan`). */
-  setAccountPlan(accountId: string, plan: PlanId): Promise<void>;
+  setAccountPlan(accountId: string, plan: PlanId, options?: { force?: boolean }): Promise<void>;
   sendEmail(to: string, kind: BillingEmailKind, details: { planName: string; paidUntil: Date | null }): Promise<void>;
   /** Where Mercado Pago sends the owner back after the checkout (the admin plan page). */
   backUrl: string;
@@ -132,8 +136,18 @@ export function createBillingService(deps: BillingDeps) {
     }
   }
 
+  /** Rejects Mercado Pago flows while an active manual plan covers this account (spec 27). */
+  async function assertNoActiveManualPlan(accountId: string): Promise<void> {
+    const account = await deps.restaurants.findAccountById(accountId);
+    if (!account) throw new RestaurantNotFoundError();
+    if (account.manualPaidUntil && account.manualPaidUntil.getTime() > now().getTime()) {
+      throw new ManualPlanActiveError(SUPERADMIN_MESSAGES.manualPlanActive(formatDayMonthAr(account.manualPaidUntil)));
+    }
+  }
+
   /** The authorized, paid, not-cancelled subscription a plan change applies to, or a 409. */
   async function changeableSubscription(accountId: string): Promise<SubscriptionRow & { paidUntil: Date }> {
+    await assertNoActiveManualPlan(accountId);
     const open = await billing.findOpen(accountId);
     if (!open || open.status !== "authorized" || !open.paidUntil || open.paidUntil.getTime() <= now().getTime()) {
       throw new PlanChangeNotAllowedError();
@@ -244,6 +258,10 @@ export function createBillingService(deps: BillingDeps) {
           status: payment.status,
           paidAt: payment.paidAt.toISOString(),
         })),
+        manualPaidUntil:
+          account.manualPaidUntil && account.manualPaidUntil.getTime() > at.getTime()
+            ? account.manualPaidUntil.toISOString()
+            : null,
       };
     },
 
@@ -255,6 +273,9 @@ export function createBillingService(deps: BillingDeps) {
       if (!deps.mp) throw new BillingUnavailableError();
       const [account, ownerEmail] = await Promise.all([deps.restaurants.findAccountById(accountId), billing.ownerEmail(accountId)]);
       if (!account || !ownerEmail) throw new RestaurantNotFoundError();
+      if (account.manualPaidUntil && account.manualPaidUntil.getTime() > now().getTime()) {
+        throw new ManualPlanActiveError(SUPERADMIN_MESSAGES.manualPlanActive(formatDayMonthAr(account.manualPaidUntil)));
+      }
 
       const open = await billing.findOpen(accountId);
       if (open && open.status !== "pending") throw new SubscriptionActiveError();
@@ -466,6 +487,20 @@ export function createBillingService(deps: BillingDeps) {
         expired++;
       }
 
+      if (deps.manualPayments) {
+        for (const manualAccount of await deps.manualPayments.listExpiredManualAccounts(at)) {
+          const prevPlan = manualAccount.plan;
+          const prevPaidUntil = manualAccount.manualPaidUntil;
+          await deps.manualPayments.clearManualPlan(manualAccount.id, at);
+          await deps.setAccountPlan(manualAccount.id, "free", { force: true });
+          const email = await billing.ownerEmail(manualAccount.id);
+          if (email) {
+            await deps.sendEmail(email, "plan_expired", { planName: planName(prevPlan), paidUntil: prevPaidUntil });
+          }
+          expired++;
+        }
+      }
+
       let warned = 0;
       for (const sub of await billing.listExpiringCancelled(at, new Date(at.getTime() + BILLING_EXPIRY_NOTICE_DAYS * DAY_MS))) {
         await notifyOwner(sub.accountId, "plan_expiring", sub);
@@ -509,9 +544,10 @@ export function billingServiceFor(env: Env): BillingService {
   const planUrl = `${env.BETTER_AUTH_URL.replace(/\/$/, "")}/plan`;
   return createBillingService({
     billing: createBillingRepository(env.DB),
+    manualPayments: createManualPaymentsRepository(env.DB),
     restaurants: restaurantsRepo,
     mp,
-    setAccountPlan: (accountId, plan) => restaurantsServiceFor(env.DB).setAccountPlan(accountId, plan),
+    setAccountPlan: (accountId, plan, options) => restaurantsServiceFor(env.DB).setAccountPlan(accountId, plan, options),
     sendEmail: (to, kind, details) => {
       const copy = EMAIL_COPY[kind];
       return sendEmail(env, { to, subject: copy.subject, intro: copy.intro(details.planName, dateAr(details.paidUntil)), cta: copy.cta, link: planUrl });

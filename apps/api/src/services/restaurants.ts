@@ -1,5 +1,6 @@
 import {
   checkSlug,
+  isManualPlanExpiringSoon,
   localesUsage,
   localMonthStartMs,
   maxLocalesFor,
@@ -134,8 +135,9 @@ export function createRestaurantsService(
         repository.listByAccount(member.accountId),
       ]);
       if (!row || !account) throw new RestaurantNotFoundError();
+      const at = now();
       const ordersThisMonth = options.countOnlineSince
-        ? await options.countOnlineSince(row.id, new Date(localMonthStartMs(now().getTime())))
+        ? await options.countOnlineSince(row.id, new Date(localMonthStartMs(at.getTime())))
         : 0;
       const locales =
         member.allLocales || !loadAccessibleLocales
@@ -150,6 +152,20 @@ export function createRestaurantsService(
         // An inactive member keeps no permissions in what the admin sees, whatever its role says.
         permissions: member.active ? [...member.permissions] : [],
       };
+      const support =
+        member.isSupport && member.supportSession
+          ? {
+              expiresAt: member.supportSession.expiresAt.toISOString(),
+              restaurantName: row.name,
+            }
+          : null;
+      const planExpiry =
+        member.isOwner && !member.isSupport && account.manualPaidUntil && isManualPlanExpiringSoon(account.manualPaidUntil, at)
+          ? {
+              paidUntil: account.manualPaidUntil.toISOString(),
+              source: "manual" as const,
+            }
+          : null;
       return {
         ...toRestaurant(row),
         access,
@@ -164,6 +180,8 @@ export function createRestaurantsService(
         isOwner: member.isOwner,
         ordersThisMonth,
         maxMonthlyOrders: limitsFor(account.plan).maxMonthlyOrders,
+        support,
+        planExpiry,
       };
     },
 
@@ -215,9 +233,9 @@ export function createRestaurantsService(
      * drops it to free. Same rules as `changePlan`, but a downgrade over the locale cap keeps the oldest
      * active locales instead of asking. No-op when the plan is already `plan`.
      */
-    async setAccountPlan(accountId: string, plan: PlanId): Promise<void> {
+    async setAccountPlan(accountId: string, plan: PlanId, setOptions: { force?: boolean } = {}): Promise<void> {
       const [account, locales] = await Promise.all([repository.findAccountById(accountId), repository.listByAccount(accountId)]);
-      if (!account || account.plan === plan || locales.length === 0) return;
+      if (!account || (!setOptions.force && account.plan === plan) || locales.length === 0) return;
       const max = maxLocalesFor({ ...account, plan });
       const active = locales.filter((locale) => !locale.paused);
       const keep = max !== null && active.length > max ? pickLocalesToKeep(active, max) : undefined;

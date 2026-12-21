@@ -450,3 +450,38 @@ export class NotificationNotFoundError extends DomainError {
     super(message);
   }
 }
+
+export class AccountNotFoundError extends DomainError {
+  readonly code = "ACCOUNT_NOT_FOUND";
+  constructor(message = "Cuenta no encontrada") {
+    super(message);
+  }
+}
+
+export class SupportSessionNotFoundError extends DomainError {
+  readonly code = "SUPPORT_SESSION_NOT_FOUND";
+  constructor(message = "Sesión de soporte no encontrada") {
+    super(message);
+  }
+}
+
+export class SupportForbiddenError extends DomainError {
+  readonly code = "SUPPORT_FORBIDDEN";
+  constructor(message = "Esto se maneja desde el panel de Sale Comanda") {
+    super(message);
+  }
+}
+
+export class MpSubscriptionActiveError extends DomainError {
+  readonly code = "MP_SUBSCRIPTION_ACTIVE";
+  constructor(message = "Tiene una suscripción activa de Mercado Pago. Cancelala primero para no cobrarle dos veces.") {
+    super(message);
+  }
+}
+
+export class ManualPlanActiveError extends DomainError {
+  readonly code = "MANUAL_PLAN_ACTIVE";
+  constructor(message: string) {
+    super(message);
+  }
+}

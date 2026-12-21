@@ -8,8 +8,18 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ENVS = {
-  staging: { db: "menucito-staging", web: "staging.salecomanda.com", app: "app-staging.salecomanda.com" },
-  production: { db: "menucito-prod", web: "salecomanda.com", app: "app.salecomanda.com" },
+  staging: {
+    db: "menucito-staging",
+    web: "staging.salecomanda.com",
+    app: "app-staging.salecomanda.com",
+    ops: "ops-staging.salecomanda.com",
+  },
+  production: {
+    db: "menucito-prod",
+    web: "salecomanda.com",
+    app: "app.salecomanda.com",
+    ops: "ops.salecomanda.com",
+  },
 };
 
 const envName = process.argv[2];
@@ -56,8 +66,12 @@ run("pnpm build", "apps/admin", {
   // until the API also has META_APP_ID/META_APP_SECRET/WHATSAPP_TOKEN_KEY for that environment.
   VITE_META_APP_ID: adminLocal.VITE_META_APP_ID ?? "",
   VITE_META_ES_CONFIG_ID: adminLocal.VITE_META_ES_CONFIG_ID ?? "",
+  VITE_SALES_WHATSAPP: adminLocal.VITE_SALES_WHATSAPP ?? "",
 });
 run(`pnpm exec wrangler deploy --env ${envName}`, "apps/api");
+
+run("pnpm build", "apps/ops");
+run(`pnpm exec wrangler deploy --env ${envName}`, "apps/ops");
 
 run("pnpm build", "apps/web", {
   CLOUDFLARE_ENV: envName,
@@ -67,4 +81,4 @@ run("pnpm build", "apps/web", {
 });
 run("pnpm exec wrangler deploy", "apps/web");
 
-console.log(`\nDeployed ${envName}: https://${target.web} and https://${target.app}`);
+console.log(`\nDeployed ${envName}: https://${target.web}, https://${target.app} and https://${target.ops}`);

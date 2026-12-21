@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { loginSchema, signUpSchema, type LoginInput, type SignUpInput } from "@menucito/shared";
+import { loginSchema, signUpSchema, SUPERADMIN_MESSAGES, type LoginInput, type SignUpInput } from "@menucito/shared";
 import { AuthLayout, Notice, PageTitle } from "@/components/AuthLayout";
 import { FormField } from "@/components/FormField";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,18 @@ export function LoginPage() {
   // The landing's "Probar gratis" links to `/login?tab=signup`.
   const [tab, setTab] = useState<Tab>(params.get("tab") === "signup" ? "signup" : "login");
   const resetDone = params.get("reset") === "1";
+  const supportError = params.get("supportError") === "expired";
+  const supportExpired = params.get("supportExpired") === "1";
+  const supportExited = params.get("supportExited") === "1";
+
+  if (supportExited) {
+    return (
+      <AuthLayout>
+        <PageTitle>Saliste de modo soporte</PageTitle>
+        <Notice>Saliste de modo soporte. Podés cerrar esta pestaña.</Notice>
+      </AuthLayout>
+    );
+  }
 
   return (
     <AuthLayout>
@@ -33,6 +45,8 @@ export function LoginPage() {
       <PageTitle>{tab === "login" ? "Hola de nuevo" : "Creá tu cuenta"}</PageTitle>
 
       {resetDone && tab === "login" && <Notice>Contraseña actualizada. Ingresá con la nueva.</Notice>}
+      {supportError && <Notice tone="error">{SUPERADMIN_MESSAGES.supportLinkExpired}</Notice>}
+      {supportExpired && <Notice tone="error">{SUPERADMIN_MESSAGES.supportSessionExpired}</Notice>}
 
       <GoogleButton />
 

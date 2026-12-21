@@ -52,6 +52,19 @@ export interface Env {
   MP_CLIENT?: import("./mercadopago").MercadoPagoClient;
   /** Test seam: replaces the Meta client. Never set in a deployed environment. */
   WHATSAPP_CLIENT?: import("./whatsapp/graph").WhatsappClient;
+  /** Cloudflare Access team domain for superadmin JWT verification (e.g. `salecomanda.cloudflareaccess.com`). */
+  ACCESS_TEAM_DOMAIN?: string;
+  /** Cloudflare Access application audience tag (distinct for staging and production). */
+  ACCESS_AUD?: string;
+  /** Comma-separated allowlist of superadmin emails (case-insensitive). */
+  SUPERADMIN_EMAILS?: string;
+  /**
+   * Local dev only (never set in wrangler.jsonc): bypasses Cloudflare Access JWT verification and
+   * authenticates `/api/superadmin/*` as this email.
+   */
+  SUPERADMIN_DEV_EMAIL?: string;
+  /** Test seam: injects JWKS keys for `requireSuperadmin` without network calls. */
+  ACCESS_JWKS?: JsonWebKey[];
 }
 
 /** The signed-in member of an account, resolved by `requireMember` (the active tenant comes from here). */
@@ -65,6 +78,15 @@ export interface MemberContext {
   isOwner: boolean;
   /** `true` when the member is marked as a courier (`is_courier`). */
   isCourier: boolean;
+  /** `true` when this request runs under a Sale Comanda support session (spec 27). */
+  isSupport: boolean;
+  /** Support session metadata, present only when `isSupport` is `true`. */
+  supportSession?: {
+    id: string;
+    actorEmail: string;
+    expiresAt: Date;
+    restaurantId: string;
+  };
   /** `true` when the member automatically accesses every locale of the account (always true for the owner). */
   allLocales: boolean;
   /** `false` when the owner deactivated the user. */
@@ -80,7 +102,11 @@ export interface AppEnv {
   Variables: {
     /** Authenticated user id, set by `requireSession`. */
     userId: string;
+    /** Better Auth session id, set by `requireSession`. */
+    sessionId: string;
     /** Set by `requireMember`. */
     member: MemberContext;
+    /** Set by `requireSuperadmin`. */
+    superadmin: { email: string };
   };
 }

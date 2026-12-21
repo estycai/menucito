@@ -20,6 +20,8 @@ import { publicRoutes } from "./routes/public";
 import { reportsRoutes } from "./routes/reports";
 import { restaurantsRoutes } from "./routes/restaurants";
 import { rolesRoutes } from "./routes/roles";
+import { superadminRoutes } from "./routes/superadmin";
+import { supportRoutes } from "./routes/support";
 import { whatsappWebhookRoutes } from "./routes/webhooks";
 import { billingServiceFor } from "./services/billing";
 
@@ -58,6 +60,8 @@ app.route("/api/integrations", integrationsRoutes);
 app.route("/api/billing", billingRoutes);
 app.route("/api/webhooks", whatsappWebhookRoutes);
 app.route("/api/public", publicRoutes);
+app.route("/api/support", supportRoutes);
+app.route("/api/superadmin", superadminRoutes);
 
 /**
  * Daily cron (`triggers.crons` in wrangler.jsonc): plan expirations and "por vencer" emails (21c).
