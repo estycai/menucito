@@ -37,6 +37,7 @@
       "vars": {
         "BETTER_AUTH_URL": "https://app-staging.salecomanda.com",
         "WEB_ORIGINS": "https://staging.salecomanda.com",
+        "WHATSAPP_WEBHOOK_URL": "https://app-staging.salecomanda.com/api/webhooks/whatsapp",
         "EMAIL_FROM": "Sale Comanda <no-reply@salecomanda.com>"
       },
       "d1_databases": [
@@ -60,6 +61,7 @@
       "vars": {
         "BETTER_AUTH_URL": "https://app.salecomanda.com",
         "WEB_ORIGINS": "https://salecomanda.com",
+        "WHATSAPP_WEBHOOK_URL": "https://app.salecomanda.com/api/webhooks/whatsapp",
         "EMAIL_FROM": "Sale Comanda <no-reply@salecomanda.com>"
       },
       "d1_databases": [

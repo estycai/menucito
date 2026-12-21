@@ -165,7 +165,13 @@ export type WhatsappIntegrationsService = ReturnType<typeof createWhatsappIntegr
 export function whatsappIntegrationsFor(
   env: Pick<
     Env,
-    "DB" | "META_APP_ID" | "META_APP_SECRET" | "WHATSAPP_TOKEN_KEY" | "WHATSAPP_CLIENT"
+    | "DB"
+    | "META_APP_ID"
+    | "META_APP_SECRET"
+    | "WHATSAPP_TOKEN_KEY"
+    | "WHATSAPP_CLIENT"
+    | "WHATSAPP_WEBHOOK_URL"
+    | "WHATSAPP_WEBHOOK_VERIFY_TOKEN"
   >,
 ): WhatsappIntegrationsService {
   return createWhatsappIntegrationsService({

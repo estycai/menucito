@@ -20,6 +20,9 @@ META_APP_SECRET=
 META_ES_CONFIG_ID=
 # Meta sends it back on GET /api/webhooks/whatsapp.
 WHATSAPP_WEBHOOK_VERIFY_TOKEN=
+# Public URL of this environment's /api/webhooks/whatsapp, sent to Meta as the per-WABA override_callback_uri.
+# Leave empty locally (Meta then uses the app-level webhook URL); staging/production set it in wrangler.jsonc.
+WHATSAPP_WEBHOOK_URL=
 # 32-byte AES-GCM key in base64 that encrypts the locals' tokens: openssl rand -base64 32
 WHATSAPP_TOKEN_KEY=
 # Mercado Pago plan billing (change 21c). Leave empty to answer 503 BILLING_UNAVAILABLE.

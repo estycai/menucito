@@ -29,6 +29,12 @@ export interface Env {
   META_ES_CONFIG_ID?: string;
   /** Token of `GET /api/webhooks/whatsapp`; Meta sends it back when verifying the URL. */
   WHATSAPP_WEBHOOK_VERIFY_TOKEN?: string;
+  /**
+   * Public URL of this environment's `/api/webhooks/whatsapp`. When set, connecting a local subscribes
+   * the app to its WABA with it as `override_callback_uri`, so staging and production share one Meta app
+   * and each receives its own locals' webhooks. Unset (local dev): Meta uses the app-level URL.
+   */
+  WHATSAPP_WEBHOOK_URL?: string;
   /** 32-byte AES-GCM key in base64 that encrypts the locals' access tokens in D1. */
   WHATSAPP_TOKEN_KEY?: string;
   /**

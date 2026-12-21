@@ -63,7 +63,9 @@ async function request(url: string, init: RequestInit, what: string): Promise<un
   return body;
 }
 
-export function createWhatsappClient(env: Pick<Env, "META_APP_ID" | "META_APP_SECRET">): WhatsappClient {
+export function createWhatsappClient(
+  env: Pick<Env, "META_APP_ID" | "META_APP_SECRET" | "WHATSAPP_WEBHOOK_URL" | "WHATSAPP_WEBHOOK_VERIFY_TOKEN">,
+): WhatsappClient {
   function requireApp() {
     if (!env.META_APP_ID || !env.META_APP_SECRET) {
       throw new WhatsappApiError(null, "META_APP_ID or META_APP_SECRET is not set");
@@ -89,9 +91,15 @@ export function createWhatsappClient(env: Pick<Env, "META_APP_ID" | "META_APP_SE
     },
 
     async subscribeApp(wabaId, accessToken) {
+      // Per-WABA webhook override: Meta verifies the URL with the verify token before accepting it.
+      const override =
+        env.WHATSAPP_WEBHOOK_URL && env.WHATSAPP_WEBHOOK_VERIFY_TOKEN
+          ? { override_callback_uri: env.WHATSAPP_WEBHOOK_URL, verify_token: env.WHATSAPP_WEBHOOK_VERIFY_TOKEN }
+          : null;
       await request(`${GRAPH_BASE}/${encodeURIComponent(wabaId)}/subscribed_apps`, {
         method: "POST",
-        headers: auth(accessToken),
+        headers: override ? { ...auth(accessToken), "Content-Type": "application/json" } : auth(accessToken),
+        ...(override ? { body: JSON.stringify(override) } : {}),
       }, "App subscription");
     },
 
