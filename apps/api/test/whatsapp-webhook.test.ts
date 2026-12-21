@@ -231,6 +231,28 @@ describe("WhatsApp webhooks", () => {
     )
       .bind(setupData.owner.restaurantId)
       .first();
-    expect(row).toEqual({ status: "error", status_detail: "ACCOUNT_DISABLED" });
+    expect(row).toEqual({ status: "error", status_detail: "Meta deshabilitó la cuenta de WhatsApp Business." });
+  });
+
+  it("keeps the connection on informational account updates", async () => {
+    const setupData = await setup();
+    const payload = {
+      entry: [
+        {
+          id: setupData.wabaId,
+          changes: [
+            { field: "account_update", value: { event: "WEBHOOK_CONFIG_UPDATED" } },
+            { field: "account_alerts", value: { alert_info: { alert_severity: "INFORMATIONAL" } } },
+          ],
+        },
+      ],
+    };
+    expect((await postWebhook(setupData.client, payload)).status).toBe(200);
+    const row = await env.DB.prepare(
+      "SELECT status, status_detail FROM whatsapp_connections WHERE restaurant_id = ?",
+    )
+      .bind(setupData.owner.restaurantId)
+      .first();
+    expect(row).toEqual({ status: "connected", status_detail: null });
   });
 });

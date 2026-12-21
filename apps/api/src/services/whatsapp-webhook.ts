@@ -20,7 +20,7 @@ interface WebhookValue {
   messages?: { from?: string; id?: string; timestamp?: string }[];
   statuses?: { id?: string; status?: string; timestamp?: string; errors?: WebhookError[] }[];
   event?: string;
-  alert?: string;
+  alert_info?: { alert_severity?: string; alert_description?: string };
 }
 
 interface WebhookPayload {
@@ -36,6 +36,27 @@ const STATUS_RANK: Readonly<Record<WhatsappNotificationStatus, number>> = {
   failed: 4,
   skipped: 4,
 };
+
+/**
+ * `account_update` events that leave the number unable to send. Others (WEBHOOK_CONFIG_UPDATED when the
+ * callback override is set, VERIFIED_ACCOUNT, PARTNER_ADDED...) are informational and keep the connection.
+ */
+const ACCOUNT_PROBLEMS: Readonly<Record<string, string>> = {
+  ACCOUNT_DISABLED: "Meta deshabilitó la cuenta de WhatsApp Business.",
+  DISABLED_UPDATE: "Meta deshabilitó la cuenta de WhatsApp Business.",
+  ACCOUNT_DELETED: "La cuenta de WhatsApp Business se eliminó en Meta.",
+  ACCOUNT_VIOLATION: "Meta informó una infracción de sus políticas en la cuenta.",
+  ACCOUNT_RESTRICTION: "Meta restringió la cuenta de WhatsApp Business.",
+  PARTNER_REMOVED: "Se quitó el acceso de Sale Comanda a la cuenta de WhatsApp Business.",
+  PARTNER_APP_UNINSTALLED: "Se quitó el acceso de Sale Comanda a la cuenta de WhatsApp Business.",
+};
+
+/** The Spanish problem for an account webhook, or null when it needs no action. */
+function accountProblem(field: string, value: WebhookValue): string | null {
+  if (field === "account_update") return value.event ? (ACCOUNT_PROBLEMS[value.event] ?? null) : null;
+  if (value.alert_info?.alert_severity !== "CRITICAL") return null;
+  return "Meta informó un problema grave con la cuenta de WhatsApp Business.";
+}
 
 function webhookDate(timestamp: string | undefined, fallback: Date): Date {
   const seconds = Number(timestamp);
@@ -84,9 +105,8 @@ export function createWhatsappWebhookService(repo: WhatsappRepository, now: () =
               });
             }
           } else if (change.field === "account_update" || change.field === "account_alerts") {
-            const detail =
-              [value.event, value.alert].find((text): text is string => typeof text === "string") ??
-              "Meta informó un problema con la cuenta";
+            const detail = accountProblem(change.field, value);
+            if (!detail) continue;
             await repo.updateConnection(connection.restaurantId, {
               status: "error",
               statusDetail: detail,
