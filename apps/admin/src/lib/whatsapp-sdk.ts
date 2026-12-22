@@ -71,7 +71,12 @@ export interface WhatsappSignupResult {
   wabaId: string;
   /** Missing when the coexistence flow only reports the WABA; the API looks it up. */
   phoneNumberId?: string;
+  /** The number keeps working in the WhatsApp Business app; any other number may need registration. */
+  coexistence: boolean;
 }
+
+/** Event of a coexistence onboarding; a number added to the Cloud API ends with plain "FINISH". */
+const COEXISTENCE_EVENT = "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING";
 
 interface EmbeddedSignupMessage {
   type?: string;
@@ -95,13 +100,13 @@ function parseSignupMessage(data: unknown): EmbeddedSignupMessage | null {
   return data && typeof data === "object" ? (data as EmbeddedSignupMessage) : null;
 }
 
-/** Runs Embedded Signup with coexistence and resolves with the three ids the API needs. */
+/** Runs Embedded Signup with coexistence and resolves with what the API needs to connect. */
 export async function startWhatsappSignup(appId: string, configId: string): Promise<WhatsappSignupResult> {
   const sdk = await loadSdk(appId);
 
   return new Promise<WhatsappSignupResult>((resolve, reject) => {
     let code: string | null = null;
-    let session: { wabaId: string; phoneNumberId?: string } | null = null;
+    let session: Omit<WhatsappSignupResult, "code"> | null = null;
 
     let sessionTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -131,7 +136,11 @@ export async function startWhatsappSignup(appId: string, configId: string): Prom
       // "FINISH" for a new number; coexistence ends with "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING",
       // which may carry only the WABA.
       if (message.event?.startsWith("FINISH") && message.data?.waba_id) {
-        session = { wabaId: message.data.waba_id, phoneNumberId: message.data.phone_number_id || undefined };
+        session = {
+          wabaId: message.data.waba_id,
+          phoneNumberId: message.data.phone_number_id || undefined,
+          coexistence: message.event === COEXISTENCE_EVENT,
+        };
         finish();
       }
     }

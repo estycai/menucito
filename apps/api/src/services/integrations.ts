@@ -17,7 +17,8 @@ import { createWhatsappRepository } from "../repositories/whatsapp";
 import { UniqueViolationError, translatingUniqueViolations } from "../repositories/errors";
 import type { WhatsappConnectionRow } from "../db/schema";
 import { WhatsappError, WhatsappPhoneInUseError, WhatsappUnavailableError } from "./errors";
-import { encryptToken, decryptToken } from "../whatsapp/crypto";
+import { encryptToken, decryptToken, registrationPin } from "../whatsapp/crypto";
+import { registrationErrorMessage } from "../whatsapp/errors";
 import { createWhatsappClient, type WhatsappClient } from "../whatsapp/graph";
 
 /** A Meta app with WhatsApp, the secret and the token key are all needed to offer the feature. */
@@ -101,6 +102,15 @@ export function createWhatsappIntegrationsService({
           client.phoneProfile(phoneNumberId, token.accessToken),
           client.businessVerified(input.wabaId, token.accessToken),
         ]);
+        const coexistence = input.coexistence === true || profile.onBusinessApp;
+        if (!coexistence && !profile.registered) {
+          try {
+            await client.registerPhone(phoneNumberId, token.accessToken, await registrationPin(tokenKey, phoneNumberId));
+          } catch (error) {
+            const reason = registrationErrorMessage(error);
+            throw reason ? new WhatsappError(reason) : error;
+          }
+        }
         const at = now();
         const accessTokenEnc = await encryptToken(tokenKey, token.accessToken);
         await translatingUniqueViolations(() =>
@@ -116,7 +126,7 @@ export function createWhatsappIntegrationsService({
               status: "connected",
               statusDetail: null,
               businessVerified,
-              coexistence: true,
+              coexistence,
               // The switch starts on; a local that already turned it off keeps its choice.
               autoSend: current?.autoSend ?? true,
               connectedAt: at,
@@ -131,6 +141,7 @@ export function createWhatsappIntegrationsService({
         if (error instanceof UniqueViolationError && error.columns.includes("phone_number_id")) {
           throw new WhatsappPhoneInUseError();
         }
+        if (error instanceof WhatsappError) throw error;
         console.error("[whatsapp] connect failed", error instanceof Error ? error.message : String(error));
         throw new WhatsappError();
       }

@@ -81,6 +81,8 @@ export const whatsappConnectSchema = z.object({
    * API then reads the number from it.
    */
   phoneNumberId: z.string().trim().min(1).optional(),
+  /** The number comes from the WhatsApp Business app: Meta already registered it. */
+  coexistence: z.boolean().optional(),
 });
 
 export type WhatsappConnectInput = z.infer<typeof whatsappConnectSchema>;

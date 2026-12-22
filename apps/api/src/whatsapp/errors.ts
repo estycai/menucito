@@ -19,6 +19,22 @@ export function whatsappErrorMessageForCode(metaCode: number | null): string {
   return "No se pudo enviar el aviso";
 }
 
+/** Why Meta refused to register a new number, when the local can do something about it. */
+const REGISTRATION_MESSAGES: Readonly<Record<number, string>> = {
+  133005:
+    "Ese número tiene otro PIN de verificación en dos pasos. Desactivalo en WhatsApp Manager y volvé a conectar.",
+  133006: "Meta todavía no verificó ese número. Verificalo en WhatsApp Manager y volvé a conectar.",
+  133008: "Meta bloqueó el PIN de ese número por demasiados intentos. Probá más tarde.",
+  133009: "Meta bloqueó el PIN de ese número por demasiados intentos. Probá más tarde.",
+  133015: "Ese número se borró hace poco de WhatsApp. Esperá 5 minutos y volvé a conectar.",
+  133016: "Meta bloqueó ese número por demasiados intentos. Esperá 72 horas y volvé a conectar.",
+};
+
+export function registrationErrorMessage(error: unknown): string | undefined {
+  if (!(error instanceof WhatsappApiError) || error.metaCode === null) return undefined;
+  return REGISTRATION_MESSAGES[error.metaCode];
+}
+
 export function whatsappErrorMessage(error: unknown): string {
   return whatsappErrorMessageForCode(error instanceof WhatsappApiError ? error.metaCode : null);
 }

@@ -14,7 +14,13 @@ function fakeClient(): WhatsappClient {
     subscribeApp: async () => {},
     unsubscribeApp: async () => {},
     firstPhoneNumberId: async () => "phone-from-waba",
-    phoneProfile: async () => ({ displayPhone: "5491100000000", displayName: "Lo de Marta" }),
+    phoneProfile: async () => ({
+      displayPhone: "5491100000000",
+      displayName: "Lo de Marta",
+      onBusinessApp: true,
+      registered: true,
+    }),
+    registerPhone: async () => {},
     businessVerified: async () => true,
     sendText: async () => ({ messageId: "wamid-1" }),
   };

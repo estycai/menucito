@@ -47,3 +47,19 @@ export async function decryptToken(keyBase64: string, payloadBase64: string): Pr
   );
   return new TextDecoder().decode(plaintext);
 }
+
+/**
+ * Two-step verification PIN (6 digits) of a number we register. Derived from the key, so registering the
+ * same number again sends the same PIN without storing it.
+ */
+export async function registrationPin(keyBase64: string, phoneNumberId: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    bytesFromBase64(keyBase64),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`whatsapp-pin:${phoneNumberId}`));
+  return String(new DataView(signature).getUint32(0) % 1_000_000).padStart(6, "0");
+}

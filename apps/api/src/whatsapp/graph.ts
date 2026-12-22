@@ -17,7 +17,14 @@ export interface WhatsappPhoneProfile {
   /** Normalized digits, as Meta returns them (`549…`). */
   displayPhone: string;
   displayName: string;
+  /** The number also runs in the WhatsApp Business app on a phone (coexistence). */
+  onBusinessApp: boolean;
+  /** Already registered on the Cloud API: registering again would spend one of Meta's few attempts. */
+  registered: boolean;
 }
+
+/** Phone number statuses that only a registered number has; a new one is `PENDING`. */
+const REGISTERED_STATUSES: ReadonlySet<string> = new Set(["CONNECTED", "FLAGGED", "RESTRICTED", "RATE_LIMITED"]);
 
 export interface WhatsappClient {
   exchangeCode(code: string): Promise<WhatsappAccessToken>;
@@ -26,6 +33,11 @@ export interface WhatsappClient {
   /** First phone number of the WABA (a coexistence WABA holds exactly one); `null` when it has none. */
   firstPhoneNumberId(wabaId: string, accessToken: string): Promise<string | null>;
   phoneProfile(phoneNumberId: string, accessToken: string): Promise<WhatsappPhoneProfile>;
+  /**
+   * Registers a new number on the Cloud API; until then it stays "Pendiente" and cannot send or receive.
+   * Never call it for a coexistence number. Meta allows 10 calls per number every 72 hours.
+   */
+  registerPhone(phoneNumberId: string, accessToken: string, pin: string): Promise<void>;
   /** Whether the local's Meta business is verified; `false` when Meta does not answer the field. */
   businessVerified(wabaId: string, accessToken: string): Promise<boolean>;
   sendText(phoneNumberId: string, accessToken: string, to: string, body: string): Promise<{ messageId: string }>;
@@ -119,14 +131,29 @@ export function createWhatsappClient(
     },
 
     async phoneProfile(phoneNumberId, accessToken) {
-      const params = new URLSearchParams({ fields: "display_phone_number,verified_name" });
+      const params = new URLSearchParams({ fields: "display_phone_number,verified_name,status,is_on_biz_app" });
       const body = (await request(`${GRAPH_BASE}/${encodeURIComponent(phoneNumberId)}?${params}`, {
         headers: auth(accessToken),
-      }, "Phone profile")) as { display_phone_number?: string; verified_name?: string };
+      }, "Phone profile")) as {
+        display_phone_number?: string;
+        verified_name?: string;
+        status?: string;
+        is_on_biz_app?: boolean;
+      };
       return {
         displayPhone: (body.display_phone_number ?? "").replace(/\D/g, ""),
         displayName: body.verified_name ?? "",
+        onBusinessApp: body.is_on_biz_app === true,
+        registered: REGISTERED_STATUSES.has(body.status ?? ""),
       };
+    },
+
+    async registerPhone(phoneNumberId, accessToken, pin) {
+      await request(`${GRAPH_BASE}/${encodeURIComponent(phoneNumberId)}/register`, {
+        method: "POST",
+        headers: { ...auth(accessToken), "Content-Type": "application/json" },
+        body: JSON.stringify({ messaging_product: "whatsapp", pin }),
+      }, "Phone registration");
     },
 
     async businessVerified(wabaId, accessToken) {
