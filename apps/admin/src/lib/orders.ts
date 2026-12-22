@@ -19,9 +19,11 @@ import {
   type OrderSummary,
   type PaymentStatus,
   type UpdateOrderPaymentMethodInput,
+  type WhatsappNoticeConfig,
 } from "@menucito/shared";
 import { ApiError, api, restaurantHeaders } from "./restaurant";
-import { ORDER_NOTIFICATIONS_KEY } from "./whatsapp";
+import { ORDER_NOTIFICATIONS_KEY, WHATSAPP_NOTICE_CONFIG_KEY, sendsAutomaticNotice } from "./whatsapp";
+import { trackNotice } from "./whatsapp-toast";
 
 export const ORDERS_KEY = ["orders"] as const;
 export const ORDER_DETAIL_KEY = (id: string) => ["orders", "detail", id] as const;
@@ -417,6 +419,25 @@ function setOrderDetail(queryClient: QueryClient, updated: OrderDetail) {
   }));
 }
 
+/**
+ * Shows "Enviando mensaje…" → "Enviado" when the status change sends a WhatsApp notice by itself.
+ * `known` is the order as it was on the board; from the history only the detail has the WhatsApp flags.
+ */
+function followNotice(queryClient: QueryClient, updated: OrderDetail, known: OrderSummary | undefined) {
+  const flags = known ?? queryClient.getQueryData<OrderDetail>(ORDER_DETAIL_KEY(updated.id));
+  const order = {
+    fulfillment: updated.fulfillment,
+    whatsappOptIn: flags?.whatsappOptIn ?? false,
+    whatsappWindowOpen: flags?.whatsappWindowOpen ?? false,
+  };
+  const config = queryClient.getQueryData<WhatsappNoticeConfig>(WHATSAPP_NOTICE_CONFIG_KEY);
+  if (!sendsAutomaticNotice(order, updated.status, config)) return;
+  void trackNotice(updated, updated.status).finally(() => {
+    void queryClient.invalidateQueries({ queryKey: ORDERS_KEY });
+    void queryClient.invalidateQueries({ queryKey: ORDER_NOTIFICATIONS_KEY(updated.id) });
+  });
+}
+
 export function useChangeOrderStatus() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -443,8 +464,9 @@ export function useChangeOrderStatus() {
       const pages = readBoard(queryClient);
       writeBoard(queryClient, pages, revertOrder(pages, context.previousOrder));
     },
-    onSuccess: (updated) => {
+    onSuccess: (updated, _variables, context) => {
       setOrderDetail(queryClient, updated);
+      followNotice(queryClient, updated, context.previousOrder);
     },
     // Both board lists (and the history) reload whatever the outcome.
     onSettled: (_data, _error, variables) => {
@@ -475,9 +497,14 @@ export function useAssignCourier() {
       ]);
     },
     onSuccess: (updated) => {
-      setOrderDetail(queryClient, updated);
       const pages = readBoard(queryClient);
+      const previousOrder = pages.active?.orders.find((order) => order.id === updated.id);
+      const previousStatus =
+        previousOrder?.status ?? queryClient.getQueryData<OrderDetail>(ORDER_DETAIL_KEY(updated.id))?.status;
+      setOrderDetail(queryClient, updated);
       writeBoard(queryClient, pages, applyAssignment(pages, updated));
+      // Reassigning a sent order changes no status, so it sends nothing.
+      if (previousStatus !== "sent") followNotice(queryClient, updated, previousOrder);
     },
     onSettled: (_data, _error, variables) => {
       void queryClient.invalidateQueries({ queryKey: ORDERS_KEY });

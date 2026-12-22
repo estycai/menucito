@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   ORDER_MESSAGE_BODY_MAX_LENGTH,
   ORDER_MESSAGE_VARIABLES,
   orderMessageTemplatesSchema,
+  resolveOrderMessage,
   type OrderMessageTemplate,
   type OrderMessageTemplatesInput,
   type OrderMessageTemplateList,
@@ -23,7 +24,6 @@ interface Slot {
   fulfillment: OrderMessageTemplate["fulfillment"];
   targetStatus: OrderMessageTemplate["targetStatus"];
   label: string;
-  placeholder: string;
 }
 
 const SLOTS: readonly Slot[] = [
@@ -31,55 +31,46 @@ const SLOTS: readonly Slot[] = [
     fulfillment: "delivery",
     targetStatus: "preparing",
     label: "Nuevo → En preparación",
-    placeholder: "Hola {nombre}, tu pedido ya está en preparación",
   },
   {
     fulfillment: "delivery",
     targetStatus: "ready",
     label: "En preparación → Listo",
-    placeholder: "Hola {nombre}, tu pedido ya está listo",
   },
   {
     fulfillment: "delivery",
     targetStatus: "sent",
     label: "Listo → Enviado",
-    placeholder: "Hola {nombre}, tu pedido está en camino",
   },
   {
     fulfillment: "delivery",
     targetStatus: "delivered",
     label: "Enviado → Entregado",
-    placeholder: "Hola {nombre}, tu pedido fue entregado. ¡Gracias!",
   },
   {
     fulfillment: "delivery",
     targetStatus: "cancelled",
     label: "De cualquier estado → Cancelado",
-    placeholder: "Hola {nombre}, tu pedido fue cancelado",
   },
   {
     fulfillment: "takeaway",
     targetStatus: "preparing",
     label: "Nuevo → En preparación",
-    placeholder: "Hola {nombre}, tu pedido ya está en preparación",
   },
   {
     fulfillment: "takeaway",
     targetStatus: "ready",
     label: "En preparación → Listo",
-    placeholder: "Hola {nombre}, tu pedido ya está listo para retirar",
   },
   {
     fulfillment: "takeaway",
     targetStatus: "delivered",
     label: "Listo → Entregado",
-    placeholder: "Hola {nombre}, tu pedido fue entregado. ¡Gracias!",
   },
   {
     fulfillment: "takeaway",
     targetStatus: "cancelled",
     label: "De cualquier estado → Cancelado",
-    placeholder: "Hola {nombre}, tu pedido fue cancelado",
   },
 ];
 
@@ -111,6 +102,7 @@ export function OrderSettingsSheet({ onClose }: { onClose: () => void }) {
   const {
     register,
     handleSubmit,
+    control,
     reset,
     setValue,
     getValues,
@@ -119,6 +111,16 @@ export function OrderSettingsSheet({ onClose }: { onClose: () => void }) {
     resolver: zodResolver(orderMessageTemplatesSchema),
     defaultValues: defaultsFrom(undefined),
   });
+
+  const templates = useWatch({ control, name: "templates" });
+
+  /** What goes out when the slot is blank: the delivery message for takeaway, or the default one. */
+  function fallbackFor(slot: Slot): string {
+    const others = templates.filter(
+      (template) => template.fulfillment !== slot.fulfillment || template.targetStatus !== slot.targetStatus,
+    );
+    return resolveOrderMessage(others, slot.fulfillment, slot.targetStatus) ?? "";
+  }
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -221,9 +223,11 @@ export function OrderSettingsSheet({ onClose }: { onClose: () => void }) {
                     <h3 className="m-0 text-base font-extrabold">
                       {fulfillment === "delivery" ? "Mensajes para Delivery (por defecto)" : "Variantes para Take Away"}
                     </h3>
-                    {fulfillment === "takeaway" && (
-                      <p className="m-0 mt-1 text-xs text-muted">Si lo dejás vacío, se usa el mensaje de Delivery.</p>
-                    )}
+                    <p className="m-0 mt-1 text-xs text-muted">
+                      {fulfillment === "delivery"
+                        ? "No hace falta escribirlos: si dejás uno vacío, se envía el texto en gris."
+                        : "Si lo dejás vacío, se envía el texto en gris (el de Delivery, si lo escribiste)."}
+                    </p>
                   </div>
 
                   {SLOTS.map((slot, index) => {
@@ -244,7 +248,7 @@ export function OrderSettingsSheet({ onClose }: { onClose: () => void }) {
                           }}
                           maxLength={ORDER_MESSAGE_BODY_MAX_LENGTH}
                           rows={3}
-                          placeholder={slot.placeholder}
+                          placeholder={fallbackFor(slot)}
                           aria-invalid={bodyError ? true : undefined}
                           aria-describedby={bodyError ? `order-message-${index}-error` : undefined}
                           className={cn(

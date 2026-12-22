@@ -23,7 +23,7 @@ import { createWhatsappClient, type WhatsappClient } from "../whatsapp/graph";
 
 /**
  * Turns an order status change into at most one WhatsApp notice. Order of decisions (change 17b):
- * connection + auto-send, message written for the transition, customer permission, already notified,
+ * connection + auto-send, message of the transition (written or default), customer permission, already notified,
  * open window (free text) or closed window (`pending_manual`). It never sends a Meta template.
  */
 

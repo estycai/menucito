@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_ORDER_MESSAGES,
   ORDER_MESSAGE_BODY_MAX_LENGTH,
   ORDER_MESSAGE_MESSAGES,
+  ORDER_MESSAGE_TARGET_STATUSES,
   ORDER_MESSAGE_VARIABLES,
   fillOrderMessage,
   orderMessageTemplatesSchema,
@@ -27,8 +29,20 @@ describe("resolveOrderMessage", () => {
     expect(resolveOrderMessage(templates, "takeaway", "preparing")).toBe("Delivery en preparación");
   });
 
-  it("returns null when delivery has no message for the status", () => {
-    expect(resolveOrderMessage(templates, "delivery", "sent")).toBeNull();
+  it("uses the default of the fulfillment when the store wrote none", () => {
+    expect(resolveOrderMessage(templates, "delivery", "sent")).toBe(DEFAULT_ORDER_MESSAGES.delivery.sent);
+    expect(resolveOrderMessage([], "takeaway", "ready")).toBe(DEFAULT_ORDER_MESSAGES.takeaway.ready);
+  });
+
+  it("returns null for a status without notices", () => {
+    expect(resolveOrderMessage([], "delivery", "new" as OrderMessageTemplate["targetStatus"])).toBeNull();
+  });
+
+  it("has a default for every status a fulfillment can reach", () => {
+    expect(Object.keys(DEFAULT_ORDER_MESSAGES.delivery)).toEqual([...ORDER_MESSAGE_TARGET_STATUSES]);
+    expect(Object.keys(DEFAULT_ORDER_MESSAGES.takeaway)).toEqual(
+      ORDER_MESSAGE_TARGET_STATUSES.filter((status) => status !== "sent"),
+    );
   });
 
   it("never resolves a sent message for takeaway", () => {

@@ -131,7 +131,7 @@ async function openWindow(restaurantId: string, at = Date.now()) {
 }
 
 describe("whatsapp notifier: decision table", () => {
-  it("does nothing without a connection, with auto-send off or without a message for the transition", async () => {
+  it("does nothing without a connection or with auto-send off", async () => {
     const { owner, product } = await setup();
     await saveTemplate(owner);
     const order = await createOrder(owner, product.id);
@@ -147,12 +147,17 @@ describe("whatsapp notifier: decision table", () => {
     const second = await createOrder(owner, product.id, false);
     expect((await owner.client.patch(`/api/orders/${second.id}/status`, { status: "preparing" })).status).toBe(200);
     expect(await notificationRow(owner.restaurantId, second.id)).toBeNull();
+  });
 
-    // Connection on, but no message written for the transition.
-    await owner.client.patch("/api/integrations/whatsapp", { autoSend: true });
-    const noTemplate = await createOrder(owner, product.id);
-    expect((await owner.client.patch(`/api/orders/${noTemplate.id}/status`, { status: "ready" })).status).toBe(200);
-    expect(await notificationRow(owner.restaurantId, noTemplate.id, "ready")).toBeNull();
+  it("sends the default message when the store wrote none for the transition", async () => {
+    const { owner, product } = await setup();
+    await connect(owner);
+    const order = await createOrder(owner, product.id);
+    await openWindow(owner.restaurantId);
+    expect((await owner.client.patch(`/api/orders/${order.id}/status`, { status: "ready" })).status).toBe(200);
+    const row = await notificationRow(owner.restaurantId, order.id, "ready");
+    expect(row).toMatchObject({ channel: "text", status: "sent" });
+    expect(row?.body).toMatch(new RegExp(`^Hola Juan Pérez, tu pedido #${order.number} de .+ ya está listo para retirar\\.$`));
   });
 
   it("skips a customer without permission or with opt-out, and shows it in the history without a badge", async () => {
@@ -378,6 +383,8 @@ describe("whatsapp notifier: the courier's delivery", () => {
       status: "sent",
       body: `Entregado #${order.number}`,
     });
-    expect(fake.sent).toEqual([{ to: BASE_PHONE, body: `Entregado #${order.number}` }]);
+    // "ready" and "sent" went out with their default message.
+    expect(fake.sent).toHaveLength(3);
+    expect(fake.sent.at(-1)).toEqual({ to: BASE_PHONE, body: `Entregado #${order.number}` });
   });
 });

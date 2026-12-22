@@ -73,9 +73,29 @@ export const orderMessageTemplatesSchema = z
 
 export type OrderMessageTemplatesInput = z.infer<typeof orderMessageTemplatesSchema>;
 
+/** Messages sent when the store wrote none, so notices work right after connecting WhatsApp. */
+export const DEFAULT_ORDER_MESSAGES: Record<
+  OrderMessageFulfillment,
+  Partial<Record<OrderMessageTargetStatus, string>>
+> = {
+  delivery: {
+    preparing: "Hola {nombre}, tu pedido #{numero} de {local} ya está en preparación.",
+    ready: "Hola {nombre}, tu pedido #{numero} de {local} ya está listo.",
+    sent: "Hola {nombre}, tu pedido #{numero} de {local} está en camino.",
+    delivered: "Hola {nombre}, tu pedido #{numero} fue entregado. ¡Gracias por elegir {local}!",
+    cancelled: "Hola {nombre}, tu pedido #{numero} de {local} fue cancelado.",
+  },
+  takeaway: {
+    preparing: "Hola {nombre}, tu pedido #{numero} de {local} ya está en preparación.",
+    ready: "Hola {nombre}, tu pedido #{numero} de {local} ya está listo para retirar.",
+    delivered: "Hola {nombre}, tu pedido #{numero} fue entregado. ¡Gracias por elegir {local}!",
+    cancelled: "Hola {nombre}, tu pedido #{numero} de {local} fue cancelado.",
+  },
+};
+
 /**
- * The message to send for `targetStatus`: the takeaway variant when it exists, the delivery one as the
- * fallback, and `null` when neither is written. A takeaway order is never sent.
+ * The message to send for `targetStatus`: the one written for the fulfillment, then (for takeaway) the
+ * one written for delivery, then the default. `null` only when the status has no notice at all.
  */
 export function resolveOrderMessage(
   templates: readonly OrderMessageTemplate[],
@@ -90,7 +110,12 @@ export function resolveOrderMessage(
         template.fulfillment === wanted && template.targetStatus === targetStatus && template.body.trim() !== "",
     )?.body ?? null;
 
-  return find(fulfillment) ?? (fulfillment === "takeaway" ? find("delivery") : null);
+  return (
+    find(fulfillment) ??
+    (fulfillment === "takeaway" ? find("delivery") : null) ??
+    DEFAULT_ORDER_MESSAGES[fulfillment][targetStatus] ??
+    null
+  );
 }
 
 /** Values of the four variables of a message body. */

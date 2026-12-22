@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OrderMessageTemplate, OrderSummary, WhatsappNoticeConfig } from "@menucito/shared";
-import { manualNoticeUrlFor, shouldOpenManualNotice } from "./whatsapp";
+import { manualNoticeUrlFor, sendsAutomaticNotice, shouldOpenManualNotice } from "./whatsapp";
 
 const template = (targetStatus: OrderMessageTemplate["targetStatus"], body: string): OrderMessageTemplate => ({
   fulfillment: "takeaway",
@@ -34,13 +34,24 @@ describe("shouldOpenManualNotice", () => {
     expect(shouldOpenManualNotice(order(), "preparing", config())).toBe(true);
   });
 
-  it("does not open with the window open, without permission, without a message or with the switch off", () => {
+  it("does not open with the window open, without permission, for a status without notices or with the switch off", () => {
     expect(shouldOpenManualNotice(order({ whatsappWindowOpen: true }), "preparing", config())).toBe(false);
     expect(shouldOpenManualNotice(order({ whatsappOptIn: false }), "preparing", config())).toBe(false);
-    expect(shouldOpenManualNotice(order(), "ready", config())).toBe(false);
+    expect(shouldOpenManualNotice(order(), "new", config())).toBe(false);
     expect(shouldOpenManualNotice(order(), "preparing", config({ autoSend: false }))).toBe(false);
     expect(shouldOpenManualNotice(order(), "preparing", config({ connected: false }))).toBe(false);
     expect(shouldOpenManualNotice(order(), "preparing", config({ available: false }))).toBe(false);
+  });
+});
+
+describe("sendsAutomaticNotice", () => {
+  it("needs the window open; the default message is enough", () => {
+    const open = order({ whatsappWindowOpen: true });
+    expect(sendsAutomaticNotice(open, "ready", config({ templates: [] }))).toBe(true);
+    expect(sendsAutomaticNotice(order(), "ready", config())).toBe(false);
+    expect(sendsAutomaticNotice(open, "ready", config({ autoSend: false }))).toBe(false);
+    expect(sendsAutomaticNotice({ ...open, whatsappOptIn: false }, "ready", config())).toBe(false);
+    expect(sendsAutomaticNotice(open, "ready", undefined)).toBe(false);
   });
 });
 

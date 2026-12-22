@@ -11,8 +11,8 @@ export function createOrderMessagesService(
     },
 
     /**
-     * Replaces the whole set. Blank bodies are dropped instead of stored (an empty field means "no
-     * message", and a takeaway message has the delivery one as fallback).
+     * Replaces the whole set. Blank bodies are dropped instead of stored (an empty field falls
+     * back to the default message, or to the delivery one for takeaway).
      */
     async replace(restaurantId: string, input: OrderMessageTemplatesInput): Promise<{ templates: OrderMessageTemplate[] }> {
       const templates = input.templates

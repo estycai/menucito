@@ -9,10 +9,12 @@ import {
   type WhatsappConnectInput,
   type WhatsappIntegration,
   type WhatsappNoticeConfig,
+  type WhatsappNotification,
   type WhatsappNotificationList,
 } from "@menucito/shared";
 import { ORDERS_POLL_MS } from "./orders";
 import { RESTAURANT_KEY, api } from "./restaurant";
+import { showNoticeResult, showSendingToast } from "./whatsapp-toast";
 
 /**
  * WhatsApp integration and notices (change 17b). The pure helpers below decide the hand-off to
@@ -113,7 +115,10 @@ export function useRetryNotification(orderId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (notificationId: string) =>
-      api(`/api/orders/${orderId}/notifications/${notificationId}/retry`, { method: "POST" }),
+      api<WhatsappNotification>(`/api/orders/${orderId}/notifications/${notificationId}/retry`, { method: "POST" }),
+    onMutate: () => showSendingToast(orderId),
+    onSuccess: (notification) => showNoticeResult(orderId, notification),
+    onError: () => showNoticeResult(orderId, null),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ORDER_NOTIFICATIONS_KEY(orderId) });
       void queryClient.invalidateQueries({ queryKey: ["orders"] });
@@ -138,18 +143,34 @@ type NoticeOrder = Pick<
   "id" | "number" | "customerName" | "customerPhone" | "totalCents" | "fulfillment" | "whatsappOptIn" | "whatsappWindowOpen"
 >;
 
-/**
- * Whether moving the order to `targetStatus` should open WhatsApp Web: connected, automatic notices
- * on, the customer allowed them, the 24-hour window closed and a message written for the transition.
- */
-export function shouldOpenManualNotice(
-  order: Pick<OrderSummary, "fulfillment" | "whatsappOptIn" | "whatsappWindowOpen">,
+type NoticeDecisionOrder = Pick<OrderSummary, "fulfillment" | "whatsappOptIn" | "whatsappWindowOpen">;
+
+/** Connected, automatic notices on, the customer allowed them and the status has a message. */
+function hasNotice(
+  order: NoticeDecisionOrder,
   targetStatus: OrderStatus,
   config: WhatsappNoticeConfig | null | undefined,
 ): boolean {
-  if (!config?.available || !config.connected || !config.autoSend) return false;
-  if (!order.whatsappOptIn || order.whatsappWindowOpen) return false;
+  if (!config?.available || !config.connected || !config.autoSend || !order.whatsappOptIn) return false;
   return resolveOrderMessage(config.templates, order.fulfillment, targetStatus as OrderMessageTargetStatus) !== null;
+}
+
+/** Whether the API sends the notice by itself: the 24-hour window is open. */
+export function sendsAutomaticNotice(
+  order: NoticeDecisionOrder,
+  targetStatus: OrderStatus,
+  config: WhatsappNoticeConfig | null | undefined,
+): boolean {
+  return order.whatsappWindowOpen && hasNotice(order, targetStatus, config);
+}
+
+/** Whether moving the order to `targetStatus` should open WhatsApp Web: the 24-hour window is closed. */
+export function shouldOpenManualNotice(
+  order: NoticeDecisionOrder,
+  targetStatus: OrderStatus,
+  config: WhatsappNoticeConfig | null | undefined,
+): boolean {
+  return !order.whatsappWindowOpen && hasNotice(order, targetStatus, config);
 }
 
 /** URL of the hand-off, or `null` when the notice is not manual. */
