@@ -23,6 +23,7 @@ function order(overrides: Partial<OrderDetail> = {}): OrderDetail {
     subtotalCents: 900_000,
     shippingCents: 0,
     discountCents: 0,
+    couponCode: null,
     tipCents: 0,
     totalCents: 900_000,
     items: [],

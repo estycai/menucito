@@ -1,9 +1,23 @@
 import { useRef, useState } from "preact/hooks";
-import type { CreateOrderRequestInput, CreateOrderResponse, PriceChangeDetail, PublicMenu } from "@menucito/shared";
+import type {
+  CouponRejectReason,
+  CreateOrderRequestInput,
+  CreateOrderResponse,
+  PriceChangeDetail,
+  PublicMenu,
+} from "@menucito/shared";
 import { browserStorage, type CartStore } from "./cart-store";
 import { toCatalog } from "./catalog";
+import { clearSavedCoupon } from "./coupon-store";
 import { ORDER_SUBMIT_MESSAGES, orderFailureAction, refreshMenu, submitOrder } from "./order-api";
 import { clearToken, getOrCreateToken } from "./order-attempt";
+
+export interface CouponRejectedInfo {
+  code: string;
+  reason: CouponRejectReason;
+  message: string;
+  newTotalCents?: number;
+}
 
 export interface UseOrderSubmitOptions {
   slug: string;
@@ -29,10 +43,13 @@ export interface OrderSubmit {
   menuRefreshed: boolean;
   /** Descriptive list of price/availability changes for the "Algunos productos cambiaron" dialog. */
   priceChanges: PriceChangeDetail[];
+  /** Present when the coupon failed on submit (409 COUPON_REJECTED); user must confirm the new total. */
+  couponRejected: CouponRejectedInfo | null;
   /** True while a request is on its way, even before the next render shows `submitting`. */
   isSending: () => boolean;
   clearError: () => void;
   dismissMenuRefreshed: () => void;
+  dismissCouponRejected: () => void;
   /** Sends the order built for this attempt's idempotency token; ignored while one is on its way. */
   send: (build: (clientOrderId: string) => CreateOrderRequestInput) => Promise<void>;
 }
@@ -55,6 +72,7 @@ export function useOrderSubmit({
   const [successOrder, setSuccessOrder] = useState<CreateOrderResponse | null>(null);
   const [menuRefreshed, setMenuRefreshed] = useState(false);
   const [priceChanges, setPriceChanges] = useState<PriceChangeDetail[]>([]);
+  const [couponRejected, setCouponRejected] = useState<CouponRejectedInfo | null>(null);
 
   /** Fetches the menu without cache and adopts its rules; `null` when it could not be read. */
   const adoptFreshMenu = async (): Promise<PublicMenu | null> => {
@@ -64,9 +82,25 @@ export function useOrderSubmit({
   };
 
   /** Reacts to a rejected order (scenario 61). */
-  const handleFailure = async (failure: { status: number; code: string; changes?: PriceChangeDetail[] }) => {
+  const handleFailure = async (failure: {
+    status: number;
+    code: string;
+    message?: string;
+    changes?: PriceChangeDetail[];
+    reason?: CouponRejectReason;
+    newTotalCents?: number;
+    couponCode?: string;
+  }) => {
     const action = orderFailureAction(failure);
     switch (action.kind) {
+      case "couponRejected":
+        setCouponRejected({
+          code: failure.couponCode ?? "",
+          reason: failure.reason ?? "not_found",
+          message: failure.message ?? "Este cupón ya no está disponible.",
+          newTotalCents: failure.newTotalCents,
+        });
+        return;
       case "refreshMenu": {
         const menu = await adoptFreshMenu();
         if (!menu) {
@@ -117,6 +151,7 @@ export function useOrderSubmit({
     setSubmitError(null);
     setMenuRefreshed(false);
     setPriceChanges([]);
+    setCouponRejected(null);
     try {
       const storage = browserStorage();
       const result = await submitOrder(apiUrl, slug, build(getOrCreateToken(storage, slug)));
@@ -124,6 +159,7 @@ export function useOrderSubmit({
         // The confirmation counts down and then opens WhatsApp (or the customer taps the button).
         setSuccessOrder(result.data);
         clearToken(storage, slug);
+        clearSavedCoupon(storage, slug);
         cart.clear();
         return;
       }
@@ -143,12 +179,14 @@ export function useOrderSubmit({
     successOrder,
     menuRefreshed,
     priceChanges,
+    couponRejected,
     isSending: () => inFlight.current,
     clearError: () => setSubmitError(null),
     dismissMenuRefreshed: () => {
       setMenuRefreshed(false);
       setPriceChanges([]);
     },
+    dismissCouponRejected: () => setCouponRejected(null),
     send,
   };
 }

@@ -4,11 +4,12 @@ import type { AppEnv } from "../env";
 import { createRestaurantsRepository } from "../repositories/restaurants";
 
 /** Plan features that switch a whole owner-API section on or off (spec 25). */
-export type SectionFeature = keyof Pick<PlanLimits, "couriers" | "customers">;
+export type SectionFeature = keyof Pick<PlanLimits, "couriers" | "customers" | "coupons">;
 
 const FEATURE_MESSAGES: Readonly<Record<SectionFeature, string>> = {
   couriers: "Los repartidores están disponibles desde el plan Común",
   customers: "Clientes y WhatsApp están disponibles desde el plan Común",
+  coupons: "Los cupones están disponibles en el plan Pro",
 };
 
 /**

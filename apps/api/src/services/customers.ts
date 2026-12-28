@@ -18,8 +18,10 @@ import {
   type UpdateCustomerTagInput,
 } from "@menucito/shared";
 import { GoogleMapsError, googleMapsClient, type PlacesClient } from "../google-maps";
+import { createCouponsRepository, type CouponsRepository } from "../repositories/coupons";
 import { createDeliveryRepository } from "../repositories/delivery";
 import { createCustomersRepository, type CustomerFilter, type CustomersRepository } from "../repositories/customers";
+import { createRestaurantsRepository, type RestaurantsRepository } from "../repositories/restaurants";
 import {
   CustomerAddressNotFoundError,
   CustomerNotFoundError,
@@ -33,6 +35,8 @@ export interface CustomersDependencies {
   customers: CustomersRepository;
   delivery: ReturnType<typeof createDeliveryRepository>;
   places: Pick<PlacesClient, "geocode">;
+  coupons?: Pick<CouponsRepository, "cleanupOrphanedPhoneLinks" | "migrateOrphanedPhoneLinks">;
+  restaurants?: Pick<RestaurantsRepository, "findById">;
   now?: () => Date;
   generateId?: () => string;
 }
@@ -90,6 +94,8 @@ export function createCustomersService({
   customers,
   delivery,
   places,
+  coupons,
+  restaurants,
   now = () => new Date(),
   generateId = () => crypto.randomUUID(),
 }: CustomersDependencies) {
@@ -172,7 +178,7 @@ export function createCustomersService({
     },
 
     async update(restaurantId: string, id: string, input: UpdateCustomerInput): Promise<CustomerDetail> {
-      await requireCustomer(restaurantId, id);
+      const current = await requireCustomer(restaurantId, id);
       if (input.phone) {
         const owner = await customers.findByPhone(restaurantId, input.phone);
         if (owner && owner.id !== id) throw new PhoneInUseError(owner.name);
@@ -192,12 +198,20 @@ export function createCustomersService({
         updatedAt: now(),
       });
       if (input.tagIds) await customers.setCustomerTags(restaurantId, id, input.tagIds);
+      if (input.phone && input.phone !== current.phone && coupons && restaurants) {
+        const rest = await restaurants.findById(restaurantId);
+        if (rest) await coupons.migrateOrphanedPhoneLinks(rest.accountId, current.phone, input.phone);
+      }
       return this.detail(restaurantId, id);
     },
 
     async delete(restaurantId: string, id: string): Promise<void> {
-      await requireCustomer(restaurantId, id);
+      const current = await requireCustomer(restaurantId, id);
       await customers.delete(restaurantId, id);
+      if (coupons && restaurants) {
+        const rest = await restaurants.findById(restaurantId);
+        if (rest) await coupons.cleanupOrphanedPhoneLinks(rest.accountId, current.phone);
+      }
     },
 
     async deleteAddress(restaurantId: string, customerId: string, addressId: string): Promise<void> {
@@ -335,5 +349,7 @@ export function customersServiceFor(env: { DB: D1Database; GOOGLE_MAPS_SERVER_KE
     customers: createCustomersRepository(env.DB),
     delivery: createDeliveryRepository(env.DB),
     places: googleMapsClient(env),
+    coupons: createCouponsRepository(env.DB),
+    restaurants: createRestaurantsRepository(env.DB),
   });
 }

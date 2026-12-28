@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { ORDER_ADDRESS_MAX_LENGTH, type CartLine, type OrderDelivery } from "@menucito/shared";
+import { ORDER_ADDRESS_MAX_LENGTH, type CartLine, type CouponValidationResponse, type OrderDelivery } from "@menucito/shared";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { QueryError } from "@/components/QueryError";
 import { NewOrderCartStep } from "@/components/orders/new-order/NewOrderCartStep";
@@ -26,6 +26,7 @@ export function NewOrderDialog({ slug, onClose }: { slug: string | null; onClose
   const [step, setStep] = useState<"details" | "cart">("details");
   const [lines, setLines] = useState<CartLine[]>([]);
   const [delivery, setDelivery] = useState<OrderDelivery | null>(null);
+  const [coupon, setCoupon] = useState<CouponValidationResponse | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // One id for every retry of this popup; a new popup gets a new one.
@@ -118,6 +119,7 @@ export function NewOrderDialog({ slug, onClose }: { slug: string | null; onClose
     tipCents: number;
     splitCashCents: number | null;
     cashTenderedCents: number | null;
+    couponCode: string | null;
   }) {
     if (!menu.data) return;
     setError(null);
@@ -205,6 +207,8 @@ export function NewOrderDialog({ slug, onClose }: { slug: string | null; onClose
               onBack={() => setStep("details")}
               onCancel={requestClose}
               onCreate={(input) => void handleCreate(input)}
+              appliedCoupon={coupon}
+              onCouponChange={setCoupon}
               creating={createOrder.isPending}
               error={error}
             />

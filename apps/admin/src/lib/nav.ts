@@ -27,6 +27,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: "summary", label: "Resumen", to: "/", title: "Resumen", permission: "summary.view" },
   { id: "orders", label: "Pedidos", to: "/pedidos", title: "Pedidos", permission: "orders.view", supportReadOnly: true },
   { id: "customers", label: "Clientes", to: "/clientes", title: "Clientes", permission: "customers.view", planFeature: "customers", supportReadOnly: true },
+  { id: "coupons", label: "Cupones", to: "/cupones", title: "Cupones", permission: "coupons.view", planFeature: "coupons", supportReadOnly: true },
   { id: "cash", label: "Cajas", to: "/cajas", title: "Cajas", permission: "cash.view", planFeature: "cashRegister", supportReadOnly: true },
     {
     id: "couriers",

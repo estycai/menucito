@@ -597,6 +597,12 @@ function OrderTotals({ order }: { order: OrderDetail }) {
         <span>Subtotal</span>
         <span>{formatArs(order.subtotalCents)}</span>
       </div>
+      {order.discountCents > 0 && (
+        <div className="flex justify-between text-emerald-700">
+          <span>{order.couponCode ? `Descuento (${order.couponCode})` : "Descuento"}</span>
+          <span>−{formatArs(order.discountCents)}</span>
+        </div>
+      )}
       {order.fulfillment === "delivery" && (
         <div className="flex justify-between text-muted">
           <span>Envío</span>

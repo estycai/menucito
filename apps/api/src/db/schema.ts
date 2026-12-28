@@ -471,26 +471,96 @@ export const restaurantHours = sqliteTable(
   (t) => [index("restaurant_hours_restaurant_weekday_sort_idx").on(t.restaurantId, t.weekday, t.sort)],
 );
 
-// Promo codes table (placeholder created empty for foreign key integrity in orders).
+// Discount coupons (spec 28a). Scoped to the owner account; usage is counted from non-cancelled `orders`.
 export const promoCodes = sqliteTable(
   "promo_codes",
   {
     id: text("id").primaryKey(),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => ownerAccounts.id, { onDelete: "cascade" }),
+    code: text("code").notNull(),
+    // `percent` | `fixed`.
+    kind: text("kind").notNull(),
+    // Integer 1..100 for `percent`, or ARS cents for `fixed`.
+    value: integer("value").notNull(),
+    // Optional cap in ARS cents (only for `percent`).
+    capCents: integer("cap_cents"),
+    // `all` | `items`.
+    scope: text("scope").notNull().default("all"),
+    // `everyone` | `linked`.
+    audience: text("audience").notNull().default("everyone"),
+    allLocales: integer("all_locales", { mode: "boolean" }).notNull().default(true),
+    minOrderCents: integer("min_order_cents"),
+    maxUses: integer("max_uses"),
+    maxUsesPerCustomer: integer("max_uses_per_customer").default(1),
+    // Argentina calendar day keys `YYYY-MM-DD` (starts at 00:00 AR, ends includes full day).
+    startsAt: text("starts_at"),
+    endsAt: text("ends_at"),
+    active: integer("active", { mode: "boolean" }).notNull().default(true),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [
+    uniqueIndex("promo_codes_account_code_unique").on(t.accountId, sql`lower(${t.code})`),
+    index("promo_codes_account_idx").on(t.accountId),
+  ],
+);
+
+// Locales covered by a coupon when `all_locales` is false (empty when `all_locales` is true).
+export const promoCodeLocales = sqliteTable(
+  "promo_code_locales",
+  {
+    promoCodeId: text("promo_code_id")
+      .notNull()
+      .references(() => promoCodes.id, { onDelete: "cascade" }),
     restaurantId: text("restaurant_id")
       .notNull()
       .references(() => restaurants.id, { onDelete: "cascade" }),
-    code: text("code").notNull(),
-    kind: text("kind").notNull(),
-    value: integer("value").notNull(),
-    minOrderCents: integer("min_order_cents"),
-    maxUses: integer("max_uses"),
-    usedCount: integer("used_count").notNull().default(0),
-    startsAt: integer("starts_at", { mode: "timestamp_ms" }),
-    endsAt: integer("ends_at", { mode: "timestamp_ms" }),
-    active: integer("active", { mode: "boolean" }).notNull().default(true),
-    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
-  (t) => [uniqueIndex("promo_codes_restaurant_code_unique").on(t.restaurantId, sql`lower(${t.code})`)],
+  (t) => [
+    primaryKey({ columns: [t.promoCodeId, t.restaurantId] }),
+    index("promo_code_locales_restaurant_idx").on(t.restaurantId),
+  ],
+);
+
+// Explicit product or category targets per locale when `scope = 'items'`.
+export const promoCodeTargets = sqliteTable(
+  "promo_code_targets",
+  {
+    id: text("id").primaryKey(),
+    promoCodeId: text("promo_code_id")
+      .notNull()
+      .references(() => promoCodes.id, { onDelete: "cascade" }),
+    restaurantId: text("restaurant_id")
+      .notNull()
+      .references(() => restaurants.id, { onDelete: "cascade" }),
+    productId: text("product_id").references(() => products.id, { onDelete: "cascade" }),
+    categoryId: text("category_id").references(() => categories.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    index("promo_code_targets_coupon_restaurant_idx").on(t.promoCodeId, t.restaurantId),
+    index("promo_code_targets_product_idx").on(t.productId),
+    index("promo_code_targets_category_idx").on(t.categoryId),
+  ],
+);
+
+// Customers linked to a coupon (by normalized phone, account-wide). `extra_uses` is incremented in 28b.
+export const promoCodeCustomers = sqliteTable(
+  "promo_code_customers",
+  {
+    promoCodeId: text("promo_code_id")
+      .notNull()
+      .references(() => promoCodes.id, { onDelete: "cascade" }),
+    phone: text("phone").notNull(),
+    extraUses: integer("extra_uses").notNull().default(0),
+    linkedAt: integer("linked_at", { mode: "timestamp_ms" }).notNull(),
+    linkedByMemberId: text("linked_by_member_id").references(() => restaurantMembers.id, { onDelete: "set null" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.promoCodeId, t.phone] }),
+    index("promo_code_customers_phone_idx").on(t.phone),
+  ],
 );
 
 // Orders table. Correlative number per restaurant, idempotent client_token.
@@ -538,6 +608,8 @@ export const orders = sqliteTable(
     tipCents: integer("tip_cents").notNull().default(0),
     totalCents: integer("total_cents").notNull(),
     promoCodeId: text("promo_code_id").references(() => promoCodes.id, { onDelete: "set null" }),
+    // Snapshot of the applied coupon code (spec 28a), kept even if the code is later renamed or deleted.
+    couponCode: text("coupon_code"),
     // Courier who took the order (set when it goes from ready to sent). `NO ACTION` for the same
     // reason as `restaurant_members.role_id`; deleting a member with orders is blocked by the service.
     courierMemberId: text("courier_member_id").references(() => restaurantMembers.id, { onDelete: "no action" }),
@@ -565,6 +637,7 @@ export const orders = sqliteTable(
     index("orders_restaurant_delivered_idx").on(t.restaurantId, t.deliveredAt),
     index("orders_restaurant_cash_session_idx").on(t.restaurantId, t.cashSessionId),
     index("orders_restaurant_settled_idx").on(t.restaurantId, t.settledAt),
+    index("orders_promo_code_phone_idx").on(t.promoCodeId, t.customerPhone),
   ],
 );
 

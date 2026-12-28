@@ -52,6 +52,14 @@ export const PERMISSION_SECTIONS = [
     ],
   },
   {
+    key: "coupons.view",
+    label: "Cupones",
+    subpermissions: [
+      { key: "coupons.edit", label: "Crear y editar" },
+      { key: "coupons.offer", label: "Ofrecer a clientes" },
+    ],
+  },
+  {
     key: "cash.view",
     label: "Cajas",
     subpermissions: [

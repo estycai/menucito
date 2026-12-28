@@ -65,6 +65,7 @@ export const SUPPORT_AUDIT_ROUTES: Readonly<Record<string, SupportAuditSpec>> = 
   // Orders & order messages
   "POST /api/orders": { action: "order.create", label: "Intentó crear pedido" },
   "POST /api/orders/delivery-quote": { action: "order.quote", label: "Cotizó envío de pedido" },
+  "POST /api/orders/coupon": { action: "order.coupon.validate", label: "Validó cupón de pedido" },
   "POST /api/orders/:id/notifications/:notificationId/retry": { action: "order.notification.retry", label: "Reintentó aviso de pedido" },
   "POST /api/orders/:id/notifications/:notificationId/manual": { action: "order.notification.manual", label: "Marcó aviso manual" },
   "PATCH /api/orders/:id/status": { action: "order.status", label: "Cambió estado de pedido" },
@@ -83,6 +84,11 @@ export const SUPPORT_AUDIT_ROUTES: Readonly<Record<string, SupportAuditSpec>> = 
   "POST /api/customer-tags": { action: "customer_tag.create", label: "Creó etiqueta de cliente" },
   "PATCH /api/customer-tags/:id": { action: "customer_tag.update", label: "Editó etiqueta de cliente" },
   "DELETE /api/customer-tags/:id": { action: "customer_tag.delete", label: "Eliminó etiqueta de cliente" },
+
+  // Coupons (spec 28a)
+  "POST /api/coupons": { action: "coupon.create", label: "Creó cupón" },
+  "PATCH /api/coupons/:id": { action: "coupon.update", label: "Editó cupón" },
+  "DELETE /api/coupons/:id": { action: "coupon.delete", label: "Eliminó cupón" },
 
   // Cash & deliveries
   "POST /api/cash-sessions": { action: "cash.open", label: "Abrió caja" },

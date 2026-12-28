@@ -1,6 +1,8 @@
 import type {
   ApiErrorBody,
   CartLine,
+  CouponRejectReason,
+  CouponValidationResponse,
   CreateOrderRequestInput,
   CreateOrderResponse,
   OrderDelivery,
@@ -8,6 +10,7 @@ import type {
   PriceChangeDetail,
   PublicMenu,
   PublicMenuPaused,
+  ValidateCouponRequestInput,
 } from "@menucito/shared";
 import type { OrderFormValues } from "./order-form";
 import { pesosInputCents } from "./order-form";
@@ -29,6 +32,7 @@ export function buildOrderRequest(
   expectedTotalCents: number,
   delivery: OrderDelivery | null = null,
   tipCents = 0,
+  couponCode: string | null = null,
 ): CreateOrderRequestInput {
   const split = pesosInputCents(values.splitCash);
   const tendered = pesosInputCents(values.cashTendered);
@@ -36,6 +40,7 @@ export function buildOrderRequest(
     clientOrderId,
     paymentMethod: values.payment as PaymentMethod,
     expectedTotalCents,
+    ...(couponCode ? { couponCode } : {}),
     ...(values.payment === "split" && typeof split === "number" ? { splitCashCents: split } : {}),
     ...((values.payment === "cash" || values.payment === "split") && typeof tendered === "number"
       ? { cashTenderedCents: tendered }
@@ -64,7 +69,16 @@ export function buildOrderRequest(
 
 export type SubmitOrderResult =
   | { ok: true; status: 200 | 201; data: CreateOrderResponse }
-  | { ok: false; status: number; code: string; message?: string; changes?: PriceChangeDetail[] };
+  | {
+      ok: false;
+      status: number;
+      code: string;
+      message?: string;
+      changes?: PriceChangeDetail[];
+      reason?: CouponRejectReason;
+      newTotalCents?: number;
+      couponCode?: string;
+    };
 
 export async function submitOrder(
   apiUrl: string,
@@ -89,13 +103,25 @@ export async function submitOrder(
       return { ok: true, status: res.status as 200 | 201, data };
     }
 
-    const err = (await res.json().catch(() => null)) as (ApiErrorBody & { error?: { changes?: PriceChangeDetail[] } }) | null;
+    const err = (await res.json().catch(() => null)) as
+      | (ApiErrorBody & {
+          error?: {
+            changes?: PriceChangeDetail[];
+            reason?: CouponRejectReason;
+            newTotalCents?: number;
+            couponCode?: string;
+          };
+        })
+      | null;
     return {
       ok: false,
       status: res.status,
       code: err?.error?.code ?? (res.status === 413 ? "BODY_TOO_LARGE" : "UNKNOWN"),
       message: err?.error?.message,
       changes: Array.isArray(err?.error?.changes) ? err.error.changes : undefined,
+      reason: err?.error?.reason,
+      newTotalCents: typeof err?.error?.newTotalCents === "number" ? err.error.newTotalCents : undefined,
+      couponCode: typeof err?.error?.couponCode === "string" ? err.error.couponCode : undefined,
     };
   } catch (error: unknown) {
     return {
@@ -106,6 +132,55 @@ export async function submitOrder(
     };
   } finally {
     clearTimeout(timeoutId);
+  }
+}
+
+export type ValidatePublicCouponResult =
+  | { ok: true; data: CouponValidationResponse }
+  | { ok: false; code: string; reason?: CouponRejectReason; message: string };
+
+/** Whether a failed check says nothing about the coupon itself, so it is worth trying again. */
+export function couponRetryable(code: string): boolean {
+  return code === "RATE_LIMITED" || code === "NETWORK_ERROR" || code === "UNKNOWN" || code === "INTERNAL_ERROR";
+}
+
+/** Whether the same code could still work for this order: another cart, or a check that never finished. */
+export function couponMayApplyLater(failure: { code: string; reason?: CouponRejectReason }): boolean {
+  return couponRetryable(failure.code) || failure.reason === "below_minimum" || failure.reason === "no_items";
+}
+
+export async function validatePublicCoupon(
+  apiUrl: string,
+  slug: string,
+  body: ValidateCouponRequestInput,
+  fetchImpl: typeof fetch = fetch,
+): Promise<ValidatePublicCouponResult> {
+  try {
+    const res = await fetchImpl(`${apiUrl}/api/public/menus/${slug}/coupon`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (res.ok) {
+      return { ok: true, data: (await res.json()) as CouponValidationResponse };
+    }
+    const err = (await res.json().catch(() => null)) as
+      | (ApiErrorBody & { error?: { reason?: CouponRejectReason } })
+      | null;
+    const code = err?.error?.code ?? "UNKNOWN";
+    return {
+      ok: false,
+      code,
+      reason: err?.error?.reason,
+      message:
+        code === "RATE_LIMITED"
+          ? "Probaste muchas veces seguidas. Esperá un minuto y volvé a intentar."
+          : code === "COUPON_REJECTED" && err?.error?.message
+            ? err.error.message
+            : "No pudimos revisar el cupón. Probá de nuevo en unos segundos.",
+    };
+  } catch {
+    return { ok: false, code: "NETWORK_ERROR", message: "No pudimos revisar el cupón. Probá de nuevo en unos segundos." };
   }
 }
 
@@ -151,11 +226,15 @@ export type OrderFailureAction =
   | { kind: "outOfCoverage" }
   /** The store used up its online orders of the month (spec 25): send the cart by WhatsApp instead. */
   | { kind: "orderLimit" }
+  /** The coupon became invalid before submit (spec 28a): confirm sending without it or return to cart. */
+  | { kind: "couponRejected" }
   /** Anything else: show this message (never the raw server or network error). */
   | { kind: "message"; message: string };
 
 export function orderFailureAction(failure: { status: number; code: string }): OrderFailureAction {
   switch (failure.code) {
+    case "COUPON_REJECTED":
+      return { kind: "couponRejected" };
     // DELIVERY_LOCATION_REQUIRED: the store switched to zones while the page was open, so the fresh
     // menu brings the address card.
     case "PRICE_CHANGED":

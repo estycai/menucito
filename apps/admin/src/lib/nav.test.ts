@@ -20,6 +20,7 @@ describe("NAV_ITEMS", () => {
       "Resumen",
       "Pedidos",
       "Clientes",
+      "Cupones",
       "Cajas",
       "Repartidores",
       "Mis repartos",
@@ -35,8 +36,8 @@ describe("NAV_ITEMS", () => {
   it("locks plan sections with the plan that unlocks them", () => {
     const locks = (plan: string) =>
       Object.fromEntries(NAV_ITEMS.flatMap((item) => (navPlanLock(item, plan) ? [[item.label, navPlanLock(item, plan)]] : [])));
-    expect(locks("free")).toEqual({ Clientes: "basic", Cajas: "basic", Repartidores: "basic", Integraciones: "basic", Reportes: "pro" });
-    expect(locks("basic")).toEqual({ Reportes: "pro" });
+    expect(locks("free")).toEqual({ Clientes: "basic", Cupones: "pro", Cajas: "basic", Repartidores: "basic", Integraciones: "basic", Reportes: "pro" });
+    expect(locks("basic")).toEqual({ Cupones: "pro", Reportes: "pro" });
     expect(locks("pro")).toEqual({});
   });
 });
@@ -47,6 +48,10 @@ describe("activeNavItem", () => {
     ["/pedidos", "Pedidos"],
     ["/clientes", "Clientes"],
     ["/clientes/mapa", "Clientes"],
+    ["/cupones", "Cupones"],
+    ["/cupones/nuevo", "Cupones"],
+    ["/cupones/abc123", "Cupones"],
+    ["/cupones/abc123/editar", "Cupones"],
     ["/cajas", "Cajas"],
     ["/cajas/historial", "Cajas"],
     ["/cajas/abc123", "Cajas"],

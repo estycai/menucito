@@ -35,6 +35,7 @@ const sampleSuccessResponse: CreateOrderResponse = {
     shippingCents: 0,
     deliveryFeePending: false,
     discountCents: 0,
+    couponCode: null,
     tipCents: 0,
     totalCents: 500_000,
     items: [],

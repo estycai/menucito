@@ -50,8 +50,12 @@ const featuredRowProps = featured?.products.some((product) => product.available)
 {
   menu ? (
     <Layout title={title} description={description} colors={menu.restaurant.colors}>
-      <script is:inline slot="head">
+      <script is:inline slot="head" define:vars={{ slug: menu.restaurant.slug }}>
         document.documentElement.classList.add("js");
+        try {
+          const code = new URLSearchParams(window.location.search).get("cupon")?.trim().toUpperCase();
+          if (code) window.localStorage.setItem(`menucito:coupon:${slug}`, code);
+        } catch {}
       </script>
       <main>
         <header>

@@ -112,6 +112,9 @@ describe("a permission per route (scenarios 11 and 12)", () => {
           res.status === 403
         ) {
           expect(await errorCode(res), `${route.method} ${route.pattern}`).toBe("PLAN_FEATURE");
+        } else if (route.pattern === "/api/coupons/customers" && res.status === 403) {
+          // Spec 28a: searching customers to link to a coupon also requires `customers.view` inside the service.
+          expect(await errorCode(res), `${route.method} ${route.pattern}`).toBe("FORBIDDEN");
         } else {
           expect(res.status, `${route.method} ${route.pattern} with ${key}`).not.toBe(403);
         }

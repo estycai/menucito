@@ -30,6 +30,7 @@ const menu: PublicMenu = {
   categories: [],
   ordersLimitReached: false,
   poweredByBadge: false,
+  hasCoupons: false,
 };
 
 const respond = (status: number, body: unknown = {}) =>

@@ -4,6 +4,7 @@ export * from "./cart";
 export * from "./cart-whatsapp";
 export * from "./cash";
 export * from "./catalog";
+export * from "./coupons";
 export * from "./customers";
 export * from "./delivery";
 export * from "./delivery-coverage";

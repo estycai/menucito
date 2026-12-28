@@ -40,6 +40,7 @@ describe("Scenario 1: orderTotals", () => {
     expect(orderTotals({ subtotalCents: 500000, shippingCents: 150000, fulfillment: "delivery" })).toEqual({
       subtotalCents: 500000,
       shippingCents: 150000,
+      discountCents: 0,
       tipCents: 0,
       totalCents: 650000,
     });
@@ -47,6 +48,7 @@ describe("Scenario 1: orderTotals", () => {
     expect(orderTotals({ subtotalCents: 500000, shippingCents: 150000, fulfillment: "takeaway" })).toEqual({
       subtotalCents: 500000,
       shippingCents: 0,
+      discountCents: 0,
       tipCents: 0,
       totalCents: 500000,
     });
@@ -54,6 +56,7 @@ describe("Scenario 1: orderTotals", () => {
     expect(orderTotals({ subtotalCents: 500000, shippingCents: 0, fulfillment: "delivery" })).toEqual({
       subtotalCents: 500000,
       shippingCents: 0,
+      discountCents: 0,
       tipCents: 0,
       totalCents: 500000,
     });
@@ -85,6 +88,7 @@ describe("13 scenario 3: orderTotals with a tip", () => {
     expect(orderTotals({ subtotalCents: 1_000_000, shippingCents: 100_000, tipCents: 80_000, fulfillment: "delivery" })).toEqual({
       subtotalCents: 1_000_000,
       shippingCents: 100_000,
+      discountCents: 0,
       tipCents: 80_000,
       totalCents: 1_180_000,
     });
@@ -92,6 +96,7 @@ describe("13 scenario 3: orderTotals with a tip", () => {
     expect(orderTotals({ subtotalCents: 1_000_000, shippingCents: 100_000, tipCents: 80_000, fulfillment: "takeaway" })).toEqual({
       subtotalCents: 1_000_000,
       shippingCents: 0,
+      discountCents: 0,
       tipCents: 0,
       totalCents: 1_000_000,
     });

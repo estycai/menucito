@@ -61,6 +61,7 @@ export function EditOrderItemsDialog({ order, onClose }: { order: OrderDetail; o
   const [productDialog, setProductDialog] = useState<PublicMenuProduct | null>(null);
   const [lineError, setLineError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [confirmRemoveCoupon, setConfirmRemoveCoupon] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -138,15 +139,20 @@ export function EditOrderItemsDialog({ order, onClose }: { order: OrderDetail; o
     else addProduct(product, { variantId: null, addons: [], notes: null }, 1);
   }
 
-  async function submit() {
+  async function submit(removeCoupon = false) {
     if (!request || !summary) return;
     setSaveError(null);
     try {
-      const updated = await save.mutateAsync({ ...request, expectedTotalCents: summary.totalCents });
+      const updated = await save.mutateAsync({
+        ...request,
+        expectedTotalCents: summary.totalCents,
+        ...(removeCoupon ? { removeCoupon: true } : {}),
+      });
       toast.success(`Pedido N°${updated.number} actualizado`);
       onClose();
     } catch (error) {
       setConfirming(false);
+      setConfirmRemoveCoupon(false);
       setSaveError(errorMessage(error, "No pudimos guardar los cambios. Probá de nuevo."));
     }
   }
@@ -329,13 +335,26 @@ export function EditOrderItemsDialog({ order, onClose }: { order: OrderDetail; o
               )}
 
               <EditTotals order={order} summary={summary} pendingSubtotal={editLinesSubtotal(lines)} changed={changed} />
+              {summary?.couponRemoved && (
+                <Notice tone="warning">
+                  El cupón <strong>{summary.couponRemoved.code}</strong> deja de aplicar: {summary.couponRemoved.message}
+                </Notice>
+              )}
               {previewError && <Notice tone="error">{previewError}</Notice>}
               {saveError && <Notice tone="error">{saveError}</Notice>}
 
               <Button
                 type="button"
                 disabled={!canSave}
-                onClick={() => (summary?.paid ? setConfirming(true) : void submit())}
+                onClick={() => {
+                  if (summary?.couponRemoved) {
+                    setConfirmRemoveCoupon(true);
+                  } else if (summary?.paid) {
+                    setConfirming(true);
+                  } else {
+                    void submit(false);
+                  }
+                }}
                 className="min-h-12 w-full text-sm font-bold"
               >
                 {save.isPending ? "Guardando…" : "Guardar cambios"}
@@ -361,12 +380,31 @@ export function EditOrderItemsDialog({ order, onClose }: { order: OrderDetail; o
         />
       )}
 
+      {confirmRemoveCoupon && summary?.couponRemoved && (
+        <CouponRemovedDialog
+          code={summary.couponRemoved.code}
+          message={summary.couponRemoved.message}
+          previousTotalCents={summary.previousTotalCents}
+          newTotalCents={summary.totalCents}
+          saving={save.isPending}
+          onConfirm={() => {
+            if (summary.paid) {
+              setConfirmRemoveCoupon(false);
+              setConfirming(true);
+            } else {
+              void submit(true);
+            }
+          }}
+          onClose={() => setConfirmRemoveCoupon(false)}
+        />
+      )}
+
       {confirming && summary && (
         <AdjustCashDialog
           number={order.number}
           summary={summary}
           saving={save.isPending}
-          onConfirm={() => void submit()}
+          onConfirm={() => void submit(Boolean(summary.couponRemoved))}
           onClose={() => setConfirming(false)}
         />
       )}
@@ -392,6 +430,8 @@ function EditTotals({
         ...(summary.tipCents > 0 ? ([["Propina", summary.tipCents]] as [string, number][]) : []),
       ]
     : [["Productos", pendingSubtotal]];
+  // Untouched, the order keeps the discount it already has; while recalculating there is none to show yet.
+  const discount = summary ?? (changed ? null : order);
   return (
     <dl className="m-0 flex flex-col gap-1 rounded-xl bg-bg/60 p-3 text-sm">
       {rows.map(([label, cents]) => (
@@ -400,6 +440,12 @@ function EditTotals({
           <dd className="m-0">{formatArs(cents)}</dd>
         </div>
       ))}
+      {discount && discount.discountCents > 0 && (
+        <div className="flex justify-between text-emerald-700">
+          <dt>{discount.couponCode ? `Descuento (${discount.couponCode})` : "Descuento"}</dt>
+          <dd className="m-0">−{formatArs(discount.discountCents)}</dd>
+        </div>
+      )}
       <div className="flex justify-between">
         <dt className="text-muted">Total anterior</dt>
         <dd className="m-0">{formatArs(order.totalCents)}</dd>
@@ -488,6 +534,66 @@ function AdjustCashDialog({
           </Button>
           <Button type="button" disabled={saving} onClick={onConfirm} className="min-h-11 flex-1 text-sm font-bold">
             {saving ? "Guardando…" : "Ajustar caja y guardar"}
+          </Button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+function CouponRemovedDialog({
+  code,
+  message,
+  previousTotalCents,
+  newTotalCents,
+  saving,
+  onConfirm,
+  onClose,
+}: {
+  code: string;
+  message: string;
+  previousTotalCents: number;
+  newTotalCents: number;
+  saving: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
+  const backdropClose = useBackdropClose(onClose);
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      onClose={onClose}
+      {...backdropClose}
+      className="fixed inset-0 m-auto h-fit w-full max-w-[440px] rounded-2xl border border-line bg-white p-5 text-ink shadow-2xl backdrop:bg-black/40 open:block sm:p-6"
+    >
+      <div className="flex flex-col gap-4">
+        <h2 id={titleId} className="m-0 font-display text-xl font-extrabold">
+          El cupón {code} deja de aplicar
+        </h2>
+        <p className="m-0 text-sm text-muted">{message}</p>
+        <div className="rounded-xl border border-line bg-bg/60 p-3 text-sm">
+          <div className="flex justify-between text-muted">
+            <span>Total anterior</span>
+            <span>{formatArs(previousTotalCents)}</span>
+          </div>
+          <div className="mt-1 flex justify-between font-extrabold text-ink">
+            <span>Total sin cupón</span>
+            <span>{formatArs(newTotalCents)}</span>
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <Button type="button" variant="outline" onClick={onClose} className="min-h-11 flex-1 text-sm font-bold">
+            Seguir editando
+          </Button>
+          <Button type="button" disabled={saving} onClick={onConfirm} className="min-h-11 flex-1 text-sm font-bold">
+            {saving ? "Guardando…" : "Guardar sin cupón"}
           </Button>
         </div>
       </div>

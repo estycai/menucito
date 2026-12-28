@@ -3,6 +3,7 @@ import {
   DEFAULT_SETTINGS,
   checkSlug,
   hasCoordinates,
+  localDateKey,
   localMonthStartMs,
   planLimitsFor,
   type PublicAddonGroup,
@@ -15,6 +16,7 @@ import {
 import type { AddonRow, ProductRow, ProductVariantRow } from "../db/schema";
 import { createAddonGroupsRepository, type AddonGroupsRepository } from "../repositories/addon-groups";
 import { createCategoriesRepository, type CategoriesRepository } from "../repositories/categories";
+import { createCouponsRepository, type CouponsRepository } from "../repositories/coupons";
 import { createDeliveryRepository, type DeliveryRepository } from "../repositories/delivery";
 import { createHoursRepository, type HoursRepository } from "../repositories/hours";
 import { createOrdersRepository, type OrdersRepository } from "../repositories/orders";
@@ -43,6 +45,8 @@ export interface PublicMenuDependencies {
   hours: HoursRepository;
   /** Counts this month's online orders for the plan cap (spec 25); without it the cap is never reported. */
   orders?: Pick<OrdersRepository, "countOnlineSince">;
+  /** Checks whether the locale has at least one active coupon (spec 28a); without it `hasCoupons` is false. */
+  coupons?: Pick<CouponsRepository, "hasAnyActiveCouponForRestaurant">;
   now?: () => Date;
 }
 
@@ -88,6 +92,7 @@ export function createPublicMenuService({
   delivery,
   hours,
   orders,
+  coupons,
   now = () => new Date(),
 }: PublicMenuDependencies) {
   return {
@@ -213,6 +218,11 @@ export function createPublicMenuService({
           ? { lat: location.lat, lng: location.lng }
           : null;
 
+      const hasCoupons =
+        limits.coupons && coupons
+          ? await coupons.hasAnyActiveCouponForRestaurant(restaurant.accountId, restaurant.id, localDateKey(now().getTime()))
+          : false;
+
       return {
         restaurant: {
           name: restaurant.name,
@@ -241,6 +251,7 @@ export function createPublicMenuService({
         categories: menuCategories,
         ordersLimitReached,
         poweredByBadge: limits.poweredByBadge,
+        hasCoupons,
       };
     },
   };
@@ -260,5 +271,6 @@ export function publicMenuServiceFor(db: D1Database): PublicMenuService {
     delivery: createDeliveryRepository(db),
     hours: createHoursRepository(db),
     orders: createOrdersRepository(db),
+    coupons: createCouponsRepository(db),
   });
 }

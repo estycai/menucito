@@ -8,13 +8,14 @@ import {
   placeIdSchema,
   placeSearchQuerySchema,
   reverseGeocodeQuerySchema,
+  validateCouponRequestSchema,
 } from "@menucito/shared";
 import type { AppEnv } from "../env";
 import { publicDeliveryServiceFor } from "../services/delivery";
 import { publicOrdersServiceFor } from "../services/orders";
 import { publicPlacesServiceFor } from "../services/places";
 import { publicMenuServiceFor } from "../services/public-menu";
-import { placesDailyLimiterFor, placesRateLimiterFor } from "../services/rate-limit";
+import { couponRateLimiterFor, placesDailyLimiterFor, placesRateLimiterFor } from "../services/rate-limit";
 import { domainErrorHandler, errorResponse, orderBodyLimit, parseJsonBody, parseQuery } from "./http";
 
 /** Public menus change when the owner edits them, so keep the cache short. */
@@ -109,6 +110,17 @@ export const publicRoutes = new Hono<AppEnv>()
     const quote = await publicDeliveryServiceFor(c.env.DB).quote(c.req.param("slug"), body.data);
     c.header("Cache-Control", "no-store");
     return c.json(quote);
+  })
+
+  // Coupon validation without writing (spec 28a); 10 checks/min per IP to prevent code guessing.
+  .post("/menus/:slug/coupon", async (c) => {
+    const ip = c.req.header("cf-connecting-ip") ?? "unknown";
+    await couponRateLimiterFor(c.env.DB).consume(`coupon:${c.req.param("slug")}:${ip}`);
+    const body = await parseJsonBody(c, validateCouponRequestSchema);
+    if ("response" in body) return body.response;
+    const result = await publicOrdersServiceFor(c.env.DB).validateCoupon(c.req.param("slug"), body.data);
+    c.header("Cache-Control", "no-store");
+    return c.json(result);
   })
 
   .onError(domainErrorHandler("public"));

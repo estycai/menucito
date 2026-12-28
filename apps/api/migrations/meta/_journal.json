@@ -218,6 +218,13 @@
       "when": 1797821161903,
       "tag": "0030_superadmin",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1798479580407,
+      "tag": "0031_coupons",
+      "breakpoints": true
     }
   ]
 }

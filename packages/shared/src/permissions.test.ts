@@ -38,6 +38,11 @@ describe("PERMISSION_SECTIONS (scenario 1)", () => {
         ["customers.edit", "customers.delete", "customers.export"],
       ],
       [
+        "coupons.view",
+        "Cupones",
+        ["coupons.edit", "coupons.offer"],
+      ],
+      [
         "cash.view",
         "Cajas",
         ["cash.open", "cash.movements", "cash.close", "cash.settle", "cash.history", "cash.expected"],

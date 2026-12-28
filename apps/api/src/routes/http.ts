@@ -106,6 +106,12 @@ const STATUS_BY_CODE: Readonly<Record<string, ContentfulStatusCode>> = {
   MP_SUBSCRIPTION_ACTIVE: 409,
   MANUAL_PLAN_ACTIVE: 409,
   INVALID_MANUAL_PAYMENT: 400,
+  COUPON_NOT_FOUND: 404,
+  COUPON_CODE_IN_USE: 409,
+  COUPON_LOCKED: 409,
+  COUPON_IN_USE: 409,
+  COUPON_REJECTED: 409,
+  COUPON_NO_LONGER_APPLIES: 409,
 };
 
 export function statusFor(error: DomainError): ContentfulStatusCode {

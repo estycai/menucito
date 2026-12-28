@@ -19,6 +19,7 @@ import {
   tipFromPercent,
   lineTotalCents,
   type CartLine,
+  type CouponValidationResponse,
   type OrderDelivery,
   type PublicMenu,
   type PublicMenuProduct,
@@ -27,8 +28,10 @@ import { Notice } from "@/components/AuthLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ManualProductDialog, type ManualProductSelection } from "@/components/orders/new-order/ManualProductDialog";
+import { validateManualOrderCoupon } from "@/lib/coupons";
 import { useManualDeliveryQuote } from "@/lib/new-order-api";
 import { pesosToCents, type NewOrderFormValues } from "@/lib/new-order";
+import { ApiError } from "@/lib/restaurant";
 import { cn } from "@/lib/utils";
 
 interface NewOrderCartStepProps {
@@ -44,7 +47,11 @@ interface NewOrderCartStepProps {
     tipCents: number;
     splitCashCents: number | null;
     cashTenderedCents: number | null;
+    couponCode: string | null;
   }) => void;
+  /** Lives in the dialog so going back to the details does not drop it. */
+  appliedCoupon: CouponValidationResponse | null;
+  onCouponChange: (coupon: CouponValidationResponse | null) => void;
   creating: boolean;
   error: string | null;
 }
@@ -64,6 +71,8 @@ export function NewOrderCartStep({
   onBack,
   onCancel,
   onCreate,
+  appliedCoupon,
+  onCouponChange,
   creating,
   error,
 }: NewOrderCartStepProps) {
@@ -78,6 +87,10 @@ export function NewOrderCartStep({
   const [productDialog, setProductDialog] = useState<ProductDialogState>(null);
   const [cartError, setCartError] = useState<string | null>(null);
   const [showSummary, setShowSummary] = useState(false);
+  const [couponInput, setCouponInput] = useState("");
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [checkingCoupon, setCheckingCoupon] = useState(false);
+  const customerPhone = watch("customerPhone");
 
   const addonGroups = menu.restaurant.addonGroups ?? [];
   const addonGroupsById = new Map(addonGroups.map((g) => [g.id, g]));
@@ -115,12 +128,76 @@ export function NewOrderCartStep({
       ? (quote.data.minOrderCents ?? menu.restaurant.minOrderCents)
       : menu.restaurant.minOrderCents;
   const belowMinimum = minOrderCents !== null && subtotalCents < minOrderCents;
+  const effectiveCoupon = lines.length > 0 ? appliedCoupon : null;
+  const discountCents = effectiveCoupon?.discountCents ?? 0;
   const totals = orderTotals({
     subtotalCents,
+    discountCents,
     shippingCents,
     tipCents,
     fulfillment,
   });
+
+  // Re-validate applied coupon whenever lines or phone change
+  const appliedCouponCode = appliedCoupon?.code ?? null;
+  useEffect(() => {
+    if (!appliedCouponCode || lines.length === 0) return;
+    let cancelled = false;
+    void validateManualOrderCoupon({
+      code: appliedCouponCode,
+      items: lines.map((l) => ({
+        productId: l.productId,
+        variantId: l.variantId,
+        quantity: l.quantity,
+        addons: l.addons ?? [],
+      })),
+      phone: customerPhone || null,
+    })
+      .then((res) => {
+        if (!cancelled) {
+          onCouponChange(res);
+          setCouponError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        if (err instanceof ApiError && err.code === "COUPON_REJECTED") {
+          onCouponChange(null);
+          setCouponError(err.message);
+        } else {
+          setCouponError("No pudimos revisar el cupón. Si el total cambió, te avisamos al crear el pedido.");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [lines, customerPhone, appliedCouponCode, onCouponChange]);
+
+  async function handleApplyCoupon() {
+    const trimmed = couponInput.trim();
+    if (!trimmed || lines.length === 0) return;
+    setCheckingCoupon(true);
+    setCouponError(null);
+    try {
+      const res = await validateManualOrderCoupon({
+        code: trimmed,
+        items: lines.map((l) => ({
+          productId: l.productId,
+          variantId: l.variantId,
+          quantity: l.quantity,
+          addons: l.addons ?? [],
+        })),
+        phone: customerPhone || null,
+      });
+      onCouponChange(res);
+      setCouponInput(res.code);
+    } catch (err) {
+      onCouponChange(null);
+      setCouponError(err instanceof ApiError ? err.message : "No pudimos validar el cupón.");
+    } finally {
+      setCheckingCoupon(false);
+    }
+  }
 
   const offeredPayments = menu.restaurant.paymentMethods.map((method) => method.method);
   const tipVisible = canHaveTip(fulfillment, paymentMethod);
@@ -326,11 +403,72 @@ export function NewOrderCartStep({
         </fieldset>
       )}
 
+      {/* Coupon field before total (spec 28a) */}
+      {lines.length > 0 && (
+        <div className="flex flex-col gap-1.5 border-t border-line pt-3">
+          <span className="text-xs font-bold text-muted">Cupón de descuento (opcional)</span>
+          {appliedCoupon ? (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm">
+              <div className="min-w-0">
+                <div className="font-mono font-bold text-emerald-900">{appliedCoupon.code}</div>
+                <div className="text-xs text-emerald-800">
+                  {appliedCoupon.summary}
+                  {appliedCoupon.scope === "items" ? " en algunos productos" : " en toda la compra"}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onCouponChange(null);
+                  setCouponInput("");
+                  setCouponError(null);
+                }}
+                className="min-h-9 shrink-0 cursor-pointer rounded-lg px-2 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
+              >
+                Quitar
+              </button>
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              <Input
+                aria-label="Código de cupón"
+                placeholder="Código de cupón"
+                value={couponInput}
+                onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void handleApplyCoupon();
+                  }
+                }}
+                className="font-mono uppercase"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                disabled={checkingCoupon || !couponInput.trim()}
+                onClick={() => void handleApplyCoupon()}
+                className="shrink-0 px-4 text-sm"
+              >
+                {checkingCoupon ? "…" : "Aplicar"}
+              </Button>
+            </div>
+          )}
+          {couponError && <p className="m-0 text-xs text-danger">{couponError}</p>}
+        </div>
+      )}
+
       <div className="flex flex-col gap-1 border-t border-line pt-3 text-sm">
         <div className="flex justify-between text-muted">
           <span>Subtotal</span>
           <span>{formatArs(totals.subtotalCents)}</span>
         </div>
+        {totals.discountCents > 0 && (
+          <div className="flex justify-between text-emerald-700">
+            <span>Descuento{appliedCoupon ? ` (${appliedCoupon.code})` : ""}</span>
+            <span>−{formatArs(totals.discountCents)}</span>
+          </div>
+        )}
         {fulfillment === "delivery" && (
           <div className="flex justify-between text-muted">
             <span>Envío</span>
@@ -384,6 +522,7 @@ export function NewOrderCartStep({
               tipCents: totals.tipCents,
               splitCashCents: paymentMethod === "split" ? (splitCents ?? null) : null,
               cashTenderedCents: paymentMethod === "transfer" ? null : (tenderedCents ?? null),
+              couponCode: effectiveCoupon?.code ?? null,
             });
           }}
           className={cn("min-h-12 w-full text-sm font-bold", !canCreate && "opacity-60")}

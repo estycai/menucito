@@ -20,6 +20,7 @@ import {
   tipFromPercent,
   whatsappManualUrl,
   type CartLine,
+  type CouponRejectReason,
   type DeliveryMode,
   type Fulfillment,
   type HoursSlot,
@@ -48,8 +49,9 @@ import {
   type OrderFormValues,
 } from "../lib/order-form";
 import { useCart } from "../lib/use-cart";
+import { useCoupon, type CouponControl } from "../lib/use-coupon";
 import { useDeliveryQuote } from "../lib/use-delivery-quote";
-import { useOrderSubmit } from "../lib/use-order-submit";
+import { useOrderSubmit, type CouponRejectedInfo } from "../lib/use-order-submit";
 import { orderHoursNotice } from "../lib/store-hours";
 import { tipAllowed as tipAllowedFor, tipCentsFor, tipOtherError, type TipChoice } from "../lib/tip";
 import { AddressDialog } from "./AddressDialog";
@@ -79,6 +81,8 @@ interface OrderDetailProps {
   whatsapp: string | null;
   /** The store used up its online orders of the month (spec 25): the cart goes by WhatsApp. */
   ordersLimitReached: boolean;
+  /** True when the plan includes coupons and the locale has at least one active coupon (spec 28a). */
+  hasCoupons: boolean;
 }
 
 /** The store rules the page works with: the server-rendered ones, replaced by a fresh menu after a conflict. */
@@ -95,6 +99,7 @@ interface LiveStore {
   deliveryMode: DeliveryMode;
   location: LatLng | null;
   paymentMethods: PublicMenuPaymentMethod[];
+  hasCoupons: boolean;
 }
 
 function liveStoreFromMenu(menu: PublicMenu): LiveStore {
@@ -112,6 +117,7 @@ function liveStoreFromMenu(menu: PublicMenu): LiveStore {
     deliveryMode: restaurant.deliveryMode,
     location: restaurant.location,
     paymentMethods: restaurant.paymentMethods,
+    hasCoupons: menu.hasCoupons ?? false,
   };
 }
 
@@ -146,6 +152,7 @@ export function OrderDetail({ slug, apiUrl, storeName, whatsapp, ordersLimitReac
     deliveryMode,
     location,
     paymentMethods,
+    hasCoupons,
   } = live;
   // `zones`: the diner picks a geocoded address and the API quotes it; `flat`: a typed address.
   const storeLocation = deliveryMode === "zones" ? location : null;
@@ -174,6 +181,10 @@ export function OrderDetail({ slug, apiUrl, storeName, whatsapp, ordersLimitReac
   // Tip selection is never persisted: every order starts without one (scenario 35).
   const [tipChoice, setTipChoice] = useState<TipChoice>(null);
   const [tipOther, setTipOther] = useState("");
+  // Coupon of this order: typed, linked with `?cupon=` or saved for this store (spec 28a).
+  const coupon = useCoupon({ slug, apiUrl, ready: state.ready, lines: state.lines, phone: values.phone });
+  // A linked coupon shows the field even when none is active, so the diner learns why it does not work.
+  const couponVisible = hasCoupons || coupon.fromLink || coupon.applied !== null;
   // The clock the opening hours are checked against, refreshed so an open page follows the hours.
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -272,8 +283,10 @@ export function OrderDetail({ slug, apiUrl, storeName, whatsapp, ordersLimitReac
   const pricing = deliveryPricing(storeLocation !== null, quote, { shippingCents, minOrderCents });
   const tipCents = tipVisible ? tipCentsFor(tipChoice, tipOther, subtotalCents) : 0;
   const tipError = tipChoice === "other" ? tipOtherError(tipOther) : undefined;
+  const discountCents = coupon.applied?.discountCents ?? 0;
   const totals = orderTotals({
     subtotalCents,
+    discountCents,
     shippingCents: pricing.shippingCents,
     tipCents,
     // Until a fulfillment is picked, the total is shown without shipping.
@@ -337,10 +350,30 @@ export function OrderDetail({ slug, apiUrl, storeName, whatsapp, ordersLimitReac
       retryQuote();
       return;
     }
-    if (!acceptingOrders || closed || isBelowMinOrder || quoting) return;
+    if (!acceptingOrders || closed || isBelowMinOrder || quoting || coupon.pending) return;
 
     const geocoded = zonesDelivery ? deliveryAddress : null;
-    void orderSubmit.send((clientOrderId) => buildOrderRequest(values, state.lines, clientOrderId, totals.totalCents, geocoded, tipCents));
+    void orderSubmit.send((clientOrderId) =>
+      buildOrderRequest(values, state.lines, clientOrderId, totals.totalCents, geocoded, tipCents, coupon.applied?.code ?? null),
+    );
+  };
+
+  const sendWithoutCoupon = () => {
+    const geocoded = zonesDelivery ? deliveryAddress : null;
+    const totalWithoutCoupon =
+      orderSubmit.couponRejected?.newTotalCents ??
+      orderTotals({
+        subtotalCents,
+        discountCents: 0,
+        shippingCents: pricing.shippingCents,
+        tipCents,
+        fulfillment: values.fulfillment === "delivery" ? "delivery" : "takeaway",
+      }).totalCents;
+    coupon.remove();
+    orderSubmit.dismissCouponRejected();
+    void orderSubmit.send((clientOrderId) =>
+      buildOrderRequest(values, state.lines, clientOrderId, totalWithoutCoupon, geocoded, tipCents, null),
+    );
   };
 
   return (
@@ -362,6 +395,28 @@ export function OrderDetail({ slug, apiUrl, storeName, whatsapp, ordersLimitReac
           onClose={() => {
             store.dismissNotice();
             orderSubmit.dismissMenuRefreshed();
+          }}
+        />
+      )}
+
+      {orderSubmit.couponRejected && (
+        <CouponRejectedDialog
+          info={orderSubmit.couponRejected}
+          oldTotalCents={totals.totalCents}
+          newTotalCents={
+            orderSubmit.couponRejected.newTotalCents ??
+            orderTotals({
+              subtotalCents,
+              discountCents: 0,
+              shippingCents: pricing.shippingCents,
+              tipCents,
+              fulfillment: values.fulfillment === "delivery" ? "delivery" : "takeaway",
+            }).totalCents
+          }
+          onSendWithout={sendWithoutCoupon}
+          onBack={() => {
+            coupon.remove();
+            orderSubmit.dismissCouponRejected();
           }}
         />
       )}
@@ -434,11 +489,21 @@ export function OrderDetail({ slug, apiUrl, storeName, whatsapp, ordersLimitReac
         })}
       </ul>
 
+      {couponVisible && (
+        <CouponField coupon={coupon} />
+      )}
+
       <dl class="order-breakdown">
         <div class="order-breakdown-row">
           <dt>Productos</dt>
           <dd>{formatArs(totals.subtotalCents)}</dd>
         </div>
+        {totals.discountCents > 0 && (
+          <div class="order-breakdown-row">
+            <dt>Descuento{coupon.applied ? ` (${coupon.applied.code})` : ""}</dt>
+            <dd>−{formatArs(totals.discountCents)}</dd>
+          </div>
+        )}
         {values.fulfillment === "delivery" &&
           (manualZonesDelivery ? (
             <div class="order-breakdown-row">
@@ -774,7 +839,7 @@ export function OrderDetail({ slug, apiUrl, storeName, whatsapp, ordersLimitReac
           <button
             type="submit"
             class="primary-button"
-            disabled={submitting || !acceptingOrders || closed || quoting || (isBelowMinOrder && !outOfCoverage)}
+            disabled={submitting || !acceptingOrders || closed || quoting || coupon.pending || (isBelowMinOrder && !outOfCoverage)}
             aria-disabled={outOfCoverage ? "true" : undefined}
             aria-describedby={outOfCoverage ? COVERAGE_HINT_ID : undefined}
           >
@@ -786,6 +851,8 @@ export function OrderDetail({ slug, apiUrl, storeName, whatsapp, ordersLimitReac
                   ? "Local cerrado"
                   : quoting
                   ? "Calculando envío…"
+                  : coupon.pending
+                  ? "Revisando cupón…"
                   : "Enviar pedido"}
           </button>
         )}
@@ -958,6 +1025,129 @@ function PriceChangesDialog({
         <button type="button" class="primary-button" onClick={onClose}>
           Revisar y confirmar
         </button>
+      </div>
+    </dialog>
+  );
+}
+
+function CouponField({ coupon }: { coupon: CouponControl }) {
+  const { applied, checking, error, input } = coupon;
+  const apply = () => {
+    if (!checking && input.trim()) void coupon.apply(input);
+  };
+  return (
+    <div class="field order-coupon">
+      {applied ? (
+        <>
+          <span class="order-coupon-label">Cupón</span>
+          <div class="order-coupon-applied">
+            <div>
+              <strong class="order-coupon-code">{applied.code}</strong>
+              <span class="order-coupon-detail">
+                {applied.summary}
+                {applied.scope === "items" ? " en algunos productos" : " en tu compra"}
+                {applied.needsPhone ? ". Lo confirmamos con tu teléfono" : ""}
+              </span>
+            </div>
+            <button type="button" class="text-button" onClick={coupon.remove}>
+              Quitar
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <label for="order-coupon-input">¿Tenés un cupón?</label>
+          <div class="order-coupon-form">
+            <input
+              id="order-coupon-input"
+              type="text"
+              value={input}
+              placeholder="Escribí tu código"
+              maxLength={20}
+              autoComplete="off"
+              autoCapitalize="characters"
+              aria-invalid={error ? "true" : undefined}
+              aria-describedby={error ? "order-coupon-error" : undefined}
+              onInput={(e) => coupon.setInput(e.currentTarget.value.toUpperCase())}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                apply();
+              }}
+            />
+            <button type="button" class="text-button" disabled={checking || !input.trim()} onClick={apply}>
+              {checking ? "Revisando…" : "Aplicar"}
+            </button>
+          </div>
+        </>
+      )}
+      {error && (
+        <p class="field-error" id="order-coupon-error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+const COUPON_REJECTED_TITLES: Partial<Record<CouponRejectReason, string>> = {
+  exhausted: "El cupón se agotó",
+  expired: "El cupón ya venció",
+  customer_limit: "Ya usaste este cupón",
+};
+
+function CouponRejectedDialog({
+  info,
+  oldTotalCents,
+  newTotalCents,
+  onSendWithout,
+  onBack,
+}: {
+  info: CouponRejectedInfo;
+  oldTotalCents: number;
+  newTotalCents: number;
+  onSendWithout: () => void;
+  onBack: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
+
+  const title = COUPON_REJECTED_TITLES[info.reason] ?? "El cupón no aplica";
+  return (
+    <dialog ref={dialogRef} class="sheet" aria-labelledby="coupon-rejected-title" onClose={onBack}>
+      <div class="sheet-panel">
+        <header class="sheet-header">
+          <h2 class="sheet-title" id="coupon-rejected-title">
+            {title}
+          </h2>
+          <button type="button" class="icon-button" aria-label="Cerrar" onClick={onBack}>
+            <span aria-hidden="true">✕</span>
+          </button>
+        </header>
+        <p style={{ margin: "12px 0" }}>{info.message}</p>
+        <dl class="order-breakdown" style={{ marginBottom: "16px" }}>
+          <div class="order-breakdown-row">
+            <dt>Con cupón</dt>
+            <dd>{formatArs(oldTotalCents)}</dd>
+          </div>
+          <div class="order-breakdown-total">
+            <dt>Sin cupón</dt>
+            <dd>
+              <strong>{formatArs(newTotalCents)}</strong>
+            </dd>
+          </div>
+        </dl>
+        <div style={{ display: "grid", gap: "8px" }}>
+          <button type="button" class="primary-button" onClick={onSendWithout}>
+            Enviar por {formatArs(newTotalCents)}
+          </button>
+          <button type="button" class="text-button" onClick={onBack}>
+            Volver al pedido
+          </button>
+        </div>
       </div>
     </dialog>
   );

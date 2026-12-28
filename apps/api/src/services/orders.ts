@@ -5,6 +5,8 @@ import {
   buildOrderMessage,
   canTransition,
   checkSlug,
+  couponDiscount,
+  couponRejectMessage,
   hoursStatus,
   localDateKey,
   localMonthStartMs,
@@ -24,8 +26,12 @@ import {
   paymentBreakdown,
   splitCashProblem,
   type AddressLabel,
+  type CouponKind,
+  type CouponScope,
+  type CouponValidationResponse,
   type EditOrderItemsInput,
   type OrderEditCashChange,
+  type OrderEditCouponRemoved,
   type OrderEditPreview,
   type CreateManualOrderRequest,
   type CreateManualOrderResponse,
@@ -41,14 +47,17 @@ import {
   type PriceChangeDetail,
   type StoreSettings,
   type UpdateOrderPaymentMethodInput,
+  type ValidateCouponRequest,
 } from "@menucito/shared";
 import type { AddonGroupRow, AddonRow, ProductRow, ProductVariantRow, RestaurantRow } from "../db/schema";
 import { createAddonGroupsRepository, type AddonGroupsRepository } from "../repositories/addon-groups";
 import { createCashRepository, type CashRepository } from "../repositories/cash";
+import { createCouponsRepository, type CouponsRepository } from "../repositories/coupons";
 import { createDeliveryRepository, type DeliveryRepository } from "../repositories/delivery";
 import { createHoursRepository, type HoursRepository } from "../repositories/hours";
 import { UniqueViolationError } from "../repositories/errors";
 import {
+  CouponLimitRaceError,
   createOrdersRepository,
   type InsertOrderData,
   type ListOrdersFilter,
@@ -65,6 +74,8 @@ import {
   BelowMinimumError,
   CashSessionClosedError,
   ConcurrentModificationError,
+  CouponNoLongerAppliesError,
+  CouponRejectedError,
   CourierRequiredError,
   DeliveryLocationRequiredError,
   DomainError,
@@ -91,6 +102,7 @@ import {
   VariantRequiredError,
 } from "./errors";
 import { buildOrderSplitIncomeRows } from "./cash";
+import { createCouponsService, type EvaluatedCoupon } from "./coupons";
 import { deliversByZones } from "./delivery";
 import { ordersToCsv } from "./orders-csv";
 import { MenuNotFoundError } from "./public-menu";
@@ -112,6 +124,7 @@ type OrderDraft = Pick<
   | "expectedTotalCents"
   | "tipCents"
   | "delivery"
+  | "couponCode"
 >;
 
 interface OrderWriteDependencies {
@@ -120,6 +133,7 @@ interface OrderWriteDependencies {
   variants: VariantsRepository;
   addonGroups?: AddonGroupsRepository;
   delivery: DeliveryRepository;
+  coupons?: CouponsRepository;
 }
 
 export interface PublicOrdersDependencies extends OrderWriteDependencies {
@@ -545,9 +559,61 @@ async function writeOrder(
     throw new BelowMinimumError();
   }
 
+  // 5b. Coupon validation and server-side discount calculation (spec 28a).
+  let evaluatedCoupon: EvaluatedCoupon | null = null;
+  const totalsWithoutDiscount = orderTotals({
+    subtotalCents: priced.subtotalCents,
+    shippingCents: terms.shippingCents,
+    tipCents: req.tipCents,
+    fulfillment: req.fulfillment,
+  });
+
+  if (req.couponCode) {
+    if (!deps.coupons) {
+      throw new CouponRejectedError("not_found", {
+        code: req.couponCode,
+        newTotalCents: totalsWithoutDiscount.totalCents,
+      });
+    }
+    const productsById = new Map(allProducts.map((p) => [p.id, p]));
+    const couponLines = priced.items.map((item) => ({
+      productId: item.productId ?? "",
+      categoryId: item.productId ? (productsById.get(item.productId)?.categoryId ?? null) : null,
+      subtotalCents: item.unitPriceCents * item.quantity,
+    }));
+    const couponsSvc = createCouponsService({ coupons: deps.coupons, now, generateId });
+    try {
+      evaluatedCoupon = await couponsSvc.evaluateForOrder({
+        accountId: restaurant.accountId,
+        plan: restaurant.plan,
+        restaurantId: restaurant.id,
+        code: req.couponCode,
+        lines: couponLines,
+        subtotalCents: priced.subtotalCents,
+        phone: req.customer.phone,
+      });
+    } catch (error) {
+      if (error instanceof CouponRejectedError) {
+        // The use may have been taken by a concurrent resend of this very order: replay it.
+        const raced = await deps.orders.findByToken(restaurant.id, req.clientOrderId);
+        if (raced) return { order: raced, resent: true };
+        const reason = error.details.reason as ConstructorParameters<typeof CouponRejectedError>[0];
+        const minOrderCents =
+          typeof error.details.minOrderCents === "number" ? error.details.minOrderCents : null;
+        throw new CouponRejectedError(reason, {
+          minOrderCents,
+          newTotalCents: totalsWithoutDiscount.totalCents,
+          code: req.couponCode,
+        });
+      }
+      throw error;
+    }
+  }
+
   // 6. Total calculation and expected total check
   const totals = orderTotals({
     subtotalCents: priced.subtotalCents,
+    discountCents: evaluatedCoupon?.discountCents ?? 0,
     shippingCents: terms.shippingCents,
     tipCents: req.tipCents,
     fulfillment: req.fulfillment,
@@ -568,29 +634,57 @@ async function writeOrder(
   }
 
   // 7. Write the order
-  return insertOrder(deps.orders, {
-    orderId: generateId(),
-    restaurantId: restaurant.id,
-    clientToken: req.clientOrderId,
-    customerId: generateId(),
-    customerName: req.customer.name,
-    customerPhone: req.customer.phone,
-    deliveryAddress: terms.deliveryAddress,
-    delivery: terms.delivery,
-    deliveryFeePending: terms.deliveryFeePending,
-    manualDeliveryDetails: terms.manualDeliveryDetails ?? null,
-    fulfillment: req.fulfillment,
-    paymentMethod: req.paymentMethod,
-    source: extra.source,
-    whatsappOptIn: extra.whatsappOptIn,
-    whatsappOptInSource: extra.whatsappOptInSource,
-    notes: extra.notes,
-    splitCashCents: req.splitCashCents,
-    cashTenderedCents: req.cashTenderedCents,
-    ...totals,
-    createdAt: now(),
-    items: priced.items,
-  });
+  try {
+    return await insertOrder(deps.orders, {
+      orderId: generateId(),
+      restaurantId: restaurant.id,
+      clientToken: req.clientOrderId,
+      customerId: generateId(),
+      customerName: req.customer.name,
+      customerPhone: req.customer.phone,
+      deliveryAddress: terms.deliveryAddress,
+      delivery: terms.delivery,
+      deliveryFeePending: terms.deliveryFeePending,
+      manualDeliveryDetails: terms.manualDeliveryDetails ?? null,
+      fulfillment: req.fulfillment,
+      paymentMethod: req.paymentMethod,
+      source: extra.source,
+      whatsappOptIn: extra.whatsappOptIn,
+      whatsappOptInSource: extra.whatsappOptInSource,
+      notes: extra.notes,
+      splitCashCents: req.splitCashCents,
+      cashTenderedCents: req.cashTenderedCents,
+      ...totals,
+      promoCodeId: evaluatedCoupon?.coupon.id ?? null,
+      couponCode: evaluatedCoupon?.coupon.code ?? null,
+      couponGuard: evaluatedCoupon
+        ? {
+            promoCodeId: evaluatedCoupon.coupon.id,
+            maxUses: evaluatedCoupon.coupon.maxUses,
+            customerPhone: req.customer.phone,
+            customerMaxUses: evaluatedCoupon.customerMaxUses,
+          }
+        : null,
+      createdAt: now(),
+      items: priced.items,
+    });
+  } catch (error) {
+    if (error instanceof CouponLimitRaceError && evaluatedCoupon && deps.coupons) {
+      // The use may have been taken by a concurrent resend of this very order: replay it.
+      const raced = await deps.orders.findByToken(restaurant.id, req.clientOrderId);
+      if (raced) return { order: raced, resent: true };
+      const globalUsed = await deps.coupons.countActiveUses(evaluatedCoupon.coupon.id);
+      const reason =
+        evaluatedCoupon.coupon.maxUses !== null && globalUsed >= evaluatedCoupon.coupon.maxUses
+          ? "exhausted"
+          : "customer_limit";
+      throw new CouponRejectedError(reason, {
+        newTotalCents: totalsWithoutDiscount.totalCents,
+        code: evaluatedCoupon.coupon.code,
+      });
+    }
+    throw error;
+  }
 }
 
 export function createPublicOrdersService({
@@ -601,12 +695,57 @@ export function createPublicOrdersService({
   variants,
   addonGroups,
   delivery,
+  coupons,
   hours,
   placesDailyLimit,
   now = () => new Date(),
   generateId = () => crypto.randomUUID(),
 }: PublicOrdersDependencies) {
   return {
+    async validateCoupon(slug: string, req: ValidateCouponRequest): Promise<CouponValidationResponse> {
+      if (checkSlug(slug)) throw new MenuNotFoundError();
+      const restaurant = await restaurants.findBySlug(slug);
+      if (!restaurant) throw new MenuNotFoundError();
+      if (restaurant.pausedAt) throw new CouponRejectedError("not_found");
+      if (!coupons) throw new CouponRejectedError("not_found");
+
+      const [allProducts, allVariants, addonCtx] = await Promise.all([
+        products.list(restaurant.id),
+        variants.listByRestaurant(restaurant.id),
+        loadAddonContext(addonGroups, restaurant.id, restaurant.plan),
+      ]);
+      const variantsByProduct = new Map<string, ProductVariantRow[]>();
+      for (const row of allVariants) {
+        const list = variantsByProduct.get(row.productId) ?? [];
+        list.push(row);
+        variantsByProduct.set(row.productId, list);
+      }
+      const productsById = new Map(allProducts.map((p) => [p.id, p]));
+      const priced = priceItems({
+        items: req.items.map((item) => ({ ...item, notes: null })),
+        productsById,
+        variantsByProduct,
+        addons: addonCtx,
+        generateId,
+      });
+
+      const couponsSvc = createCouponsService({ coupons, now, generateId });
+      const evaluated = await couponsSvc.evaluateForOrder({
+        accountId: restaurant.accountId,
+        plan: restaurant.plan,
+        restaurantId: restaurant.id,
+        code: req.code,
+        lines: priced.items.map((item) => ({
+          productId: item.productId ?? "",
+          categoryId: item.productId ? (productsById.get(item.productId)?.categoryId ?? null) : null,
+          subtotalCents: item.unitPriceCents * item.quantity,
+        })),
+        subtotalCents: priced.subtotalCents,
+        phone: req.phone,
+      });
+      return couponsSvc.toValidationResponse(evaluated);
+    },
+
     async createOrder(
       slug: string,
       req: CreateOrderRequest,
@@ -661,7 +800,7 @@ export function createPublicOrdersService({
 
       // 6-12. Offered options, prices from the database, delivery terms, minimum, totals and insert.
       const { order, resent } = await writeOrder(
-        { orders, products, variants, addonGroups, delivery },
+        { orders, products, variants, addonGroups, delivery, coupons },
         restaurant,
         storeSettings,
         req,
@@ -693,6 +832,7 @@ export function publicOrdersServiceFor(db: D1Database): PublicOrdersService {
     variants: createVariantsRepository(db),
     addonGroups: createAddonGroupsRepository(db),
     delivery: createDeliveryRepository(db),
+    coupons: createCouponsRepository(db),
     hours: createHoursRepository(db),
     placesDailyLimit: placesDailyLimiterFor(db),
   });
@@ -725,6 +865,7 @@ export function createOwnerOrdersService({
   variants,
   addonGroups,
   delivery,
+  coupons,
   members,
   cash,
   now = () => new Date(),
@@ -803,7 +944,7 @@ export function createOwnerOrdersService({
     member: { memberId: string },
     orderId: string,
     input: EditOrderItemsInput,
-  ): Promise<{ preview: OrderEditPreview; write: ReplaceOrderItemsData }> {
+  ): Promise<{ preview: OrderEditPreview; write: ReplaceOrderItemsData; couponRemovedMinCents: number | null }> {
     const current = await orders.findDetail(restaurantId, orderId);
     if (!current) throw new OrderNotFoundError();
     if (!isOrderEditable(current)) throw new OrderNotEditableError();
@@ -906,8 +1047,80 @@ export function createOwnerOrdersService({
     }
     if (minOrderCents !== null && subtotalCents < minOrderCents) throw new BelowMinimumError();
 
+    // Spec 28a: recalculate existing coupon on edited items. Only eligible products and min order are checked;
+    // expiry, limits and plan are NOT re-checked because the use was already taken.
+    let discountCents = 0;
+    let nextPromoCodeId: string | null = current.promoCodeId ?? null;
+    let nextCouponCode: string | null = current.couponCode ?? null;
+    let couponRemoved: OrderEditCouponRemoved | null = null;
+    let couponRemovedMinCents: number | null = null;
+
+    if (current.promoCodeId && coupons) {
+      const coupon = await coupons.findById(restaurant.accountId, current.promoCodeId);
+      if (coupon) {
+        const displayCode = current.couponCode ?? coupon.code;
+        if (coupon.minOrderCents !== null && subtotalCents < coupon.minOrderCents) {
+          couponRemoved = {
+            code: displayCode,
+            reason: "below_minimum",
+            message: couponRejectMessage("below_minimum", coupon.minOrderCents),
+          };
+          couponRemovedMinCents = coupon.minOrderCents;
+          nextPromoCodeId = null;
+          nextCouponCode = null;
+          discountCents = 0;
+        } else {
+          let targetProductIds: string[] = [];
+          let targetCategoryIds: string[] = [];
+          let productsById = new Map<string, ProductRow>();
+          if (coupon.scope === "items") {
+            const [allTargets, allProds] = await Promise.all([
+              coupons.listTargetsByCoupon(coupon.id),
+              products.list(restaurantId),
+            ]);
+            const localeTargets = allTargets.filter((t) => t.restaurantId === restaurantId);
+            targetProductIds = localeTargets.map((t) => t.productId).filter((id): id is string => id !== null);
+            targetCategoryIds = localeTargets.map((t) => t.categoryId).filter((id): id is string => id !== null);
+            productsById = new Map(allProds.map((p) => [p.id, p]));
+          }
+          const calc = couponDiscount({
+            coupon: {
+              kind: coupon.kind as CouponKind,
+              value: coupon.value,
+              capCents: coupon.capCents,
+              scope: coupon.scope as CouponScope,
+              targetProductIds,
+              targetCategoryIds,
+            },
+            lines: items.map((item) => ({
+              productId: item.productId,
+              categoryId: item.productId ? (productsById.get(item.productId)?.categoryId ?? null) : null,
+              subtotalCents: item.unitPriceCents * item.quantity,
+            })),
+          });
+          if (coupon.scope === "items" && calc.eligibleCents <= 0) {
+            couponRemoved = {
+              code: displayCode,
+              reason: "no_items",
+              message: couponRejectMessage("no_items"),
+            };
+            nextPromoCodeId = null;
+            nextCouponCode = null;
+            discountCents = 0;
+          } else {
+            discountCents = calc.discountCents;
+          }
+        }
+      } else {
+        discountCents = Math.min(current.discountCents, subtotalCents);
+      }
+    } else if (current.discountCents > 0) {
+      discountCents = Math.min(current.discountCents, subtotalCents);
+    }
+
     const totals = orderTotals({
       subtotalCents,
+      discountCents,
       shippingCents,
       tipCents: current.tipCents,
       fulfillment: current.fulfillment,
@@ -983,6 +1196,9 @@ export function createOwnerOrdersService({
       items,
       subtotalCents,
       shippingCents: totals.shippingCents,
+      discountCents: totals.discountCents,
+      promoCodeId: nextPromoCodeId,
+      couponCode: nextCouponCode,
       deliveryFeePending,
       totalCents: totals.totalCents,
       splitCashCents,
@@ -993,6 +1209,9 @@ export function createOwnerOrdersService({
       preview: {
         subtotalCents,
         shippingCents: totals.shippingCents,
+        discountCents: totals.discountCents,
+        couponCode: nextCouponCode,
+        couponRemoved,
         tipCents: totals.tipCents,
         totalCents: totals.totalCents,
         previousTotalCents: current.totalCents,
@@ -1004,10 +1223,53 @@ export function createOwnerOrdersService({
         cashNote,
       },
       write,
+      couponRemovedMinCents,
     };
   }
 
   return {
+    async validateCoupon(restaurantId: string, req: ValidateCouponRequest): Promise<CouponValidationResponse> {
+      const restaurant = await restaurants.findById(restaurantId);
+      if (!restaurant) throw new RestaurantNotFoundError();
+      if (!coupons) throw new CouponRejectedError("not_found");
+
+      const [allProducts, allVariants, addonCtx] = await Promise.all([
+        products.list(restaurant.id),
+        variants.listByRestaurant(restaurant.id),
+        loadAddonContext(addonGroups, restaurant.id, restaurant.plan),
+      ]);
+      const variantsByProduct = new Map<string, ProductVariantRow[]>();
+      for (const row of allVariants) {
+        const list = variantsByProduct.get(row.productId) ?? [];
+        list.push(row);
+        variantsByProduct.set(row.productId, list);
+      }
+      const productsById = new Map(allProducts.map((p) => [p.id, p]));
+      const priced = priceItems({
+        items: req.items.map((item) => ({ ...item, notes: null })),
+        productsById,
+        variantsByProduct,
+        addons: addonCtx,
+        generateId,
+      });
+
+      const couponsSvc = createCouponsService({ coupons, now, generateId });
+      const evaluated = await couponsSvc.evaluateForOrder({
+        accountId: restaurant.accountId,
+        plan: restaurant.plan,
+        restaurantId: restaurant.id,
+        code: req.code,
+        lines: priced.items.map((item) => ({
+          productId: item.productId ?? "",
+          categoryId: item.productId ? (productsById.get(item.productId)?.categoryId ?? null) : null,
+          subtotalCents: item.unitPriceCents * item.quantity,
+        })),
+        subtotalCents: priced.subtotalCents,
+        phone: req.phone,
+      });
+      return couponsSvc.toValidationResponse(evaluated);
+    },
+
     /** Change 22: the totals and cash moves an edit of the products would make, without writing. */
     async previewItems(restaurantId: string, member: { memberId: string }, orderId: string, input: EditOrderItemsInput) {
       return (await computeEdit(restaurantId, member, orderId, input)).preview;
@@ -1015,7 +1277,14 @@ export function createOwnerOrdersService({
 
     /** Change 22: saves the edited products (and adjusts the open cash of a paid split order). */
     async editItems(restaurantId: string, member: { memberId: string }, orderId: string, input: EditOrderItemsInput) {
-      const { preview, write } = await computeEdit(restaurantId, member, orderId, input);
+      const { preview, write, couponRemovedMinCents } = await computeEdit(restaurantId, member, orderId, input);
+      if (preview.couponRemoved && !input.removeCoupon) {
+        throw new CouponNoLongerAppliesError(
+          preview.couponRemoved.code,
+          preview.couponRemoved.reason,
+          couponRemovedMinCents,
+        );
+      }
       if (input.expectedTotalCents !== preview.totalCents) throw new PriceChangedError();
       if (!(await orders.replaceItems(restaurantId, orderId, write))) {
         const fresh = await orders.findDetail(restaurantId, orderId);
@@ -1126,7 +1395,7 @@ export function createOwnerOrdersService({
       const storeSettings = storedSettings ?? DEFAULT_SETTINGS;
 
       const { order, resent } = await writeOrder(
-        { orders, products, variants, addonGroups, delivery },
+        { orders, products, variants, addonGroups, delivery, coupons },
         restaurant,
         storeSettings,
         req,
@@ -1177,6 +1446,7 @@ export function createOwnerOrdersService({
 
       const totals = orderTotals({
         subtotalCents: current.subtotalCents,
+        discountCents: current.discountCents,
         shippingCents: current.shippingCents,
         tipCents: input.paymentMethod === "cash" ? 0 : current.tipCents,
         fulfillment: current.fulfillment,
@@ -1242,6 +1512,7 @@ export function ordersServiceFor(db: D1Database): OwnerOrdersService {
     variants: createVariantsRepository(db),
     addonGroups: createAddonGroupsRepository(db),
     delivery: createDeliveryRepository(db),
+    coupons: createCouponsRepository(db),
     members: createMembersRepository(db),
     cash: createCashRepository(db),
   });

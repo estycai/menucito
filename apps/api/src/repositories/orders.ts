@@ -29,6 +29,7 @@ import {
   customers,
   orderItems,
   orders,
+  promoCodes,
   restaurantMembers,
   restaurants,
   type NewCashMovementRow,
@@ -39,6 +40,13 @@ import { translatingUniqueViolations } from "./errors";
 
 /** D1 caps bound parameters per statement at 100; keep `IN (...)` lists below it. */
 const ITEMS_QUERY_CHUNK = 90;
+
+/** Raised when the atomic D1 batch guard aborts an order insert because a coupon hit its usage cap concurrently. */
+export class CouponLimitRaceError extends Error {
+  constructor() {
+    super("Coupon limit exceeded concurrently");
+  }
+}
 
 /** Geocoded address of a delivery priced by zones, and the zone that priced it. */
 export interface InsertOrderDelivery {
@@ -91,6 +99,16 @@ export interface InsertOrderData {
   cashTenderedCents: number | null;
   subtotalCents: number;
   shippingCents: number;
+  discountCents?: number;
+  promoCodeId?: string | null;
+  couponCode?: string | null;
+  /** Atomic D1 batch guard: aborts insert if global or per-phone coupon usage hit its cap concurrently. */
+  couponGuard?: {
+    promoCodeId: string;
+    maxUses: number | null;
+    customerPhone: string;
+    customerMaxUses: number | null;
+  } | null;
   tipCents: number;
   totalCents: number;
   createdAt: Date;
@@ -132,6 +150,9 @@ export interface ReplaceOrderItemsData {
   items: InsertOrderData["items"];
   subtotalCents: number;
   shippingCents: number;
+  discountCents: number;
+  promoCodeId: string | null;
+  couponCode: string | null;
   deliveryFeePending: boolean;
   totalCents: number;
   splitCashCents: number | null;
@@ -302,6 +323,8 @@ export function createOrdersRepository(d1: D1Database): OrdersRepository {
       subtotalCents: orderRow.subtotalCents,
       shippingCents: orderRow.shippingCents,
       discountCents: orderRow.discountCents,
+      couponCode: orderRow.couponCode,
+      promoCodeId: orderRow.promoCodeId,
       tipCents: orderRow.tipCents,
       totalCents: orderRow.totalCents,
       items: itemRows.map(toOrderItem),
@@ -528,7 +551,34 @@ export function createOrdersRepository(d1: D1Database): OrdersRepository {
   return {
     async insertOrder(data) {
       type BatchStatement = Parameters<typeof db.batch>[0][number];
-      const batchStatements: BatchStatement[] = [
+      const batchStatements: BatchStatement[] = [];
+
+      // Atomic coupon usage guard: aborts the batch via malformed JSON if a concurrent order took the last use.
+      if (data.couponGuard) {
+        const g = data.couponGuard;
+        if (g.maxUses !== null) {
+          batchStatements.push(
+            db
+              .select({
+                guard: sql`json(CASE WHEN (SELECT count(*) FROM orders WHERE promo_code_id = ${g.promoCodeId} AND status != 'cancelled') < ${g.maxUses} THEN '1' ELSE 'coupon_limit_exceeded' END)`,
+              })
+              .from(promoCodes)
+              .where(eq(promoCodes.id, g.promoCodeId)),
+          );
+        }
+        if (g.customerMaxUses !== null) {
+          batchStatements.push(
+            db
+              .select({
+                guard: sql`json(CASE WHEN (SELECT count(*) FROM orders WHERE promo_code_id = ${g.promoCodeId} AND customer_phone = ${g.customerPhone} AND status != 'cancelled') < ${g.customerMaxUses} THEN '1' ELSE 'coupon_customer_limit_exceeded' END)`,
+              })
+              .from(promoCodes)
+              .where(eq(promoCodes.id, g.promoCodeId)),
+          );
+        }
+      }
+
+      batchStatements.push(
         db
           .insert(customers)
           .values({
@@ -583,13 +633,15 @@ export function createOrdersRepository(d1: D1Database): OrdersRepository {
           deliveryFeePending: data.deliveryFeePending ?? false,
           subtotalCents: data.subtotalCents,
           shippingCents: data.shippingCents,
-          discountCents: 0,
+          discountCents: data.discountCents ?? 0,
+          promoCodeId: data.promoCodeId ?? null,
+          couponCode: data.couponCode ?? null,
           tipCents: data.tipCents,
           totalCents: data.totalCents,
           createdAt: data.createdAt,
           updatedAt: data.createdAt,
         }),
-      ];
+      );
 
       for (const item of data.items) {
         batchStatements.push(
@@ -610,9 +662,19 @@ export function createOrdersRepository(d1: D1Database): OrdersRepository {
 
       if (data.delivery) batchStatements.push(...saveCustomerAddress(data, data.delivery));
 
-      await translatingUniqueViolations(() =>
-        db.batch(batchStatements as [BatchStatement, ...BatchStatement[]]),
-      );
+      try {
+        await translatingUniqueViolations(() =>
+          db.batch(batchStatements as [BatchStatement, ...BatchStatement[]]),
+        );
+      } catch (error) {
+        if (data.couponGuard) {
+          const text = `${String(error)} ${error instanceof Error ? String(error.cause ?? "") : ""}`;
+          if (text.includes(EDIT_GUARD_FAILED)) {
+            throw new CouponLimitRaceError();
+          }
+        }
+        throw error;
+      }
 
       const created = await findDetail(data.restaurantId, data.orderId);
       if (!created) throw new Error("Order disappeared right after insert");
@@ -829,6 +891,9 @@ export function createOrdersRepository(d1: D1Database): OrdersRepository {
           .set({
             subtotalCents: data.subtotalCents,
             shippingCents: data.shippingCents,
+            discountCents: data.discountCents,
+            promoCodeId: data.promoCodeId,
+            couponCode: data.couponCode,
             deliveryFeePending: data.deliveryFeePending,
             totalCents: data.totalCents,
             splitCashCents: data.splitCashCents,

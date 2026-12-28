@@ -16,6 +16,9 @@ import { CashHistoryPage } from "@/pages/CashHistoryPage";
 import { CashPage } from "@/pages/CashPage";
 import { CashPrintPage } from "@/pages/CashPrintPage";
 import { CashSessionDetailPage } from "@/pages/CashSessionDetailPage";
+import { CouponDetailPage } from "@/pages/CouponDetailPage";
+import { CouponEditorPage } from "@/pages/CouponEditorPage";
+import { CouponsPage } from "@/pages/CouponsPage";
 import { CouriersPage } from "@/pages/CouriersPage";
 import { CustomersMapPage } from "@/pages/CustomersMapPage";
 import { CustomersPage } from "@/pages/CustomersPage";
@@ -83,6 +86,16 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                 <Route element={<RequirePermission permission="customers.view" />}>
                   <Route path="/clientes" element={<CustomersPage />} />
                   <Route path="/clientes/mapa" element={<CustomersMapPage />} />
+                </Route>
+                </Route>
+<Route element={<RequirePlanFeature feature="coupons" title="Cupones de descuento" description="Creá códigos con porcentaje o monto fijo, límites de usos, vencimiento y alcance por producto o cliente." />}>
+                <Route element={<RequirePermission permission="coupons.view" />}>
+                  <Route path="/cupones" element={<CouponsPage />} />
+                  <Route path="/cupones/:id" element={<CouponDetailPage />} />
+                </Route>
+                <Route element={<RequirePermission permission="coupons.edit" />}>
+                  <Route path="/cupones/nuevo" element={<CouponEditorPage />} />
+                  <Route path="/cupones/:id/editar" element={<CouponEditorPage />} />
                 </Route>
                 </Route>
 <Route element={<RequirePlanFeature feature="cashRegister" title="Cajas y arqueos" description="Abrí y cerrá la caja de cada turno, con el arqueo de efectivo y transferencias." />}>

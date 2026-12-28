@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { addonSelectionSchema } from "./addons";
 import { formatArs } from "./catalog";
+import { normalizeCouponCode, type CouponRejectReason } from "./coupons";
 import {
   FULFILLMENTS,
   ORDER_ADDRESS_MAX_LENGTH,
@@ -178,6 +179,7 @@ export function paymentBreakdown(order: PaymentBreakdownInput): PaymentBreakdown
 export interface OrderTotalsInput {
   subtotalCents: number;
   shippingCents: number;
+  discountCents?: number;
   tipCents?: number;
   fulfillment: Fulfillment;
 }
@@ -185,20 +187,23 @@ export interface OrderTotalsInput {
 export interface OrderTotals {
   subtotalCents: number;
   shippingCents: number;
+  discountCents: number;
   tipCents: number;
   totalCents: number;
 }
 
 export function orderTotals(input: OrderTotalsInput): OrderTotals {
   const subtotal = Math.round(input.subtotalCents);
+  const discount = Math.min(Math.max(0, Math.round(input.discountCents ?? 0)), Math.max(0, subtotal));
   const shipping = input.fulfillment === "delivery" ? Math.max(0, Math.round(input.shippingCents)) : 0;
   // A takeaway order has neither shipping nor courier, so no tip either.
   const tip = input.fulfillment === "delivery" ? Math.max(0, Math.round(input.tipCents ?? 0)) : 0;
   return {
     subtotalCents: subtotal,
     shippingCents: shipping,
+    discountCents: discount,
     tipCents: tip,
-    totalCents: subtotal + shipping + tip,
+    totalCents: subtotal - discount + shipping + tip,
   };
 }
 
@@ -401,6 +406,13 @@ export const createOrderRequestSchema = z
      * schema does not know the mode). `flat` stores ignore it and use `customer.address`.
      */
     delivery: orderDeliverySchema.nullish(),
+    /** Optional discount coupon code (spec 28a). Normalized to uppercase; blank becomes `null`. */
+    couponCode: z
+      .string()
+      .trim()
+      .max(30)
+      .nullish()
+      .transform((value) => (value ? normalizeCouponCode(value) : null)),
   })
   .transform((val, ctx) => {
     const charges = normalizeOrderCharges(val, ctx);
@@ -507,6 +519,13 @@ export const createManualOrderRequestSchema = z
       .min(0, ORDERS_MESSAGES.expectedTotalInvalid),
     tipCents: tipField,
     delivery: orderDeliverySchema.nullish(),
+    /** Optional discount coupon code (spec 28a). Normalized to uppercase; blank becomes `null`. */
+    couponCode: z
+      .string()
+      .trim()
+      .max(30)
+      .nullish()
+      .transform((value) => (value ? normalizeCouponCode(value) : null)),
   })
   .transform((val, ctx) => {
     const charges = normalizeOrderCharges(val, ctx);
@@ -710,6 +729,8 @@ export const editOrderItemsSchema = z.object({
     .min(0, "El envío no puede ser negativo")
     .max(MAX_MONEY_CENTS, "El envío supera el máximo permitido")
     .optional(),
+  /** Confirm removing the order's coupon when the edited items no longer qualify (spec 28a). */
+  removeCoupon: z.boolean().optional().default(false),
 });
 
 export type EditOrderItemsInput = z.infer<typeof editOrderItemsSchema>;
@@ -722,10 +743,19 @@ export interface OrderEditCashChange {
   toCents: number;
 }
 
+export interface OrderEditCouponRemoved {
+  code: string;
+  reason: CouponRejectReason;
+  message: string;
+}
+
 /** What saving the edit would do, without writing. */
 export interface OrderEditPreview {
   subtotalCents: number;
   shippingCents: number;
+  discountCents: number;
+  couponCode: string | null;
+  couponRemoved: OrderEditCouponRemoved | null;
   tipCents: number;
   totalCents: number;
   previousTotalCents: number;
@@ -926,6 +956,10 @@ export interface OrderDetail {
   subtotalCents: number;
   shippingCents: number;
   discountCents: number;
+  /** Snapshot of the applied coupon code (spec 28a); `null` when none. */
+  couponCode: string | null;
+  /** Applied promo code id (owner-side only); `null` when none. */
+  promoCodeId?: string | null;
   /** Courier tip, kept apart from the subtotal and the shipping; `0` when there is none. */
   tipCents: number;
   totalCents: number;
@@ -1045,6 +1079,7 @@ export interface PublicOrder {
   shippingCents: number;
   deliveryFeePending: boolean;
   discountCents: number;
+  couponCode: string | null;
   /** Courier tip of the order; `0` when the diner left none. */
   tipCents: number;
   totalCents: number;
@@ -1071,6 +1106,7 @@ export function toPublicOrder(order: OrderDetail): PublicOrder {
     shippingCents: order.shippingCents,
     deliveryFeePending: order.deliveryFeePending,
     discountCents: order.discountCents,
+    couponCode: order.couponCode,
     tipCents: order.tipCents,
     totalCents: order.totalCents,
   };
@@ -1124,6 +1160,8 @@ export function buildOrderMessage(
     subtotalCents: number;
     shippingCents: number;
     deliveryFeePending?: boolean;
+    discountCents?: number;
+    couponCode?: string | null;
     tipCents?: number;
     totalCents: number;
     fulfillment: Fulfillment;
@@ -1155,6 +1193,10 @@ export function buildOrderMessage(
 
   lines.push("");
   lines.push(`Subtotal: ${formatArs(order.subtotalCents)}`);
+  if (order.discountCents && order.discountCents > 0) {
+    const label = order.couponCode ? `Descuento ${order.couponCode}` : "Descuento";
+    lines.push(`${label}: −${formatArs(order.discountCents)}`);
+  }
   if (order.fulfillment === "delivery") {
     const shippingText = order.deliveryFeePending
       ? "a confirmar"

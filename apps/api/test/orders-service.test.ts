@@ -41,6 +41,7 @@ const request: CreateOrderRequest = {
   cashTenderedCents: null,
   tipCents: 0,
   delivery: null,
+  couponCode: null,
 };
 
 const storedOrder: OrderDetail = {
@@ -63,6 +64,7 @@ const storedOrder: OrderDetail = {
   subtotalCents: 100_000,
   shippingCents: 0,
   discountCents: 0,
+  couponCode: null,
   tipCents: 0,
   totalCents: 100_000,
   items: [],

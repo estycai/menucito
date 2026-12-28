@@ -107,6 +107,8 @@ export interface PublicMenu {
   ordersLimitReached: boolean;
   /** `true` on plans that show "Hecho con Sale Comanda" in the menu footer. */
   poweredByBadge: boolean;
+  /** `true` when the plan includes coupons and the locale has at least one active coupon (never exposes codes). */
+  hasCoupons: boolean;
 }
 
 /** What `GET /api/public/menus/:slug` answers for a paused locale: no menu, only who it is. */

@@ -81,7 +81,7 @@ export function planFeatures(plan: PlanId): string[] {
     return features;
   }
   features.push(localesText(limits.maxLocales), "Locales extra por un adicional", "Usuarios ilimitados");
-  features.push("Variantes y adicionales", "Colores propios en tu menú público", "Reportes de ventas, repartidores y cajas");
+  features.push("Variantes y adicionales", "Cupones de descuento", "Colores propios en tu menú público", "Reportes de ventas, repartidores y cajas");
   return features;
 }
 
@@ -116,6 +116,7 @@ export function planComparison(): ComparisonRow[] {
     row("Repartidores y propinas", (l) => l.couriers),
     row("Clientes y WhatsApp", (l) => l.customers),
     row("Variantes y adicionales", (l) => l.variantsAndAddons),
+    row("Cupones de descuento", (l) => l.coupons),
     row("Colores propios del menú", (l) => l.customColors),
     row("Reportes de ventas", (l) => l.reports),
     row("Sin \"Hecho con Sale Comanda\"", (l) => !l.poweredByBadge),

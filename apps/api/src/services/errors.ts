@@ -1,4 +1,4 @@
-import type { PriceChangeDetail } from "@menucito/shared";
+import { couponRejectMessage, type CouponRejectReason, type PriceChangeDetail } from "@menucito/shared";
 
 /** Base class for business rule violations; routes translate them to HTTP responses by `code`. */
 export abstract class DomainError extends Error {
@@ -482,6 +482,67 @@ export class MpSubscriptionActiveError extends DomainError {
 export class ManualPlanActiveError extends DomainError {
   readonly code = "MANUAL_PLAN_ACTIVE";
   constructor(message: string) {
+    super(message);
+  }
+}
+
+export class CouponNotFoundError extends DomainError {
+  readonly code = "COUPON_NOT_FOUND";
+  constructor(message = "Cupón no encontrado") {
+    super(message);
+  }
+}
+
+export class CouponCodeInUseError extends DomainError {
+  readonly code = "COUPON_CODE_IN_USE";
+  constructor(message = "Ya tenés un cupón con ese código") {
+    super(message);
+  }
+}
+
+export class CouponLockedError extends DomainError {
+  readonly code = "COUPON_LOCKED";
+  constructor(message = "Este cupón ya se usó en un pedido y no se puede cambiar ese campo") {
+    super(message);
+  }
+}
+
+export class CouponInUseError extends DomainError {
+  readonly code = "COUPON_IN_USE";
+  constructor(message = "Este cupón ya tuvo pedidos. Desactivalo en lugar de borrarlo.") {
+    super(message);
+  }
+}
+
+export class CouponRejectedError extends DomainError {
+  readonly code = "COUPON_REJECTED";
+  override readonly details: Readonly<Record<string, unknown>>;
+  constructor(
+    reason: CouponRejectReason,
+    extra?: { minOrderCents?: number | null; newTotalCents?: number; code?: string },
+  ) {
+    super(couponRejectMessage(reason, extra?.minOrderCents));
+    this.details = {
+      reason,
+      ...(extra?.minOrderCents != null ? { minOrderCents: extra.minOrderCents } : {}),
+      ...(extra?.newTotalCents !== undefined ? { newTotalCents: extra.newTotalCents } : {}),
+      ...(extra?.code ? { couponCode: extra.code } : {}),
+    };
+  }
+}
+
+export class CouponNoLongerAppliesError extends DomainError {
+  readonly code = "COUPON_NO_LONGER_APPLIES";
+  override readonly details: { couponCode: string; reason: CouponRejectReason };
+  constructor(couponCode: string, reason: CouponRejectReason, minOrderCents?: number | null) {
+    super(couponRejectMessage(reason, minOrderCents));
+    this.details = { couponCode, reason };
+  }
+}
+
+export class ForbiddenError extends DomainError {
+  readonly code = "FORBIDDEN";
+  constructor(message = "No tenés permiso para hacer esto") {
     super(message);
   }
 }

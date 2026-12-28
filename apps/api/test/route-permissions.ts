@@ -82,6 +82,7 @@ export const OWNER_ROUTES: readonly RouteExpectation[] = [
   route("GET", "/api/orders/places/search", "orders.create"),
   route("GET", "/api/orders/places/:placeId", "orders.create"),
   route("POST", "/api/orders/delivery-quote", "orders.create"),
+  route("POST", "/api/orders/coupon", "orders.create"),
   route("GET", "/api/orders/whatsapp-config", "orders.view"),
   route("GET", "/api/orders/:id", "orders.view"),
   route("GET", "/api/orders/:id/notifications", "orders.view"),
@@ -109,6 +110,15 @@ export const OWNER_ROUTES: readonly RouteExpectation[] = [
   route("POST", "/api/customer-tags", "customers.edit"),
   route("PATCH", "/api/customer-tags/:id", "customers.edit"),
   route("DELETE", "/api/customer-tags/:id", "customers.edit"),
+
+  route("GET", "/api/coupons", "coupons.view"),
+  route("GET", "/api/coupons/options", "coupons.edit"),
+  route("GET", "/api/coupons/customers", "coupons.edit"),
+  route("POST", "/api/coupons", "coupons.edit"),
+  route("GET", "/api/coupons/:id", "coupons.view"),
+  route("GET", "/api/coupons/:id/orders", "coupons.view"),
+  route("PATCH", "/api/coupons/:id", "coupons.edit"),
+  route("DELETE", "/api/coupons/:id", "coupons.edit"),
 
   route("GET", "/api/cash-sessions/current", "cash.view"),
   route("POST", "/api/cash-sessions", "cash.open"),

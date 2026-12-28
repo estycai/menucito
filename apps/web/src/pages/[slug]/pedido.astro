@@ -58,6 +58,7 @@ const menu = result.status === "ok" ? result.menu : null;
           storeName={menu.restaurant.name}
           whatsapp={storeWhatsapp(menu)}
           ordersLimitReached={menu.ordersLimitReached ?? false}
+          hasCoupons={menu.hasCoupons ?? false}
         />
       </main>
     </Layout>

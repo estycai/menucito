@@ -54,6 +54,12 @@ export function OrderConfirmation({ response }: { response: CreateOrderResponse 
           <dt>Productos</dt>
           <dd>{formatArs(order.subtotalCents)}</dd>
         </div>
+        {order.discountCents > 0 && (
+          <div class="order-breakdown-row">
+            <dt>{order.couponCode ? `Descuento (${order.couponCode})` : "Descuento"}</dt>
+            <dd>−{formatArs(order.discountCents)}</dd>
+          </div>
+        )}
         {order.deliveryFeePending ? (
           <div class="order-breakdown-row">
             <dt>Envío</dt>

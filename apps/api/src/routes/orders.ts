@@ -13,6 +13,7 @@ import {
   placeIdSchema,
   placeSearchQuerySchema,
   updateOrderPaymentMethodSchema,
+  validateCouponRequestSchema,
 } from "@menucito/shared";
 import type { AppEnv } from "../env";
 import { requirePermission, requireMember } from "../middleware/require-member";
@@ -78,6 +79,12 @@ export const ordersRoutes = new Hono<AppEnv>()
     const body = await parseJsonBody(c, deliveryQuoteRequestSchema);
     if ("response" in body) return body.response;
     return c.json(await ownerDeliveryServiceFor(c.env.DB).quote(c.get("member").restaurantId, body.data));
+  })
+
+  .post("/coupon", requirePermission("orders.create"), async (c) => {
+    const body = await parseJsonBody(c, validateCouponRequestSchema);
+    if ("response" in body) return body.response;
+    return c.json(await ordersServiceFor(c.env.DB).validateCoupon(c.get("member").restaurantId, body.data));
   })
 
   .post("/", requirePermission("orders.create"), async (c) => {

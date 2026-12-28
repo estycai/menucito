@@ -1773,3 +1773,54 @@ button:disabled {
   color: var(--color-muted);
   margin-bottom: 4px;
 }
+
+/* Coupon of the order (spec 28a). */
+.order-coupon {
+  margin: 12px 0;
+}
+
+.order-coupon-label {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.order-coupon-form {
+  display: flex;
+  gap: 8px;
+}
+
+.field .order-coupon-form input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  text-transform: uppercase;
+}
+
+.field .order-coupon-form input[type="text"]::placeholder {
+  text-transform: none;
+}
+
+.order-coupon-applied {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid #a7f3d0;
+  border-radius: 12px;
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+.order-coupon-code,
+.order-coupon-detail {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.order-coupon-detail {
+  font-size: 13px;
+}
+
+.order-coupon .text-button {
+  flex: none;
+}

@@ -29,6 +29,8 @@ const SUPPORT_EXCLUDED_PERMISSIONS: ReadonlySet<PermissionKey> = new Set<Permiss
   "customers.edit",
   "customers.delete",
   "customers.export",
+  "coupons.edit",
+  "coupons.offer",
   "cash.open",
   "cash.movements",
   "cash.close",

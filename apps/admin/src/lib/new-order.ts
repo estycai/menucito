@@ -91,6 +91,7 @@ export interface ManualOrderBodyInput {
   tipCents: number;
   splitCashCents: number | null;
   cashTenderedCents: number | null;
+  couponCode?: string | null;
 }
 
 /** Body of `POST /api/orders` built from the form and the cart, without anything the API recomputes. */
@@ -103,6 +104,7 @@ export function buildManualOrderBody({
   tipCents,
   splitCashCents,
   cashTenderedCents,
+  couponCode,
 }: ManualOrderBodyInput): CreateManualOrderRequestInput {
   const notes = values.notes.trim();
   const phone = values.customerPhone.trim();
@@ -134,6 +136,7 @@ export function buildManualOrderBody({
     clientOrderId,
     expectedTotalCents: totalCents,
     tipCents,
+    ...(couponCode ? { couponCode } : {}),
     ...(values.fulfillment === "delivery" && delivery
       ? { delivery: { ...delivery, betweenStreets: between || null } }
       : {}),

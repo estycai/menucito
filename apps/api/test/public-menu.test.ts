@@ -123,6 +123,7 @@ describe("GET /api/public/menus/:slug (scenarios 8 and 9)", () => {
       ],
       ordersLimitReached: false,
       poweredByBadge: true,
+      hasCoupons: false,
     } satisfies PublicMenu);
   });
 
@@ -148,6 +149,7 @@ describe("GET /api/public/menus/:slug (scenarios 8 and 9)", () => {
 
     expect([...keys].sort()).toEqual(
       [
+        "hasCoupons",
         "ordersLimitReached",
         "poweredByBadge",
         "whatsapp",

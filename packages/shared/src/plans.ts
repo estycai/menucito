@@ -25,6 +25,8 @@ export interface PlanLimits {
   customColors: boolean;
   /** Whether the Reports section is available. */
   reports: boolean;
+  /** Whether discount coupons are available (spec 28a). */
+  coupons: boolean;
   /** Whether the public menu shows "Hecho con Sale Comanda". */
   poweredByBadge: boolean;
   /** Whether locales beyond `maxLocales` can be added for an extra charge. */
@@ -46,6 +48,7 @@ export const PLAN_LIMITS: Readonly<Record<PlanId, PlanLimits>> = {
     variantsAndAddons: false,
     customColors: false,
     reports: false,
+    coupons: false,
     poweredByBadge: true,
     extraLocales: false,
   },
@@ -61,6 +64,7 @@ export const PLAN_LIMITS: Readonly<Record<PlanId, PlanLimits>> = {
     variantsAndAddons: false,
     customColors: false,
     reports: false,
+    coupons: false,
     poweredByBadge: false,
     extraLocales: false,
   },
@@ -76,6 +80,7 @@ export const PLAN_LIMITS: Readonly<Record<PlanId, PlanLimits>> = {
     variantsAndAddons: true,
     customColors: true,
     reports: true,
+    coupons: true,
     poweredByBadge: false,
     extraLocales: true,
   },
