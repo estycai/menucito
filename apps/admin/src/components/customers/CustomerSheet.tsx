@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 import {
   ADDRESS_LABEL_TEXT,
+  COUPON_STATUS_LABELS,
+  couponUsableByCustomer,
   customerWhatsappUrl,
   formatArs,
   formatCustomerPhone,
@@ -9,15 +12,19 @@ import {
   type AddressLabel,
   type CustomerDetail,
   type CustomerOrderRow,
+  type OfferCouponRecipient,
   type UpdateCustomerInput,
 } from "@menucito/shared";
 import { Notice } from "@/components/AuthLayout";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { OfferDiscountDialog } from "@/components/coupons/OfferDiscountDialog";
+import { SendCouponDialog } from "@/components/coupons/SendCouponDialog";
 import { InfoHint } from "@/components/reports/InfoHint";
 import { TagPicker } from "@/components/customers/TagPicker";
 import { OrderDetailDialog } from "@/components/orders/OrderDetailDialog";
 import { OrderStatusBadge } from "@/components/orders/OrderStatusBadge";
 import { PaymentStatusBadge } from "@/components/orders/PaymentStatusBadge";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
@@ -31,7 +38,8 @@ import {
   useUpdateCustomer,
 } from "@/lib/customers";
 import { useBackdropClose } from "@/lib/backdrop-close";
-import { ApiError } from "@/lib/restaurant";
+import { planHas } from "@/lib/plans";
+import { ApiError, useMyRestaurant } from "@/lib/restaurant";
 import { useScrollLock } from "@/lib/use-scroll-lock";
 import { cn } from "@/lib/utils";
 
@@ -68,10 +76,15 @@ export function CustomerSheet({ customerId, onClose }: { customerId: string; onC
   const [formError, setFormError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [orderId, setOrderId] = useState<string | null>(null);
+  const [offering, setOffering] = useState(false);
+  const [sendRecipients, setSendRecipients] = useState<OfferCouponRecipient[] | null>(null);
   const orders = useCustomerOrders(customerId, page);
+  const { data: restaurant } = useMyRestaurant();
+  const hasCouponsPlan = planHas(restaurant?.account.plan ?? "", "coupons");
   const canEdit = can("customers.edit");
   const canDelete = can("customers.delete");
   const canViewOrders = can("orders.view");
+  const canOffer = can("coupons.offer");
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -145,7 +158,18 @@ export function CustomerSheet({ customerId, onClose }: { customerId: string; onC
                 </a>
               )}
             </div>
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+              {canOffer && !editing && customer && (
+                hasCouponsPlan ? (
+                  <Button type="button" onClick={() => setOffering(true)} className="min-h-10 px-3 text-sm font-bold">
+                    Ofrecer descuento
+                  </Button>
+                ) : (
+                  <Button asChild variant="outline" className="min-h-10 px-3 text-sm font-bold">
+                    <Link to="/plan">Ofrecer descuento · PRO</Link>
+                  </Button>
+                )
+              )}
               {canEdit && !editing && (
                 <Button type="button" variant="outline" onClick={startEditing} className="min-h-10 px-3 text-sm">
                   Editar
@@ -186,6 +210,63 @@ export function CustomerSheet({ customerId, onClose }: { customerId: string; onC
           ) : (
             <>
               <CustomerIndicators customer={customer} />
+
+              {customer.coupons && customer.coupons.length > 0 && (
+                <section className="flex flex-col gap-2 rounded-2xl border border-line bg-white p-4">
+                  <h3 className="m-0 text-sm font-extrabold">Cupones vinculados</h3>
+                  <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
+                    {customer.coupons.map((c) => (
+                      <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Link to={`/cupones/${c.id}`} className="font-mono font-bold text-link hover:underline">
+                            {c.code}
+                          </Link>
+                          <span className="text-ink">{c.summary}</span>
+                          <Badge tone={c.status === "active" ? "success" : "subtle"}>
+                            {COUPON_STATUS_LABELS[c.status]}
+                          </Badge>
+                          {c.whatsappOpenedAt && (
+                            <span className="text-xs text-muted">
+                              WhatsApp abierto el {localDateKey(c.whatsappOpenedAt).slice(8, 10)}/
+                              {localDateKey(c.whatsappOpenedAt).slice(5, 7)}
+                            </span>
+                          )}
+                        </div>
+                        {canOffer && hasCouponsPlan && couponUsableByCustomer(c) && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="min-h-9 px-3 text-xs font-bold"
+                            onClick={() =>
+                              setSendRecipients([
+                                {
+                                  customerId: customer.id,
+                                  name: customer.name,
+                                  phone: customer.phone,
+                                  whatsappOptOut: customer.whatsappOptOut,
+                                  whatsappOptInAt: customer.whatsappOptInAt,
+                                  couponId: c.id,
+                                  code: c.code,
+                                  kind: c.kind,
+                                  value: c.value,
+                                  capCents: c.capCents,
+                                  scope: c.scope,
+                                  summary: c.summary,
+                                  endsAt: c.endsAt,
+                                  whatsappOpenedAt: c.whatsappOpenedAt,
+                                  extraUsesAdded: 0,
+                                },
+                              ])
+                            }
+                          >
+                            Enviar por WhatsApp
+                          </Button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
 
               <div role="tablist" aria-label="Ficha del cliente" className="flex gap-2">
                 <Tab active={tab === "orders"} onClick={() => setTab("orders")}>
@@ -287,6 +368,21 @@ export function CustomerSheet({ customerId, onClose }: { customerId: string; onC
       </dialog>
 
       {orderId && <OrderDetailDialog orderId={orderId} onClose={() => setOrderId(null)} />}
+
+      {offering && customer && (
+        <OfferDiscountDialog
+          customers={[{ id: customer.id, name: customer.name }]}
+          onClose={() => setOffering(false)}
+          onOffered={(recipients) => {
+            setOffering(false);
+            setSendRecipients(recipients);
+          }}
+        />
+      )}
+
+      {sendRecipients && (
+        <SendCouponDialog recipients={sendRecipients} onClose={() => setSendRecipients(null)} />
+      )}
 
       {confirmDelete && customer && (
         <ConfirmDialog

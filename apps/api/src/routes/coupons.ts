@@ -2,8 +2,12 @@ import { Hono } from "hono";
 import {
   couponCustomersQuerySchema,
   couponListQuerySchema,
+  couponMessageSchema,
   couponOrdersQuerySchema,
   createCouponSchema,
+  markCouponOpenedSchema,
+  offerCouponSchema,
+  specialCouponsSchema,
   updateCouponSchema,
 } from "@menucito/shared";
 import type { AppEnv } from "../env";
@@ -17,7 +21,7 @@ import { domainErrorHandler, parseJsonBody, parseQuery } from "./http";
 export const couponsRoutes = new Hono<AppEnv>()
   .use("*", requireSession, requireMember, requirePlanFeature("coupons"))
 
-  // Declared before /:id so "options" and "customers" are never read as a coupon id.
+  // Declared before /:id so literal segments are never read as a coupon id.
   .get("/options", requirePermission("coupons.edit"), async (c) => {
     return c.json(await couponsServiceFor(c.env.DB).options(c.get("member")));
   })
@@ -32,6 +36,22 @@ export const couponsRoutes = new Hono<AppEnv>()
         query.data.restaurantIds,
       ),
     );
+  })
+
+  .get("/message", requirePermission("coupons.view"), async (c) => {
+    return c.json(await couponsServiceFor(c.env.DB).getMessage(c.get("member")));
+  })
+
+  .put("/message", requirePermission("coupons.edit"), async (c) => {
+    const body = await parseJsonBody(c, couponMessageSchema);
+    if ("response" in body) return body.response;
+    return c.json(await couponsServiceFor(c.env.DB).setMessage(c.get("member"), body.data));
+  })
+
+  .post("/special", requirePermission("coupons.edit"), async (c) => {
+    const body = await parseJsonBody(c, specialCouponsSchema);
+    if ("response" in body) return body.response;
+    return c.json(await couponsServiceFor(c.env.DB).createSpecial(c.get("member"), body.data), 201);
   })
 
   .get("/", requirePermission("coupons.view"), async (c) => {
@@ -56,6 +76,18 @@ export const couponsRoutes = new Hono<AppEnv>()
     return c.json(
       await couponsServiceFor(c.env.DB).orders(c.get("member"), c.req.param("id"), query.data.page),
     );
+  })
+
+  .post("/:id/links", requirePermission("coupons.offer"), async (c) => {
+    const body = await parseJsonBody(c, offerCouponSchema);
+    if ("response" in body) return body.response;
+    return c.json(await couponsServiceFor(c.env.DB).offerLinks(c.get("member"), c.req.param("id"), body.data));
+  })
+
+  .post("/:id/links/opened", requirePermission("coupons.offer"), async (c) => {
+    const body = await parseJsonBody(c, markCouponOpenedSchema);
+    if ("response" in body) return body.response;
+    return c.json(await couponsServiceFor(c.env.DB).markOpened(c.get("member"), c.req.param("id"), body.data));
   })
 
   .patch("/:id", requirePermission("coupons.edit"), async (c) => {

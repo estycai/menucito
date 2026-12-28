@@ -22,6 +22,8 @@ export const CUSTOMER_DETAIL_KEY = (id: string) => [...CUSTOMERS_KEY, "detail", 
 
 /** Query names of the Clientes URL (Spanish, like the rest of the admin). */
 export const CUSTOMER_PARAMS = {
+  view: "vista",
+  inactiveDays: "dias",
   q: "q",
   from: "desde",
   to: "hasta",
@@ -32,7 +34,11 @@ export const CUSTOMER_PARAMS = {
   page: "pagina",
 } as const;
 
+export const DEFAULT_INACTIVE_DAYS = 30;
+
 export interface CustomerFilters {
+  view?: "inactive";
+  inactiveDays?: number;
   q?: string;
   from?: string;
   to?: string;
@@ -45,18 +51,34 @@ export interface CustomerFilters {
 
 export const DEFAULT_CUSTOMER_FILTERS: CustomerFilters = { sort: "orders", dir: "desc", page: 1 };
 
+export function defaultSortForCustomerView(view?: "inactive"): { sort: CustomerSortField; dir: CustomerSortDir } {
+  return view === "inactive" ? { sort: "last", dir: "asc" } : { sort: "orders", dir: "desc" };
+}
+
 const text = (search: URLSearchParams, name: string): string | undefined => search.get(name)?.trim() || undefined;
 
 /** Reads the list filters of the URL, ignoring unknown sort values and a page under 1. */
 export function customerFiltersFromSearch(search: URLSearchParams): CustomerFilters {
+  const view = text(search, CUSTOMER_PARAMS.view) === "inactivos" ? ("inactive" as const) : undefined;
+  const rawDays = text(search, CUSTOMER_PARAMS.inactiveDays);
+  const parsedDays = rawDays !== undefined ? Number(rawDays) : DEFAULT_INACTIVE_DAYS;
+  const inactiveDays =
+    view === "inactive"
+      ? Number.isInteger(parsedDays) && parsedDays >= 1 && parsedDays <= 3650
+        ? parsedDays
+        : DEFAULT_INACTIVE_DAYS
+      : undefined;
+  const defaults = defaultSortForCustomerView(view);
   const sort = text(search, CUSTOMER_PARAMS.sort);
   const dir = text(search, CUSTOMER_PARAMS.dir);
   const page = Number(text(search, CUSTOMER_PARAMS.page) ?? "1");
   return {
     ...DEFAULT_CUSTOMER_FILTERS,
+    ...defaults,
+    ...(view ? { view, inactiveDays } : {}),
     q: text(search, CUSTOMER_PARAMS.q),
-    from: text(search, CUSTOMER_PARAMS.from),
-    to: text(search, CUSTOMER_PARAMS.to),
+    from: view === "inactive" ? undefined : text(search, CUSTOMER_PARAMS.from),
+    to: view === "inactive" ? undefined : text(search, CUSTOMER_PARAMS.to),
     product: text(search, CUSTOMER_PARAMS.product),
     tag: text(search, CUSTOMER_PARAMS.tag),
     ...(sort === "orders" || sort === "spent" || sort === "last" || sort === "name" || sort === "since"
@@ -71,32 +93,48 @@ export function customerFiltersFromSearch(search: URLSearchParams): CustomerFilt
 export function searchWithCustomerFilters(search: URLSearchParams, filters: CustomerFilters): URLSearchParams {
   const next = new URLSearchParams(search);
   const set = (param: string, value: string | undefined) => (value ? next.set(param, value) : next.delete(param));
+  const defaults = defaultSortForCustomerView(filters.view);
+  set(CUSTOMER_PARAMS.view, filters.view === "inactive" ? "inactivos" : undefined);
+  set(
+    CUSTOMER_PARAMS.inactiveDays,
+    filters.view === "inactive" ? String(filters.inactiveDays ?? DEFAULT_INACTIVE_DAYS) : undefined,
+  );
   set(CUSTOMER_PARAMS.q, filters.q?.trim());
-  set(CUSTOMER_PARAMS.from, filters.from);
-  set(CUSTOMER_PARAMS.to, filters.to);
+  set(CUSTOMER_PARAMS.from, filters.view === "inactive" ? undefined : filters.from);
+  set(CUSTOMER_PARAMS.to, filters.view === "inactive" ? undefined : filters.to);
   set(CUSTOMER_PARAMS.product, filters.product);
   set(CUSTOMER_PARAMS.tag, filters.tag);
-  set(CUSTOMER_PARAMS.sort, filters.sort === DEFAULT_CUSTOMER_FILTERS.sort ? undefined : filters.sort);
-  set(CUSTOMER_PARAMS.dir, filters.dir === DEFAULT_CUSTOMER_FILTERS.dir ? undefined : filters.dir);
+  set(CUSTOMER_PARAMS.sort, filters.sort === defaults.sort ? undefined : filters.sort);
+  set(CUSTOMER_PARAMS.dir, filters.dir === defaults.dir ? undefined : filters.dir);
   set(CUSTOMER_PARAMS.page, filters.page > 1 ? String(filters.page) : undefined);
   return next;
 }
 
 /** How many filters besides the search and the order are set, for the "Filtros (n)" button. */
 export function activeCustomerFilterCount(filters: CustomerFilters): number {
-  return [filters.from, filters.to, filters.product, filters.tag].filter(Boolean).length;
+  const fields =
+    filters.view === "inactive"
+      ? [filters.product, filters.tag]
+      : [filters.from, filters.to, filters.product, filters.tag];
+  return fields.filter(Boolean).length;
 }
 
 /** The API query string of a page (the page is used by the list, not the CSV). The API uses English names. */
 export function customerQueryString(filters: CustomerFilters, withPage = true): string {
   const params = new URLSearchParams();
+  const defaults = defaultSortForCustomerView(filters.view);
+  if (filters.view === "inactive" && filters.inactiveDays) {
+    params.set("inactiveDays", String(filters.inactiveDays));
+  }
   if (filters.q) params.set("q", filters.q);
-  if (filters.from) params.set("from", filters.from);
-  if (filters.to) params.set("to", filters.to);
+  if (filters.view !== "inactive") {
+    if (filters.from) params.set("from", filters.from);
+    if (filters.to) params.set("to", filters.to);
+  }
   if (filters.product) params.set("product", filters.product);
   if (filters.tag) params.set("tag", filters.tag);
-  if (filters.sort !== DEFAULT_CUSTOMER_FILTERS.sort) params.set("sort", filters.sort);
-  if (filters.dir !== DEFAULT_CUSTOMER_FILTERS.dir) params.set("dir", filters.dir);
+  if (filters.sort !== defaults.sort) params.set("sort", filters.sort);
+  if (filters.dir !== defaults.dir) params.set("dir", filters.dir);
   if (withPage && filters.page > 1) params.set("page", String(filters.page));
   return params.toString();
 }

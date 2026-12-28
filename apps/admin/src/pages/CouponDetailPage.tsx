@@ -6,14 +6,19 @@ import {
   formatArs,
   formatCustomerPhone,
   formatLocalDateTime,
+  couponUsableByCustomer,
+  localDateKey,
   type CouponStatus,
   type CouponTargetDetail,
+  type OfferCouponRecipient,
 } from "@menucito/shared";
 import { Notice } from "@/components/AuthLayout";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { SendCouponDialog } from "@/components/coupons/SendCouponDialog";
 import { QueryError } from "@/components/QueryError";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { formatCouponDates, useCouponDetail, useCouponOrders, useDeleteCoupon, useUpdateCoupon } from "@/lib/coupons";
 import { ApiError, useMyRestaurant } from "@/lib/restaurant";
 import { useDocumentTitle } from "@/lib/use-document-title";
@@ -47,6 +52,9 @@ export function CouponDetailPage() {
   const navigate = useNavigate();
   const [page, setPage] = useState(1);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [sendRecipients, setSendRecipients] = useState<OfferCouponRecipient[] | null>(null);
+  const { can } = useAccess();
+  const canOffer = can("coupons.offer");
 
   const detailQuery = useCouponDetail(id);
   const ordersQuery = useCouponOrders(id, page);
@@ -56,6 +64,21 @@ export function CouponDetailPage() {
   const coupon = detailQuery.data;
   const { data: me } = useMyRestaurant();
   const multiLocale = (me?.locales ?? []).length > 1;
+  // The message links to the active locale, so the coupon must be valid there and still have a use for the customer.
+  const validHere = Boolean(coupon && me && (coupon.allLocales || coupon.locales.some((l) => l.id === me.id)));
+  const sendable =
+    coupon && validHere
+      ? (coupon.linkedCustomers ?? []).filter(
+          (c) =>
+            c.customerId &&
+            couponUsableByCustomer({
+              status: coupon.status,
+              maxUsesPerCustomer: coupon.maxUsesPerCustomer,
+              extraUses: c.extraUses,
+              usedCount: c.usedCount,
+            }),
+        )
+      : [];
   useDocumentTitle(coupon ? `Cupón ${coupon.code}` : "Detalle del cupón");
 
   async function handleToggleActive() {
@@ -245,9 +268,41 @@ export function CouponDetailPage() {
         </section>
 
         <section className="flex flex-col gap-2 rounded-2xl border border-line bg-white p-5 text-sm">
-          <h2 className="m-0 font-display text-base font-extrabold">
-            Clientes vinculados ({coupon.linkedCustomersCount})
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="m-0 font-display text-base font-extrabold">
+              Clientes vinculados ({coupon.linkedCustomersCount})
+            </h2>
+            {canOffer &&
+              sendable.length > 0 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-9 px-3 text-xs font-bold"
+                  onClick={() => {
+                    const list: OfferCouponRecipient[] = sendable.map((c) => ({
+                        customerId: c.customerId!,
+                        name: c.name ?? formatCustomerPhone(c.phone),
+                        phone: c.phone,
+                        whatsappOptOut: Boolean(c.whatsappOptOut),
+                        whatsappOptInAt: c.whatsappOptInAt ?? null,
+                        couponId: coupon.id,
+                        code: coupon.code,
+                        kind: coupon.kind,
+                        value: coupon.value,
+                        capCents: coupon.capCents,
+                        scope: coupon.scope,
+                        summary: coupon.summary,
+                        endsAt: coupon.endsAt,
+                        whatsappOpenedAt: c.whatsappOpenedAt,
+                        extraUsesAdded: 0,
+                      }));
+                    setSendRecipients(list);
+                  }}
+                >
+                  Enviar por WhatsApp
+                </Button>
+              )}
+          </div>
           {coupon.linkedCustomers === null ? (
             <p className="m-0 text-muted">
               {coupon.linkedCustomersCount} clientes vinculados (necesitás permiso de Clientes para ver sus nombres).
@@ -267,6 +322,9 @@ export function CouponDetailPage() {
                     <div className="text-xs text-muted">
                       {formatCustomerPhone(c.phone)}
                       {c.locales.length > 0 ? ` · ${c.locales.join(", ")}` : ""}
+                      {c.whatsappOpenedAt
+                        ? ` · WhatsApp abierto el ${localDateKey(c.whatsappOpenedAt).slice(8, 10)}/${localDateKey(c.whatsappOpenedAt).slice(5, 7)}`
+                        : ""}
                     </div>
                   </div>
                   <span className="text-xs font-bold text-muted">
@@ -355,6 +413,10 @@ export function CouponDetailPage() {
           </>
         )}
       </section>
+
+      {sendRecipients && (
+        <SendCouponDialog recipients={sendRecipients} onClose={() => setSendRecipients(null)} />
+      )}
 
       {confirmDelete && (
         <ConfirmDialog

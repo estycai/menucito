@@ -225,6 +225,13 @@
       "when": 1798479580407,
       "tag": "0031_coupons",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1798481317712,
+      "tag": "0032_coupon_offers",
+      "breakpoints": true
     }
   ]
 }

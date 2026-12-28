@@ -24,6 +24,8 @@ export interface CustomerFilter {
   fromMs?: number;
   /** Exclusive. */
   toMs?: number;
+  /** Exclusive upper bound on last non-cancelled order timestamp (spec 28b). */
+  inactiveCutoffMs?: number;
   productId?: string;
   tagId?: string;
   sort: CustomerSortField;
@@ -188,6 +190,14 @@ export function createCustomersRepository(d1: D1Database): CustomersRepository {
         "EXISTS (SELECT 1 FROM customer_tag_links l WHERE l.customer_id = c.id AND l.restaurant_id = c.restaurant_id AND l.tag_id = ?)",
       );
       params.push(filter.tagId);
+    }
+
+    if (filter.inactiveCutoffMs !== undefined) {
+      // Customers whose latest non-cancelled order is before cutoffMs (NULL -> excluded).
+      clauses.push(
+        "(SELECT MAX(o.created_at) FROM orders o WHERE o.restaurant_id = c.restaurant_id AND o.customer_id = c.id AND o.status <> 'cancelled') < ?",
+      );
+      params.push(filter.inactiveCutoffMs);
     }
 
     return { sql: clauses.join(" AND "), params };

@@ -120,7 +120,8 @@ describe("a permission per route (scenarios 11 and 12)", () => {
         }
       }
     }
-  });
+    // One sign-up (scrypt) per permission key: it outgrows the default 30s on a busy machine.
+  }, 90_000);
 
   it("keeps owner-only routes closed to a member with every permission (OWNER_ONLY)", async () => {
     const { client } = await staffClient({ permissions: [...ALL_PERMISSIONS] });

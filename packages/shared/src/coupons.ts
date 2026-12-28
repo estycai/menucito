@@ -40,6 +40,35 @@ export const COUPON_CODE_MAX_LENGTH = 20;
 export const COUPON_CODE_PATTERN = /^[A-Z0-9-]+$/;
 export const COUPON_PAGE_SIZE = 20;
 export const COUPON_ORDERS_PAGE_SIZE = 20;
+export const COUPON_OFFER_MAX_CUSTOMERS = 50;
+export const COUPON_MESSAGE_MAX_LENGTH = 1000;
+
+export const COUPON_MESSAGE_VARIABLES = [
+  "nombre",
+  "local",
+  "descuento",
+  "codigo",
+  "vencimiento",
+  "link",
+] as const;
+export type CouponMessageVariable = (typeof COUPON_MESSAGE_VARIABLES)[number];
+export const COUPON_MESSAGE_REQUIRED_VARIABLES: readonly CouponMessageVariable[] = ["codigo", "link"];
+
+export const DEFAULT_COUPON_MESSAGE = [
+  "¡Hola {nombre}! Hace un tiempo que no te vemos por {local}.",
+  "",
+  "Te regalamos {descuento} con el código {codigo}, válido hasta el {vencimiento}.",
+  "",
+  "Pedí acá: {link}",
+].join("\n");
+
+const DEFAULT_COUPON_MESSAGE_NO_EXPIRY = [
+  "¡Hola {nombre}! Hace un tiempo que no te vemos por {local}.",
+  "",
+  "Te regalamos {descuento} con el código {codigo}.",
+  "",
+  "Pedí acá: {link}",
+].join("\n");
 
 const RANDOM_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
@@ -65,6 +94,13 @@ export const COUPON_MESSAGES = {
   statusInvalid: "Estado inválido",
   pageInvalid: "Página inválida",
   updateEmpty: "Enviá al menos un cambio",
+  customersRequired: "Elegí al menos un cliente",
+  customersTooMany: `Podés elegir hasta ${COUPON_OFFER_MAX_CUSTOMERS} clientes por vez`,
+  customerRequired: "Elegí un cliente",
+  endsAtPast: "La fecha de vencimiento ya pasó",
+  messageTooLong: `El mensaje puede tener hasta ${COUPON_MESSAGE_MAX_LENGTH} caracteres`,
+  messageMissingVar: (v: string) => `El mensaje debe incluir {${v}}`,
+  messageUnknownVar: (v: string) => `La variable {${v}} no existe`,
   not_found: "Ese cupón no existe o no está disponible.",
   expired: "Este cupón ya venció.",
   exhausted: "Este cupón se agotó.",
@@ -264,6 +300,77 @@ export function couponSummary(coupon: { kind: CouponKind; value: number; capCent
   return formatArs(coupon.value);
 }
 
+/**
+ * Generates a personal code for a special coupon (spec 28b): first name without accents (up to 8
+ * A-Z letters, falling back to `CLIENTE`) + `-` + 4 non-ambiguous random characters.
+ */
+export function specialCouponCode(name: string, random: () => number = Math.random): string {
+  const firstWord = name.trim().split(/\s+/)[0] ?? "";
+  const letters = firstWord
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/[^A-Z]/g, "")
+    .slice(0, 8);
+  const prefix = letters || "CLIENTE";
+  let suffix = "";
+  for (let i = 0; i < 4; i++) {
+    const idx = Math.floor(random() * RANDOM_ALPHABET.length) % RANDOM_ALPHABET.length;
+    suffix += RANDOM_ALPHABET[idx]!;
+  }
+  return `${prefix}-${suffix}`;
+}
+
+export interface CouponMessageData {
+  customerName: string;
+  restaurantName: string;
+  kind: CouponKind;
+  value: number;
+  capCents?: number | null;
+  scope: CouponScope;
+  code: string;
+  endsAt: string | null;
+  link: string;
+}
+
+function formatCouponDateAr(dateKey: string): string {
+  const [y, m, d] = dateKey.split("-");
+  return `${d}/${m}/${y}`;
+}
+
+function formatCouponDiscountPhrase(data: Pick<CouponMessageData, "kind" | "value" | "capCents" | "scope">): string {
+  const base =
+    data.kind === "percent"
+      ? `${data.value}% de descuento${data.capCents != null ? ` (hasta ${formatArs(data.capCents)})` : ""}`
+      : `${formatArs(data.value)} de descuento`;
+  return data.scope === "items" ? `${base} en productos seleccionados` : base;
+}
+
+/**
+ * Renders the WhatsApp offer message for a customer (spec 28b). Empty/null `template` uses the
+ * default message, which omits `, válido hasta el {vencimiento}` when the coupon does not expire.
+ */
+export function renderCouponMessage(template: string | null | undefined, data: CouponMessageData): string {
+  const trimmed = template?.trim() ?? "";
+  const source = trimmed
+    ? trimmed
+    : data.endsAt
+      ? DEFAULT_COUPON_MESSAGE
+      : DEFAULT_COUPON_MESSAGE_NO_EXPIRY;
+  const firstName = data.customerName.trim().split(/\s+/)[0] || "cliente";
+  const values: Record<CouponMessageVariable, string> = {
+    nombre: firstName,
+    local: data.restaurantName,
+    descuento: formatCouponDiscountPhrase(data),
+    codigo: data.code,
+    vencimiento: data.endsAt ? formatCouponDateAr(data.endsAt) : "sin vencimiento",
+    link: data.link,
+  };
+  return source.replace(/\{([a-z]+)\}/g, (match, key: string) =>
+    key in values ? values[key as CouponMessageVariable] : match,
+  );
+}
+
 // ---------------------------------------------------------------------------------------------
 // Schemas
 // ---------------------------------------------------------------------------------------------
@@ -434,6 +541,8 @@ export const couponListQuerySchema = z.object({
   q: optionalParam(z.string().trim().max(100)),
   status: optionalParam(z.enum(COUPON_STATUSES, COUPON_MESSAGES.statusInvalid)),
   restaurantId: optionalParam(z.string().min(1)),
+  /** `offer` puts the coupons that can be offered first (spec 28b); newest first otherwise. */
+  sort: optionalParam(z.enum(["offer"])),
   page: optionalParam(
     z.coerce.number(COUPON_MESSAGES.pageInvalid).int(COUPON_MESSAGES.pageInvalid).positive(COUPON_MESSAGES.pageInvalid),
   ).transform((p) => p ?? 1),
@@ -484,6 +593,73 @@ export const validateCouponRequestSchema = z.object({
 
 export type ValidateCouponRequest = z.infer<typeof validateCouponRequestSchema>;
 export type ValidateCouponRequestInput = z.input<typeof validateCouponRequestSchema>;
+
+// Spec 28b: offering coupons to customers & WhatsApp message template
+const offerCustomerIdsSchema = z
+  .array(z.string().min(1))
+  .min(1, COUPON_MESSAGES.customersRequired)
+  .max(COUPON_OFFER_MAX_CUSTOMERS, COUPON_MESSAGES.customersTooMany)
+  .transform((ids) => [...new Set(ids)]);
+
+export const offerCouponSchema = z.object({
+  customerIds: offerCustomerIdsSchema,
+});
+export type OfferCouponInput = z.infer<typeof offerCouponSchema>;
+
+export const specialCouponsSchema = z
+  .object({
+    customerIds: offerCustomerIdsSchema,
+    kind: z.enum(COUPON_KINDS, COUPON_MESSAGES.kindInvalid),
+    value: z.number().int(),
+    endsAt: optionalDateKey,
+  })
+  .superRefine((val, ctx) => {
+    if (val.kind === "percent") {
+      if (val.value < 1 || val.value > 100) {
+        ctx.addIssue({ code: "custom", path: ["value"], message: COUPON_MESSAGES.percentInvalid });
+      }
+    } else if (val.value < 1 || val.value > MAX_MONEY_CENTS) {
+      ctx.addIssue({ code: "custom", path: ["value"], message: COUPON_MESSAGES.fixedInvalid });
+    }
+  });
+export type SpecialCouponsInput = z.infer<typeof specialCouponsSchema>;
+export type SpecialCouponsRequest = z.input<typeof specialCouponsSchema>;
+
+export const markCouponOpenedSchema = z.object({
+  customerId: z.string().min(1, COUPON_MESSAGES.customerRequired),
+});
+export type MarkCouponOpenedInput = z.infer<typeof markCouponOpenedSchema>;
+
+const KNOWN_MESSAGE_VARS = new Set<string>(COUPON_MESSAGE_VARIABLES);
+
+export const couponMessageSchema = z
+  .object({
+    message: z
+      .string()
+      .trim()
+      .max(COUPON_MESSAGE_MAX_LENGTH, COUPON_MESSAGES.messageTooLong)
+      .nullable()
+      // The factory text is stored as null, so it keeps dropping the expiry when a coupon has none.
+      .transform((value) => (value && value !== DEFAULT_COUPON_MESSAGE ? value : null)),
+  })
+  .superRefine((val, ctx) => {
+    if (!val.message) return;
+    const found = new Set<string>();
+    for (const match of val.message.matchAll(/\{([^}]+)\}/g)) {
+      const name = match[1]!;
+      if (!KNOWN_MESSAGE_VARS.has(name)) {
+        ctx.addIssue({ code: "custom", path: ["message"], message: COUPON_MESSAGES.messageUnknownVar(name) });
+        return;
+      }
+      found.add(name);
+    }
+    for (const required of COUPON_MESSAGE_REQUIRED_VARIABLES) {
+      if (!found.has(required)) {
+        ctx.addIssue({ code: "custom", path: ["message"], message: COUPON_MESSAGES.messageMissingVar(required) });
+      }
+    }
+  });
+export type CouponMessageInput = z.infer<typeof couponMessageSchema>;
 
 // ---------------------------------------------------------------------------------------------
 // API response DTOs
@@ -542,6 +718,50 @@ export interface CouponLinkedCustomer {
   extraUses: number;
   usedCount: number;
   linkedAt: number;
+  whatsappOpenedAt: number | null;
+  /** Customer id in the active locale when present (for opening WhatsApp from the coupon detail). */
+  customerId?: string | null;
+  whatsappOptOut?: boolean;
+  whatsappOptInAt?: number | null;
+}
+
+/** Whether this customer can still use the coupon (spec 28b): active or scheduled, with uses left for their phone. */
+export function couponUsableByCustomer(coupon: {
+  status: CouponStatus;
+  maxUsesPerCustomer: number | null;
+  extraUses: number;
+  usedCount: number;
+}): boolean {
+  if (coupon.status !== "active" && coupon.status !== "scheduled") return false;
+  return coupon.maxUsesPerCustomer === null || coupon.usedCount < coupon.maxUsesPerCustomer + coupon.extraUses;
+}
+
+export interface OfferCouponRecipient {
+  customerId: string;
+  name: string;
+  phone: string;
+  whatsappOptOut: boolean;
+  whatsappOptInAt: number | null;
+  couponId: string;
+  code: string;
+  kind: CouponKind;
+  value: number;
+  capCents: number | null;
+  scope: CouponScope;
+  summary: string;
+  endsAt: string | null;
+  whatsappOpenedAt: number | null;
+  extraUsesAdded: number;
+}
+
+export interface OfferCouponResponse {
+  recipients: OfferCouponRecipient[];
+  remainingGlobalUses: number | null;
+}
+
+export interface CouponMessageResponse {
+  message: string | null;
+  defaultMessage: string;
 }
 
 export interface CouponDetail extends CouponListItem {

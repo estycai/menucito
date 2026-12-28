@@ -3,6 +3,7 @@ import {
   customerHistoryQuerySchema,
   customerImportRequestSchema,
   customerListQuerySchema,
+  hasPermission,
   updateCustomerSchema,
 } from "@menucito/shared";
 import type { AppEnv } from "../env";
@@ -41,11 +42,21 @@ export const customersRoutes = new Hono<AppEnv>()
   .get("/", requirePermission("customers.view"), async (c) => {
     const query = parseQuery(c, customerListQuerySchema);
     if ("response" in query) return query.response;
-    return c.json(await customersServiceFor(c.env).list(c.get("member").restaurantId, query.data));
+    const member = c.get("member");
+    return c.json(
+      await customersServiceFor(c.env).list(member.restaurantId, query.data, {
+        canViewCoupons: hasPermission(member, "coupons.view"),
+      }),
+    );
   })
 
   .get("/:id", requirePermission("customers.view"), async (c) => {
-    return c.json(await customersServiceFor(c.env).detail(c.get("member").restaurantId, c.req.param("id")));
+    const member = c.get("member");
+    return c.json(
+      await customersServiceFor(c.env).detail(member.restaurantId, c.req.param("id"), {
+        canViewCoupons: hasPermission(member, "coupons.view"),
+      }),
+    );
   })
 
   .get("/:id/orders", requirePermission("customers.view"), async (c) => {

@@ -2,6 +2,7 @@ import {
   COUPON_MESSAGES,
   COUPON_ORDERS_PAGE_SIZE,
   COUPON_PAGE_SIZE,
+  DEFAULT_COUPON_MESSAGE,
   MAX_MONEY_CENTS,
   couponDiscount,
   couponStatus,
@@ -10,6 +11,7 @@ import {
   localDateKey,
   normalizeCouponCode,
   planLimitsFor,
+  specialCouponCode,
   type CouponAudience,
   type CouponCustomerOption,
   type CouponDetail,
@@ -18,29 +20,40 @@ import {
   type CouponListQuery,
   type CouponListResponse,
   type CouponLocaleRef,
+  type CouponMessageInput,
+  type CouponMessageResponse,
   type CouponOptionsResponse,
   type CouponOrdersResponse,
   type CouponScope,
   type CouponValidationResponse,
   type CreateCouponInput,
+  type MarkCouponOpenedInput,
+  type OfferCouponInput,
+  type OfferCouponRecipient,
+  type OfferCouponResponse,
   type PermissionKey,
+  type SpecialCouponsInput,
   type UpdateCouponInput,
 } from "@menucito/shared";
 import type { PromoCodeRow } from "../db/schema";
-import { createCouponsRepository, type CouponsRepository } from "../repositories/coupons";
+import { createCouponsRepository, type CouponsRepository, type CreateCouponRowData } from "../repositories/coupons";
 import { UniqueViolationError } from "../repositories/errors";
 import {
   CouponCodeInUseError,
   CouponInUseError,
   CouponLockedError,
   CouponNotFoundError,
+  CouponNotOfferableError,
   CouponRejectedError,
+  CustomerNotFoundError,
+  CustomerOptedOutError,
   ForbiddenError,
   ValidationError,
 } from "./errors";
 
 export interface CouponActor {
   accountId: string;
+  restaurantId: string;
   memberId: string;
   isOwner: boolean;
   allLocales: boolean;
@@ -77,12 +90,14 @@ export interface CouponsServiceDependencies {
   coupons: CouponsRepository;
   now?: () => Date;
   generateId?: () => string;
+  random?: () => number;
 }
 
 export function createCouponsService({
   coupons,
   now = () => new Date(),
   generateId = () => crypto.randomUUID(),
+  random = Math.random,
 }: CouponsServiceDependencies) {
   function canAccessAllLocales(actor: CouponActor): boolean {
     return actor.isOwner || actor.allLocales;
@@ -221,6 +236,16 @@ export function createCouponsService({
         }
         filtered.push(item);
       }
+      if (query.sort === "offer") {
+        // Reusable coupons, then personal one-use ones, then the ones that cannot be offered (stable sort).
+        const rank = (item: CouponListItem) =>
+          item.status !== "active" && item.status !== "scheduled"
+            ? 2
+            : item.audience === "linked" && item.maxUses === 1
+              ? 1
+              : 0;
+        filtered.sort((a, b) => rank(a) - rank(b));
+      }
 
       const total = filtered.length;
       const start = (query.page - 1) * COUPON_PAGE_SIZE;
@@ -251,12 +276,14 @@ export function createCouponsService({
 
       let linkedCustomers: CouponDetail["linkedCustomers"] = null;
       if (canViewCustomers(actor)) {
-        const namesByPhone = await coupons.findCustomerNamesByPhones(
-          memberLocaleIds,
-          links.map((l) => l.phone),
-        );
+        const phones = links.map((l) => l.phone);
+        const [namesByPhone, activeCustomersByPhone] = await Promise.all([
+          coupons.findCustomerNamesByPhones(memberLocaleIds, phones),
+          coupons.findCustomersByPhones(actor.restaurantId, phones),
+        ]);
         linkedCustomers = links.map((l) => {
           const info = namesByPhone.get(l.phone);
+          const activeCust = activeCustomersByPhone.get(l.phone);
           return {
             phone: l.phone,
             name: info?.name ?? null,
@@ -264,6 +291,10 @@ export function createCouponsService({
             extraUses: l.extraUses,
             usedCount: phoneUsage.get(l.phone) ?? 0,
             linkedAt: l.linkedAt.getTime(),
+            whatsappOpenedAt: l.whatsappOpenedAt ? l.whatsappOpenedAt.getTime() : null,
+            customerId: activeCust?.id ?? null,
+            whatsappOptOut: activeCust?.whatsappOptOut ?? false,
+            whatsappOptInAt: activeCust?.whatsappOptInAt ?? null,
           };
         });
       }
@@ -497,8 +528,9 @@ export function createCouponsService({
 
       let replaceCustomerPhones: { phones: string[]; linkedByMemberId: string | null } | undefined;
       const nextAudience = (input.audience ?? row.audience) as CouponAudience;
-      if (nextAudience === "everyone" && input.audience === "everyone") {
-        replaceCustomerPhones = { phones: [], linkedByMemberId: null };
+      if (nextAudience === "everyone") {
+        // An "everyone" coupon keeps the links made by offers (28b): they hold the extra uses.
+        if (row.audience !== "everyone") replaceCustomerPhones = { phones: [], linkedByMemberId: null };
       } else if (input.customerPhones !== undefined) {
         if (!canViewCustomers(actor)) {
           throw new ForbiddenError("Necesitás permiso para ver clientes para vincularlos a un cupón");
@@ -550,6 +582,247 @@ export function createCouponsService({
       const totalOrders = usageMap.get(row.id)?.totalOrdersCount ?? 0;
       if (totalOrders > 0) throw new CouponInUseError();
       await coupons.delete(row.id);
+    },
+
+    /** Links an existing coupon to customers of the active locale, guaranteeing >= 1 available use (spec 28b). */
+    async offerLinks(actor: CouponActor, id: string, input: OfferCouponInput): Promise<OfferCouponResponse> {
+      if (!hasPermission(actor, "coupons.offer") || !canViewCustomers(actor)) {
+        throw new ForbiddenError("No tenés permiso para ofrecer cupones a clientes");
+      }
+      const { row, covered } = await loadAccessibleCoupon(actor, id);
+      const coversActive = row.allLocales || covered.some((l) => l.id === actor.restaurantId);
+      if (!coversActive) {
+        throw new CouponNotOfferableError("Este cupón no vale en este local");
+      }
+
+      const [usageMap, existingLinks, phoneUsage, foundCustomers] = await Promise.all([
+        coupons.usageCountsByCoupon([row.id]),
+        coupons.listCustomerLinks(row.id),
+        coupons.countActiveUsesGroupedByPhone(row.id),
+        coupons.findCustomersByIds(actor.restaurantId, input.customerIds),
+      ]);
+
+      const usedTotal = usageMap.get(row.id)?.usedCount ?? 0;
+      const status = couponStatus(
+        {
+          active: row.active,
+          startsAt: row.startsAt,
+          endsAt: row.endsAt,
+          maxUses: row.maxUses,
+          usedCount: usedTotal,
+        },
+        now(),
+      );
+      if (status !== "active" && status !== "scheduled") {
+        throw new CouponNotOfferableError("Este cupón no se puede ofrecer porque no está activo ni programado");
+      }
+
+      const byId = new Map(foundCustomers.map((c) => [c.id, c]));
+      if (byId.size !== input.customerIds.length) {
+        throw new CustomerNotFoundError();
+      }
+
+      const linkByPhone = new Map(existingLinks.map((l) => [l.phone, l]));
+      const current = now();
+      const kind = row.kind as CouponKind;
+      const scope = row.scope as CouponScope;
+      const summary = couponSummary({ kind, value: row.value, capCents: row.capCents });
+
+      const toUpsert: {
+        phone: string;
+        extraUses: number;
+        linkedAt: Date;
+        linkedByMemberId: string | null;
+      }[] = [];
+      const recipients: OfferCouponRecipient[] = [];
+
+      for (const customerId of input.customerIds) {
+        const customer = byId.get(customerId)!;
+        const existing = linkByPhone.get(customer.phone);
+        const usedByPhone = phoneUsage.get(customer.phone) ?? 0;
+        const prevExtra = existing?.extraUses ?? 0;
+        let nextExtra = prevExtra;
+        if (row.maxUsesPerCustomer !== null) {
+          const remaining = row.maxUsesPerCustomer + prevExtra - usedByPhone;
+          if (remaining < 1) {
+            nextExtra = usedByPhone - row.maxUsesPerCustomer + 1;
+          }
+        }
+        const extraUsesAdded = nextExtra - prevExtra;
+
+        if (!existing) {
+          toUpsert.push({
+            phone: customer.phone,
+            extraUses: nextExtra,
+            linkedAt: current,
+            linkedByMemberId: actor.memberId,
+          });
+        } else if (nextExtra !== prevExtra) {
+          toUpsert.push({
+            phone: customer.phone,
+            extraUses: nextExtra,
+            linkedAt: existing.linkedAt,
+            linkedByMemberId: actor.memberId,
+          });
+        }
+
+        recipients.push({
+          customerId: customer.id,
+          name: customer.name,
+          phone: customer.phone,
+          whatsappOptOut: customer.whatsappOptOut,
+          whatsappOptInAt: customer.whatsappOptInAt,
+          couponId: row.id,
+          code: row.code,
+          kind,
+          value: row.value,
+          capCents: row.capCents,
+          scope,
+          summary,
+          endsAt: row.endsAt,
+          whatsappOpenedAt: existing?.whatsappOpenedAt ? existing.whatsappOpenedAt.getTime() : null,
+          extraUsesAdded,
+        });
+      }
+
+      await coupons.upsertCustomerLinks(row.id, toUpsert);
+
+      return {
+        recipients,
+        remainingGlobalUses: row.maxUses !== null ? Math.max(0, row.maxUses - usedTotal) : null,
+      };
+    },
+
+    /** Creates one personal 1-use coupon per selected customer in an atomic batch (spec 28b). */
+    async createSpecial(actor: CouponActor, input: SpecialCouponsInput): Promise<OfferCouponResponse> {
+      if (
+        !hasPermission(actor, "coupons.edit") ||
+        !hasPermission(actor, "coupons.offer") ||
+        !canViewCustomers(actor)
+      ) {
+        throw new ForbiddenError("No tenés permiso para crear cupones especiales");
+      }
+
+      const [foundCustomers, existingCoupons] = await Promise.all([
+        coupons.findCustomersByIds(actor.restaurantId, input.customerIds),
+        coupons.listByAccount(actor.accountId),
+      ]);
+      const byId = new Map(foundCustomers.map((c) => [c.id, c]));
+      if (byId.size !== input.customerIds.length) {
+        throw new CustomerNotFoundError();
+      }
+
+      if (input.endsAt && input.endsAt < localDateKey(now().getTime())) {
+        throw new ValidationError(COUPON_MESSAGES.endsAtPast);
+      }
+
+      const usedCodes = new Set(existingCoupons.map((c) => c.code.toLowerCase()));
+      const current = now();
+      const summary = couponSummary({ kind: input.kind, value: input.value, capCents: null });
+
+      const batchItems: CreateCouponRowData[] = [];
+      const recipients: OfferCouponRecipient[] = [];
+
+      for (const customerId of input.customerIds) {
+        const customer = byId.get(customerId)!;
+        let code = "";
+        for (let attempt = 0; attempt < 20; attempt++) {
+          const candidate = specialCouponCode(customer.name, random);
+          if (!usedCodes.has(candidate.toLowerCase())) {
+            code = candidate;
+            usedCodes.add(candidate.toLowerCase());
+            break;
+          }
+        }
+        if (!code) throw new CouponCodeInUseError();
+
+        const couponId = generateId();
+        batchItems.push({
+          id: couponId,
+          accountId: actor.accountId,
+          code,
+          kind: input.kind,
+          value: input.value,
+          capCents: null,
+          scope: "all",
+          audience: "linked",
+          allLocales: false,
+          minOrderCents: null,
+          maxUses: 1,
+          maxUsesPerCustomer: 1,
+          startsAt: null,
+          endsAt: input.endsAt,
+          active: true,
+          now: current,
+          restaurantIds: [actor.restaurantId],
+          targets: [],
+          customerPhones: [customer.phone],
+          linkedByMemberId: actor.memberId,
+        });
+
+        recipients.push({
+          customerId: customer.id,
+          name: customer.name,
+          phone: customer.phone,
+          whatsappOptOut: customer.whatsappOptOut,
+          whatsappOptInAt: customer.whatsappOptInAt,
+          couponId,
+          code,
+          kind: input.kind,
+          value: input.value,
+          capCents: null,
+          scope: "all",
+          summary,
+          endsAt: input.endsAt,
+          whatsappOpenedAt: null,
+          extraUsesAdded: 0,
+        });
+      }
+
+      try {
+        await coupons.insertSpecialBatch(batchItems);
+      } catch (error) {
+        if (error instanceof UniqueViolationError) throw new CouponCodeInUseError();
+        throw error;
+      }
+
+      return { recipients, remainingGlobalUses: null };
+    },
+
+    /** Records that WhatsApp was opened for a linked customer on a coupon (spec 28b). */
+    async markOpened(
+      actor: CouponActor,
+      id: string,
+      input: MarkCouponOpenedInput,
+    ): Promise<{ whatsappOpenedAt: number }> {
+      if (!hasPermission(actor, "coupons.offer") || !canViewCustomers(actor)) {
+        throw new ForbiddenError("No tenés permiso para enviar cupones a clientes");
+      }
+      const { row, covered } = await loadAccessibleCoupon(actor, id);
+      if (!row.allLocales && !covered.some((l) => l.id === actor.restaurantId)) {
+        throw new CouponNotOfferableError("Este cupón no vale en este local");
+      }
+      const found = await coupons.findCustomersByIds(actor.restaurantId, [input.customerId]);
+      const customer = found[0];
+      if (!customer) throw new CustomerNotFoundError();
+      if (customer.whatsappOptOut) throw new CustomerOptedOutError();
+
+      const link = await coupons.findCustomerLink(row.id, customer.phone);
+      if (!link) throw new CouponNotFoundError();
+
+      const openedAt = now();
+      await coupons.markWhatsappOpened(row.id, customer.phone, openedAt, actor.memberId);
+      return { whatsappOpenedAt: openedAt.getTime() };
+    },
+
+    async getMessage(actor: CouponActor): Promise<CouponMessageResponse> {
+      const message = await coupons.getCouponMessage(actor.restaurantId);
+      return { message, defaultMessage: DEFAULT_COUPON_MESSAGE };
+    },
+
+    async setMessage(actor: CouponActor, input: CouponMessageInput): Promise<CouponMessageResponse> {
+      await coupons.setCouponMessage(actor.restaurantId, input.message, now());
+      return { message: input.message, defaultMessage: DEFAULT_COUPON_MESSAGE };
     },
 
     /**

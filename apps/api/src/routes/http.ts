@@ -112,6 +112,8 @@ const STATUS_BY_CODE: Readonly<Record<string, ContentfulStatusCode>> = {
   COUPON_IN_USE: 409,
   COUPON_REJECTED: 409,
   COUPON_NO_LONGER_APPLIES: 409,
+  COUPON_NOT_OFFERABLE: 409,
+  CUSTOMER_OPTED_OUT: 409,
 };
 
 export function statusFor(error: DomainError): ContentfulStatusCode {

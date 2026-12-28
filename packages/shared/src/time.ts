@@ -86,3 +86,25 @@ export function formatLocalDateTime(ms: number): string {
 export function localMonthStartMs(ms: number): number {
   return localDayRange(`${localDateKey(ms).slice(0, 7)}-01`)[0];
 }
+
+const DAY_MS = 86_400_000;
+
+function dateKeyToUtcMs(dateKey: string): number {
+  const [y = 0, m = 1, d = 1] = dateKey.split("-").map(Number);
+  return Date.UTC(y, m - 1, d);
+}
+
+/** Whole Argentina calendar days elapsed from `ms` to `now`. */
+export function daysSince(ms: number, now: number | Date = Date.now()): number {
+  const nowMs = typeof now === "number" ? now : now.getTime();
+  return Math.round((dateKeyToUtcMs(localDateKey(nowMs)) - dateKeyToUtcMs(localDateKey(ms))) / DAY_MS);
+}
+
+/** Adds `days` (positive or negative) to a `YYYY-MM-DD` calendar date key. */
+export function addCalendarDays(dateKey: string, days: number): string {
+  const date = new Date(dateKeyToUtcMs(dateKey) + days * DAY_MS);
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(date.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}

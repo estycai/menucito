@@ -3,9 +3,11 @@ import { env } from "cloudflare:workers";
 import type {
   CouponDetail,
   CouponListResponse,
+  CouponMessageResponse,
   CouponOptionsResponse,
   CouponValidationResponse,
   CreateOrderResponse,
+  OfferCouponResponse,
   OrderDetail,
   OrderEditPreview,
   PublicMenu,
@@ -550,5 +552,291 @@ describe("28a · Orders, validation reasons, concurrency, edit & customers", () 
     expect((await owner.client.delete(`/api/customers/${list2.items[0]!.id}`)).status).toBe(204);
     const afterDelete = (await (await owner.client.get(`/api/coupons/${coupon.id}`)).json()) as CouponDetail;
     expect(afterDelete.linkedCustomersCount).toBe(0);
+  });
+});
+
+describe("28b · Offering coupons, special coupons, WhatsApp opened & message template", () => {
+  async function importCustomer(client: Client, name: string, phone: string) {
+    await client.post("/api/customers/import", {
+      rows: [{ row: 1, name, phone, address: "", notes: "", tags: [] }],
+    });
+    const list = (await (await client.get(`/api/customers?q=${encodeURIComponent(name)}`)).json()) as {
+      items: { id: string; name: string; phone: string }[];
+    };
+    return list.items[0]!;
+  }
+
+  it("links existing coupon, grants 1 extra use only when exhausted, allows 1 more order (not 2), and is idempotent", async () => {
+    const owner = await ownerWithRestaurant({ plan: "pro" });
+    const burger = await addProduct(owner.client, "Burger", 1_000_000);
+    const ana = await importCustomer(owner.client, "Ana Pérez", "11 7777-1111");
+
+    const cRes = await owner.client.post("/api/coupons", {
+      code: "VOLVE-10",
+      kind: "percent",
+      value: 10,
+      maxUsesPerCustomer: 1,
+      allLocales: true,
+    });
+    const coupon = (await cRes.json()) as CouponDetail;
+
+    // 1. Link before Ana uses it -> extraUsesAdded = 0
+    const link1Res = await owner.client.post(`/api/coupons/${coupon.id}/links`, { customerIds: [ana.id] });
+    expect(link1Res.status).toBe(200);
+    const link1 = (await link1Res.json()) as OfferCouponResponse;
+    expect(link1.recipients[0]?.extraUsesAdded).toBe(0);
+
+    // Repeating link while she still has 1 use -> still 0 extra
+    const linkRepeat = (await (
+      await owner.client.post(`/api/coupons/${coupon.id}/links`, { customerIds: [ana.id] })
+    ).json()) as OfferCouponResponse;
+    expect(linkRepeat.recipients[0]?.extraUsesAdded).toBe(0);
+
+    // Ana uses the coupon once
+    const pub = new Client();
+    const order1 = await pub.post(
+      `/api/public/menus/${owner.slug}/orders`,
+      publicOrderBody(burger.productId, 900_000, {
+        customer: { name: "Ana Pérez", phone: "11 7777-1111" },
+        couponCode: "VOLVE-10",
+      }),
+    );
+    expect(order1.status).toBe(201);
+
+    // Second order without re-offering fails with customer_limit
+    const blocked = await pub.post(
+      `/api/public/menus/${owner.slug}/orders`,
+      publicOrderBody(burger.productId, 900_000, {
+        customer: { name: "Ana Pérez", phone: "11 7777-1111" },
+        couponCode: "VOLVE-10",
+      }),
+    );
+    expect(blocked.status).toBe(409);
+
+    // 2. Offer again -> grants 1 extra use; repeating immediately grants 0
+    const link2 = (await (
+      await owner.client.post(`/api/coupons/${coupon.id}/links`, { customerIds: [ana.id] })
+    ).json()) as OfferCouponResponse;
+    expect(link2.recipients[0]?.extraUsesAdded).toBe(1);
+
+    const link2Repeat = (await (
+      await owner.client.post(`/api/coupons/${coupon.id}/links`, { customerIds: [ana.id] })
+    ).json()) as OfferCouponResponse;
+    expect(link2Repeat.recipients[0]?.extraUsesAdded).toBe(0);
+
+    // Editing an "everyone" coupon the way the admin form does keeps the extra use
+    const edited = await owner.client.patch(`/api/coupons/${coupon.id}`, { audience: "everyone", maxUses: 50 });
+    expect(edited.status).toBe(200);
+    expect(((await edited.json()) as CouponDetail).linkedCustomers).toMatchObject([{ extraUses: 1 }]);
+
+    // Extra use allows ONE more order, and NOT a third
+    const order2 = await pub.post(
+      `/api/public/menus/${owner.slug}/orders`,
+      publicOrderBody(burger.productId, 900_000, {
+        customer: { name: "Ana Pérez", phone: "11 7777-1111" },
+        couponCode: "VOLVE-10",
+      }),
+    );
+    expect(order2.status).toBe(201);
+
+    const order3 = await pub.post(
+      `/api/public/menus/${owner.slug}/orders`,
+      publicOrderBody(burger.productId, 900_000, {
+        customer: { name: "Ana Pérez", phone: "11 7777-1111" },
+        couponCode: "VOLVE-10",
+      }),
+    );
+    expect(order3.status).toBe(409);
+  });
+
+  it("rejects non-offerable coupons (expired, inactive, other locale) with 409 and foreign customers with 404 without writing", async () => {
+    const owner = await ownerWithRestaurant({ plan: "pro" });
+    const otherOwner = await ownerWithRestaurant({ plan: "pro" });
+    const locale2 = await addSecondLocale(owner.client);
+    const ana = await importCustomer(owner.client, "Ana", "11 7777-2222");
+    const foreignCust = await importCustomer(otherOwner.client, "Ajeno", "11 7777-3333");
+
+    const expired = (await (
+      await owner.client.post("/api/coupons", {
+        code: "VENCIDO",
+        kind: "fixed",
+        value: 100_000,
+        endsAt: "2020-01-01",
+        allLocales: true,
+      })
+    ).json()) as CouponDetail;
+    const expRes = await owner.client.post(`/api/coupons/${expired.id}/links`, { customerIds: [ana.id] });
+    expect(expRes.status).toBe(409);
+    expect(await errorCode(expRes)).toBe("COUPON_NOT_OFFERABLE");
+
+    const otherLocaleCoupon = (await (
+      await owner.client.post("/api/coupons", {
+        code: "SOLO-NORTE",
+        kind: "fixed",
+        value: 100_000,
+        allLocales: false,
+        restaurantIds: [locale2.id],
+      })
+    ).json()) as CouponDetail;
+    const locRes = await owner.client.post(`/api/coupons/${otherLocaleCoupon.id}/links`, { customerIds: [ana.id] });
+    expect(locRes.status).toBe(409);
+    expect(await errorCode(locRes)).toBe("COUPON_NOT_OFFERABLE");
+
+    // Foreign customer -> 404, zero links written
+    const active = (await (
+      await owner.client.post("/api/coupons", {
+        code: "ACTIVO-1",
+        kind: "fixed",
+        value: 100_000,
+        allLocales: true,
+      })
+    ).json()) as CouponDetail;
+    const foreignRes = await owner.client.post(`/api/coupons/${active.id}/links`, {
+      customerIds: [ana.id, foreignCust.id],
+    });
+    expect(foreignRes.status).toBe(404);
+    const detailAfter = (await (await owner.client.get(`/api/coupons/${active.id}`)).json()) as CouponDetail;
+    expect(detailAfter.linkedCustomersCount).toBe(0);
+  });
+
+  it("creates special 1-use coupons atomically (all or nothing) and handles opened + opt-out 409 + message template", async () => {
+    const owner = await ownerWithRestaurant({ plan: "pro" });
+    const martin = await importCustomer(owner.client, "Martín Gómez", "11 8888-1111");
+    const optOut = await importCustomer(owner.client, "No Molestar", "11 8888-2222");
+    await owner.client.patch(`/api/customers/${optOut.id}`, { whatsappOptOut: true });
+
+    // All-or-nothing: invalid customer id -> 404, zero coupons created
+    const failSpecial = await owner.client.post("/api/coupons/special", {
+      customerIds: [martin.id, "non-existent-id"],
+      kind: "percent",
+      value: 15,
+      endsAt: "2099-06-01",
+    });
+    expect(failSpecial.status).toBe(404);
+    const listBefore = (await (await owner.client.get("/api/coupons")).json()) as CouponListResponse;
+    expect(listBefore.total).toBe(0);
+
+    // Valid special batch for 2 customers
+    const okSpecial = await owner.client.post("/api/coupons/special", {
+      customerIds: [martin.id, optOut.id],
+      kind: "percent",
+      value: 15,
+      endsAt: "2099-06-01",
+    });
+    expect(okSpecial.status).toBe(201);
+    const specialData = (await okSpecial.json()) as OfferCouponResponse;
+    expect(specialData.recipients).toHaveLength(2);
+    expect(specialData.recipients[0]!.code).toMatch(/^MARTIN-[A-Z0-9]{4}$/);
+    expect(specialData.recipients[1]!.code).toMatch(/^NO-[A-Z0-9]{4}$/);
+
+    // Mark opened on Martín -> 200
+    const openOk = await owner.client.post(`/api/coupons/${specialData.recipients[0]!.couponId}/links/opened`, {
+      customerId: martin.id,
+    });
+    expect(openOk.status).toBe(200);
+    const openBody = (await openOk.json()) as { whatsappOpenedAt: number };
+    expect(openBody.whatsappOpenedAt).toBeGreaterThan(0);
+
+    // Mark opened on opted-out customer -> 409 CUSTOMER_OPTED_OUT
+    const openBlocked = await owner.client.post(`/api/coupons/${specialData.recipients[1]!.couponId}/links/opened`, {
+      customerId: optOut.id,
+    });
+    expect(openBlocked.status).toBe(409);
+    expect(await errorCode(openBlocked)).toBe("CUSTOMER_OPTED_OUT");
+
+    // Coupon message template GET / PUT
+    const msgDefault = (await (await owner.client.get("/api/coupons/message")).json()) as CouponMessageResponse;
+    expect(msgDefault.message).toBeNull();
+    expect(msgDefault.defaultMessage).toContain("{codigo}");
+
+    const badMsg = await owner.client.put("/api/coupons/message", { message: "Falta el link {codigo}" });
+    expect(badMsg.status).toBe(422);
+
+    // The factory text is not kept as a custom one
+    const factory = await owner.client.put("/api/coupons/message", { message: msgDefault.defaultMessage });
+    expect(((await factory.json()) as CouponMessageResponse).message).toBeNull();
+
+    // Special coupons cannot be born expired
+    const past = await owner.client.post("/api/coupons/special", {
+      customerIds: [martin.id],
+      kind: "percent",
+      value: 15,
+      endsAt: "2020-01-01",
+    });
+    expect(past.status).toBe(422);
+
+    const savedMsg = await owner.client.put("/api/coupons/message", {
+      message: "Hola {nombre}, usá {codigo} en {link}",
+    });
+    expect(savedMsg.status).toBe(200);
+    expect(((await savedMsg.json()) as CouponMessageResponse).message).toBe("Hola {nombre}, usá {codigo} en {link}");
+  });
+
+  it("lists what can be offered first when sorting by offer, and survives simultaneous links", async () => {
+    const owner = await ownerWithRestaurant({ plan: "pro" });
+    const ana = await importCustomer(owner.client, "Ana", "11 8888-4444");
+    const create = async (body: Record<string, unknown>) =>
+      (await (await owner.client.post("/api/coupons", { kind: "percent", value: 10, ...body })).json()) as CouponDetail;
+    const reusable = await create({ code: "REUSABLE" });
+    await owner.client.post("/api/coupons/special", { customerIds: [ana.id], kind: "percent", value: 15 });
+    await create({ code: "VENCIDO", endsAt: "2020-01-01" });
+
+    const list = (await (await owner.client.get("/api/coupons?sort=offer")).json()) as CouponListResponse;
+    expect(list.items.map((item) => item.code.split("-")[0])).toEqual(["REUSABLE", "ANA", "VENCIDO"]);
+
+    const both = await Promise.all(
+      [1, 2].map(() => owner.client.post(`/api/coupons/${reusable.id}/links`, { customerIds: [ana.id] })),
+    );
+    expect(both.map((res) => res.status)).toEqual([200, 200]);
+  });
+
+  it("enforces coupons.offer without coupons.edit and Pro plan gating", async () => {
+    const owner = await ownerWithRestaurant({ plan: "pro" });
+    const ana = await importCustomer(owner.client, "Ana", "11 8888-3333");
+    const coupon = (await (
+      await owner.client.post("/api/coupons", {
+        code: "STAFF-10",
+        kind: "percent",
+        value: 10,
+        allLocales: true,
+      })
+    ).json()) as CouponDetail;
+
+    // Staff with coupons.offer + customers.view (no coupons.edit): can link & open, cannot create special or edit message
+    const offerer = await staffClient({
+      owner,
+      permissions: ["coupons.view", "coupons.offer", "customers.view"],
+    });
+    expect((await offerer.client.post(`/api/coupons/${coupon.id}/links`, { customerIds: [ana.id] })).status).toBe(200);
+    expect(
+      (await offerer.client.post(`/api/coupons/${coupon.id}/links/opened`, { customerId: ana.id })).status,
+    ).toBe(200);
+    expect(
+      (
+        await offerer.client.post("/api/coupons/special", {
+          customerIds: [ana.id],
+          kind: "percent",
+          value: 10,
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (await offerer.client.put("/api/coupons/message", { message: "{codigo} {link}" })).status,
+    ).toBe(403);
+
+    // Staff with coupons.offer WITHOUT customers.view -> 403 FORBIDDEN
+    const noCustomers = await staffClient({
+      owner,
+      permissions: ["coupons.view", "coupons.offer"],
+    });
+    const noCustRes = await noCustomers.client.post(`/api/coupons/${coupon.id}/links`, { customerIds: [ana.id] });
+    expect(noCustRes.status).toBe(403);
+    expect(await errorCode(noCustRes)).toBe("FORBIDDEN");
+
+    // Basic plan -> 403 PLAN_FEATURE
+    const basic = await ownerWithRestaurant({ plan: "basic" });
+    const basicRes = await basic.client.get("/api/coupons/message");
+    expect(basicRes.status).toBe(403);
+    expect(await errorCode(basicRes)).toBe("PLAN_FEATURE");
   });
 });

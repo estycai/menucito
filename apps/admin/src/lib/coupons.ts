@@ -5,26 +5,36 @@ import {
   type CouponDetail,
   type CouponListQuery,
   type CouponListResponse,
+  type CouponMessageResponse,
   type CouponOptionLocale,
   type CouponOptionsResponse,
   type CouponOrdersResponse,
   type CouponValidationResponse,
   type CreateCouponRequest,
+  type OfferCouponResponse,
+  type SpecialCouponsRequest,
   type UpdateCouponRequest,
   type ValidateCouponRequestInput,
 } from "@menucito/shared";
-import { api } from "./restaurant";
+import { CUSTOMERS_KEY } from "./customers";
+import { api, publicMenuUrl } from "./restaurant";
 
 export const COUPONS_KEY = ["coupons"] as const;
 export const COUPON_DETAIL_KEY = (id: string) => [...COUPONS_KEY, "detail", id] as const;
 export const COUPON_ORDERS_KEY = (id: string, page: number) => [...COUPONS_KEY, "orders", id, page] as const;
 export const COUPON_OPTIONS_KEY = [...COUPONS_KEY, "options"] as const;
+export const COUPON_MESSAGE_KEY = [...COUPONS_KEY, "message"] as const;
+
+export function couponMenuLink(slug: string, code: string): string {
+  return `https://${publicMenuUrl(slug)}?cupon=${encodeURIComponent(code)}`;
+}
 
 export function useCoupons(query: Partial<CouponListQuery>) {
   const params = new URLSearchParams();
   if (query.q) params.set("q", query.q);
   if (query.status) params.set("status", query.status);
   if (query.restaurantId) params.set("restaurantId", query.restaurantId);
+  if (query.sort) params.set("sort", query.sort);
   if (query.page && query.page > 1) params.set("page", String(query.page));
   const qs = params.toString();
 
@@ -111,6 +121,85 @@ export function validateManualOrderCoupon(body: ValidateCouponRequestInput): Pro
   return api<CouponValidationResponse>("/api/orders/coupon", {
     method: "POST",
     body: JSON.stringify(body),
+  });
+}
+
+export function useOfferCoupon() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ couponId, customerIds }: { couponId: string; customerIds: string[] }) =>
+      api<OfferCouponResponse>(`/api/coupons/${encodeURIComponent(couponId)}/links`, {
+        method: "POST",
+        body: JSON.stringify({ customerIds }),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: COUPONS_KEY });
+      void queryClient.invalidateQueries({ queryKey: CUSTOMERS_KEY });
+    },
+  });
+}
+
+export function useCreateSpecialCoupons() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SpecialCouponsRequest) =>
+      api<OfferCouponResponse>("/api/coupons/special", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: COUPONS_KEY });
+      void queryClient.invalidateQueries({ queryKey: CUSTOMERS_KEY });
+    },
+  });
+}
+
+export function useMarkCouponOpened() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ couponId, customerId }: { couponId: string; customerId: string }) =>
+      api<{ whatsappOpenedAt: number }>(`/api/coupons/${encodeURIComponent(couponId)}/links/opened`, {
+        method: "POST",
+        body: JSON.stringify({ customerId }),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: COUPONS_KEY });
+      void queryClient.invalidateQueries({ queryKey: CUSTOMERS_KEY });
+    },
+  });
+}
+
+export function useCouponMessage(enabled = true) {
+  return useQuery({
+    queryKey: COUPON_MESSAGE_KEY,
+    queryFn: () => api<CouponMessageResponse>("/api/coupons/message"),
+    enabled,
+  });
+}
+
+export function useUpdateCouponMessage() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (message: string | null) =>
+      api<CouponMessageResponse>("/api/coupons/message", {
+        method: "PUT",
+        body: JSON.stringify({ message }),
+      }),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(COUPON_MESSAGE_KEY, saved);
+    },
+  });
+}
+
+export function usePatchCoupon() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: UpdateCouponRequest }) =>
+      api<CouponDetail>(`/api/coupons/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) }),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(COUPON_DETAIL_KEY(updated.id), updated);
+      void queryClient.invalidateQueries({ queryKey: COUPONS_KEY });
+    },
   });
 }
 

@@ -164,6 +164,8 @@ export const restaurantSettings = sqliteTable("restaurant_settings", {
   lat: real("lat"),
   lng: real("lng"),
   placeId: text("place_id"),
+  // Base WhatsApp message for coupon offers (spec 28b); `NULL` uses `DEFAULT_COUPON_MESSAGE`.
+  couponMessage: text("coupon_message"),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 });
 
@@ -556,6 +558,8 @@ export const promoCodeCustomers = sqliteTable(
     extraUses: integer("extra_uses").notNull().default(0),
     linkedAt: integer("linked_at", { mode: "timestamp_ms" }).notNull(),
     linkedByMemberId: text("linked_by_member_id").references(() => restaurantMembers.id, { onDelete: "set null" }),
+    whatsappOpenedAt: integer("whatsapp_opened_at", { mode: "timestamp_ms" }),
+    whatsappOpenedByMemberId: text("whatsapp_opened_by_member_id").references(() => restaurantMembers.id, { onDelete: "set null" }),
   },
   (t) => [
     primaryKey({ columns: [t.promoCodeId, t.phone] }),

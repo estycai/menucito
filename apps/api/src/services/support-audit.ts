@@ -85,10 +85,14 @@ export const SUPPORT_AUDIT_ROUTES: Readonly<Record<string, SupportAuditSpec>> = 
   "PATCH /api/customer-tags/:id": { action: "customer_tag.update", label: "Editó etiqueta de cliente" },
   "DELETE /api/customer-tags/:id": { action: "customer_tag.delete", label: "Eliminó etiqueta de cliente" },
 
-  // Coupons (spec 28a)
+  // Coupons (specs 28a & 28b)
   "POST /api/coupons": { action: "coupon.create", label: "Creó cupón" },
   "PATCH /api/coupons/:id": { action: "coupon.update", label: "Editó cupón" },
   "DELETE /api/coupons/:id": { action: "coupon.delete", label: "Eliminó cupón" },
+  "PUT /api/coupons/message": { action: "coupon.message.update", label: "Editó mensaje de WhatsApp de cupones" },
+  "POST /api/coupons/special": { action: "coupon.special.create", label: "Creó cupones especiales" },
+  "POST /api/coupons/:id/links": { action: "coupon.links.offer", label: "Ofreció cupón a clientes" },
+  "POST /api/coupons/:id/links/opened": { action: "coupon.links.opened", label: "Abrió WhatsApp para enviar cupón" },
 
   // Cash & deliveries
   "POST /api/cash-sessions": { action: "cash.open", label: "Abrió caja" },

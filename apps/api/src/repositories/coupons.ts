@@ -8,7 +8,10 @@ import type {
   CouponOrderRow,
   CouponScope,
   CouponTargetDetail,
+  CustomerActiveCoupon,
+  CustomerLinkedCoupon,
 } from "@menucito/shared";
+import { couponStatus, couponSummary } from "@menucito/shared";
 import {
   categories,
   customers,
@@ -20,6 +23,7 @@ import {
   promoCodeLocales,
   promoCodeTargets,
   promoCodes,
+  restaurantSettings,
   restaurants,
   type PromoCodeRow,
 } from "../db/schema";
@@ -39,6 +43,16 @@ export interface CouponCustomerLinkRow {
   extraUses: number;
   linkedAt: Date;
   linkedByMemberId: string | null;
+  whatsappOpenedAt: Date | null;
+  whatsappOpenedByMemberId: string | null;
+}
+
+export interface OfferCustomerRow {
+  id: string;
+  name: string;
+  phone: string;
+  whatsappOptOut: boolean;
+  whatsappOptInAt: number | null;
 }
 
 export interface CouponUsageCounts {
@@ -138,6 +152,29 @@ export interface CouponsRepository {
   cleanupOrphanedPhoneLinks(accountId: string, phone: string): Promise<void>;
   /** Moves promo_code_customers links from `oldPhone` to `newPhone` when no locale still has `oldPhone`. */
   migrateOrphanedPhoneLinks(accountId: string, oldPhone: string, newPhone: string): Promise<void>;
+  // Spec 28b: offers, special coupons, WhatsApp opened state & message template
+  findCustomersByIds(restaurantId: string, ids: readonly string[]): Promise<OfferCustomerRow[]>;
+  findCustomersByPhones(restaurantId: string, phones: readonly string[]): Promise<Map<string, OfferCustomerRow>>;
+  upsertCustomerLinks(
+    couponId: string,
+    rows: readonly { phone: string; extraUses: number; linkedAt: Date; linkedByMemberId: string | null }[],
+  ): Promise<void>;
+  insertSpecialBatch(items: readonly CreateCouponRowData[]): Promise<void>;
+  markWhatsappOpened(couponId: string, phone: string, openedAt: Date, memberId: string): Promise<void>;
+  getCouponMessage(restaurantId: string): Promise<string | null>;
+  setCouponMessage(restaurantId: string, message: string | null, updatedAt: Date): Promise<void>;
+  findActiveCouponsByPhones(
+    accountId: string,
+    restaurantId: string,
+    phones: readonly string[],
+    now: Date,
+  ): Promise<Map<string, CustomerActiveCoupon>>;
+  listLinkedCouponsForPhone(
+    accountId: string,
+    restaurantId: string,
+    phone: string,
+    now: Date,
+  ): Promise<CustomerLinkedCoupon[]>;
 }
 
 const CHUNK = 50;
@@ -810,6 +847,292 @@ export function createCouponsRepository(d1: D1Database): CouponsRepository {
       if (statements.length > 0) {
         await db.batch(statements as [BatchStatement, ...BatchStatement[]]);
       }
+    },
+
+    async findCustomersByIds(restaurantId, ids) {
+      const out: OfferCustomerRow[] = [];
+      for (let i = 0; i < ids.length; i += CHUNK) {
+        const chunk = ids.slice(i, i + CHUNK);
+        if (chunk.length === 0) continue;
+        const rows = await db
+          .select({
+            id: customers.id,
+            name: customers.name,
+            phone: customers.phone,
+            whatsappOptOut: customers.whatsappOptOut,
+            whatsappOptInAt: customers.whatsappOptInAt,
+          })
+          .from(customers)
+          .where(and(eq(customers.restaurantId, restaurantId), inArray(customers.id, chunk)))
+          .all();
+        for (const r of rows) {
+          out.push({
+            id: r.id,
+            name: r.name,
+            phone: r.phone,
+            whatsappOptOut: Boolean(r.whatsappOptOut),
+            whatsappOptInAt: r.whatsappOptInAt ? r.whatsappOptInAt.getTime() : null,
+          });
+        }
+      }
+      return out;
+    },
+
+    async findCustomersByPhones(restaurantId, phones) {
+      const map = new Map<string, OfferCustomerRow>();
+      for (let i = 0; i < phones.length; i += CHUNK) {
+        const chunk = phones.slice(i, i + CHUNK);
+        if (chunk.length === 0) continue;
+        const rows = await db
+          .select({
+            id: customers.id,
+            name: customers.name,
+            phone: customers.phone,
+            whatsappOptOut: customers.whatsappOptOut,
+            whatsappOptInAt: customers.whatsappOptInAt,
+          })
+          .from(customers)
+          .where(and(eq(customers.restaurantId, restaurantId), inArray(customers.phone, chunk)))
+          .all();
+        for (const r of rows) {
+          map.set(r.phone, {
+            id: r.id,
+            name: r.name,
+            phone: r.phone,
+            whatsappOptOut: Boolean(r.whatsappOptOut),
+            whatsappOptInAt: r.whatsappOptInAt ? r.whatsappOptInAt.getTime() : null,
+          });
+        }
+      }
+      return map;
+    },
+
+    async upsertCustomerLinks(couponId, rows) {
+      if (rows.length === 0) return;
+      type BatchStatement = Parameters<typeof db.batch>[0][number];
+      const statements: BatchStatement[] = [];
+      for (const row of rows) {
+        // `extraUses` is an absolute value, so two offers at the same time end in the same state.
+        statements.push(
+          db
+            .insert(promoCodeCustomers)
+            .values({ promoCodeId: couponId, ...row })
+            .onConflictDoUpdate({
+              target: [promoCodeCustomers.promoCodeId, promoCodeCustomers.phone],
+              set: { extraUses: row.extraUses },
+            }),
+        );
+      }
+      await db.batch(statements as [BatchStatement, ...BatchStatement[]]);
+    },
+
+    async insertSpecialBatch(items) {
+      if (items.length === 0) return;
+      type BatchStatement = Parameters<typeof db.batch>[0][number];
+      const statements: BatchStatement[] = [];
+      for (const data of items) {
+        statements.push(
+          db.insert(promoCodes).values({
+            id: data.id,
+            accountId: data.accountId,
+            code: data.code,
+            kind: data.kind,
+            value: data.value,
+            capCents: data.capCents,
+            scope: data.scope,
+            audience: data.audience,
+            allLocales: data.allLocales,
+            minOrderCents: data.minOrderCents,
+            maxUses: data.maxUses,
+            maxUsesPerCustomer: data.maxUsesPerCustomer,
+            startsAt: data.startsAt,
+            endsAt: data.endsAt,
+            active: data.active,
+            createdAt: data.now,
+            updatedAt: data.now,
+          }),
+        );
+        for (const restaurantId of data.restaurantIds) {
+          statements.push(db.insert(promoCodeLocales).values({ promoCodeId: data.id, restaurantId }));
+        }
+        for (const phone of data.customerPhones) {
+          statements.push(
+            db.insert(promoCodeCustomers).values({
+              promoCodeId: data.id,
+              phone,
+              extraUses: 0,
+              linkedAt: data.now,
+              linkedByMemberId: data.linkedByMemberId,
+            }),
+          );
+        }
+      }
+      await translatingUniqueViolations(() => db.batch(statements as [BatchStatement, ...BatchStatement[]]));
+    },
+
+    async markWhatsappOpened(couponId, phone, openedAt, memberId) {
+      await db
+        .update(promoCodeCustomers)
+        .set({ whatsappOpenedAt: openedAt, whatsappOpenedByMemberId: memberId })
+        .where(and(eq(promoCodeCustomers.promoCodeId, couponId), eq(promoCodeCustomers.phone, phone)));
+    },
+
+    async getCouponMessage(restaurantId) {
+      const row = await db
+        .select({ couponMessage: restaurantSettings.couponMessage })
+        .from(restaurantSettings)
+        .where(eq(restaurantSettings.restaurantId, restaurantId))
+        .get();
+      return row?.couponMessage ?? null;
+    },
+
+    async setCouponMessage(restaurantId, message, updatedAt) {
+      await db
+        .insert(restaurantSettings)
+        .values({ restaurantId, couponMessage: message, updatedAt })
+        .onConflictDoUpdate({
+          target: restaurantSettings.restaurantId,
+          set: { couponMessage: message, updatedAt },
+        });
+    },
+
+    async findActiveCouponsByPhones(accountId, restaurantId, phones, now) {
+      const result = new Map<string, CustomerActiveCoupon>();
+      if (phones.length === 0) return result;
+      const rows: {
+        phone: string;
+        linkedAt: Date;
+        whatsappOpenedAt: Date | null;
+        coupon: PromoCodeRow;
+      }[] = [];
+      for (let i = 0; i < phones.length; i += CHUNK) {
+        const chunk = phones.slice(i, i + CHUNK);
+        const batch = await db
+          .select({
+            phone: promoCodeCustomers.phone,
+            linkedAt: promoCodeCustomers.linkedAt,
+            whatsappOpenedAt: promoCodeCustomers.whatsappOpenedAt,
+            coupon: promoCodes,
+          })
+          .from(promoCodeCustomers)
+          .innerJoin(promoCodes, eq(promoCodes.id, promoCodeCustomers.promoCodeId))
+          .where(
+            and(
+              eq(promoCodes.accountId, accountId),
+              eq(promoCodes.active, true),
+              inArray(promoCodeCustomers.phone, chunk),
+            ),
+          )
+          .orderBy(desc(promoCodeCustomers.linkedAt))
+          .all();
+        rows.push(...batch);
+      }
+      if (rows.length === 0) return result;
+      const couponIds = [...new Set(rows.map((r) => r.coupon.id))];
+      const [localeIdsMap, usageMap] = await Promise.all([
+        this.listLocaleIdsByCoupon(couponIds),
+        this.usageCountsByCoupon(couponIds),
+      ]);
+      // Sort across chunks by most recent link first.
+      rows.sort((a, b) => b.linkedAt.getTime() - a.linkedAt.getTime());
+      for (const r of rows) {
+        if (result.has(r.phone)) continue;
+        if (!r.coupon.allLocales && !(localeIdsMap.get(r.coupon.id) ?? []).includes(restaurantId)) continue;
+        const usedCount = usageMap.get(r.coupon.id)?.usedCount ?? 0;
+        const status = couponStatus(
+          {
+            active: r.coupon.active,
+            startsAt: r.coupon.startsAt,
+            endsAt: r.coupon.endsAt,
+            maxUses: r.coupon.maxUses,
+            usedCount,
+          },
+          now,
+        );
+        if (status !== "active") continue;
+        result.set(r.phone, {
+          id: r.coupon.id,
+          code: r.coupon.code,
+          summary: couponSummary({
+            kind: r.coupon.kind as CouponKind,
+            value: r.coupon.value,
+            capCents: r.coupon.capCents,
+          }),
+          endsAt: r.coupon.endsAt,
+          whatsappOpenedAt: r.whatsappOpenedAt ? r.whatsappOpenedAt.getTime() : null,
+        });
+      }
+      return result;
+    },
+
+    async listLinkedCouponsForPhone(accountId, restaurantId, phone, now) {
+      const rows = await db
+        .select({
+          extraUses: promoCodeCustomers.extraUses,
+          linkedAt: promoCodeCustomers.linkedAt,
+          whatsappOpenedAt: promoCodeCustomers.whatsappOpenedAt,
+          coupon: promoCodes,
+        })
+        .from(promoCodeCustomers)
+        .innerJoin(promoCodes, eq(promoCodes.id, promoCodeCustomers.promoCodeId))
+        .where(and(eq(promoCodes.accountId, accountId), eq(promoCodeCustomers.phone, phone)))
+        .orderBy(desc(promoCodeCustomers.linkedAt))
+        .all();
+      if (rows.length === 0) return [];
+      const couponIds = rows.map((r) => r.coupon.id);
+      const [localeIdsMap, usageMap] = await Promise.all([
+        this.listLocaleIdsByCoupon(couponIds),
+        this.usageCountsByCoupon(couponIds),
+      ]);
+      const phoneOrders = await db
+        .select({ promoCodeId: orders.promoCodeId, c: count() })
+        .from(orders)
+        .where(
+          and(
+            inArray(orders.promoCodeId, couponIds),
+            eq(orders.customerPhone, phone),
+            ne(orders.status, "cancelled"),
+          ),
+        )
+        .groupBy(orders.promoCodeId)
+        .all();
+      const phoneUsageMap = new Map<string, number>();
+      for (const po of phoneOrders) {
+        if (po.promoCodeId) phoneUsageMap.set(po.promoCodeId, Number(po.c ?? 0));
+      }
+
+      const out: CustomerLinkedCoupon[] = [];
+      for (const r of rows) {
+        if (!r.coupon.allLocales && !(localeIdsMap.get(r.coupon.id) ?? []).includes(restaurantId)) continue;
+        const usedTotal = usageMap.get(r.coupon.id)?.usedCount ?? 0;
+        const kind = r.coupon.kind as CouponKind;
+        out.push({
+          id: r.coupon.id,
+          code: r.coupon.code,
+          kind,
+          value: r.coupon.value,
+          capCents: r.coupon.capCents,
+          scope: r.coupon.scope as CouponScope,
+          summary: couponSummary({ kind, value: r.coupon.value, capCents: r.coupon.capCents }),
+          endsAt: r.coupon.endsAt,
+          status: couponStatus(
+            {
+              active: r.coupon.active,
+              startsAt: r.coupon.startsAt,
+              endsAt: r.coupon.endsAt,
+              maxUses: r.coupon.maxUses,
+              usedCount: usedTotal,
+            },
+            now,
+          ),
+          extraUses: r.extraUses,
+          usedCount: phoneUsageMap.get(r.coupon.id) ?? 0,
+          maxUsesPerCustomer: r.coupon.maxUsesPerCustomer,
+          linkedAt: r.linkedAt.getTime(),
+          whatsappOpenedAt: r.whatsappOpenedAt ? r.whatsappOpenedAt.getTime() : null,
+        });
+      }
+      return out;
     },
   };
 }

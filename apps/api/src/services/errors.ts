@@ -540,6 +540,20 @@ export class CouponNoLongerAppliesError extends DomainError {
   }
 }
 
+export class CouponNotOfferableError extends DomainError {
+  readonly code = "COUPON_NOT_OFFERABLE";
+  constructor(message = "Este cupón no se puede ofrecer en este local") {
+    super(message);
+  }
+}
+
+export class CustomerOptedOutError extends DomainError {
+  readonly code = "CUSTOMER_OPTED_OUT";
+  constructor(message = "Este cliente pidió que no le escriban por WhatsApp") {
+    super(message);
+  }
+}
+
 export class ForbiddenError extends DomainError {
   readonly code = "FORBIDDEN";
   constructor(message = "No tenés permiso para hacer esto") {

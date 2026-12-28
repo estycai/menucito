@@ -6,6 +6,7 @@ import {
   type CouponListItem,
   type CouponStatus,
 } from "@menucito/shared";
+import { CouponMessageDialog } from "@/components/coupons/CouponMessageDialog";
 import { QueryError } from "@/components/QueryError";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -53,6 +54,7 @@ export function CouponsPage() {
   const [status, setStatus] = useState<CouponStatus | "">("");
   const [restaurantId, setRestaurantId] = useState("");
   const [page, setPage] = useState(1);
+  const [messageOpen, setMessageOpen] = useState(false);
   const debouncedQ = useDebouncedValue(search, 250);
 
   const query = useCoupons({
@@ -72,14 +74,24 @@ export function CouponsPage() {
           <h1 className="m-0 font-display text-2xl font-extrabold text-ink">Cupones</h1>
           <p className="m-0 mt-1 text-sm text-muted">Creá códigos de descuento para tus clientes y medí su uso.</p>
         </div>
-        {canCreate && (
-          <Link
-            to="/cupones/nuevo"
-            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-4 text-sm font-bold text-white shadow-xs transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 px-4 text-sm font-bold"
+            onClick={() => setMessageOpen(true)}
           >
-            Nuevo cupón
-          </Link>
-        )}
+            Mensaje de WhatsApp
+          </Button>
+          {canCreate && (
+            <Link
+              to="/cupones/nuevo"
+              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-4 text-sm font-bold text-white shadow-xs transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              Nuevo cupón
+            </Link>
+          )}
+        </div>
       </div>
 
       {/* Filters */}
@@ -251,6 +263,7 @@ export function CouponsPage() {
           )}
         </>
       )}
+      {messageOpen && <CouponMessageDialog onClose={() => setMessageOpen(false)} />}
     </div>
   );
 }

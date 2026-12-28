@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isCalendarDateKey } from "./time";
 import { normalizeArWhatsapp } from "./restaurant";
+import type { CouponKind, CouponScope, CouponStatus } from "./coupons";
 import type { Fulfillment, PaymentMethod } from "./order";
 import type { OrderStatus, PaymentStatus } from "./orders";
 
@@ -14,6 +15,8 @@ export const CUSTOMER_TAG_NAME_MAX_LENGTH = 24;
 export const CUSTOMER_NAME_MAX_LENGTH = 60;
 export const CUSTOMER_NOTES_MAX_LENGTH = 1000;
 export const CUSTOMER_ADDRESS_MAX_LENGTH = 200;
+export const CUSTOMER_INACTIVE_DAYS_MIN = 1;
+export const CUSTOMER_INACTIVE_DAYS_MAX = 3650;
 
 export const CUSTOMER_TAG_COLORS = ["orange", "blue", "green", "purple", "pink", "teal", "amber", "gray"] as const;
 export type CustomerTagColor = (typeof CUSTOMER_TAG_COLORS)[number];
@@ -41,6 +44,7 @@ export const CUSTOMER_MESSAGES = {
   toInvalid: "Fecha hasta inválida",
   rangeInvalid: "Rango de fechas inválido",
   pageInvalid: "Página inválida",
+  inactiveDaysInvalid: `Ingresá una cantidad de días entre ${CUSTOMER_INACTIVE_DAYS_MIN} y ${CUSTOMER_INACTIVE_DAYS_MAX}`,
   phoneInUse: (name: string) => `Ese teléfono ya es de ${name}`,
 } as const;
 
@@ -57,8 +61,15 @@ export const customerListQuerySchema = z
     to: dateKeyParam,
     product: optionalParam(z.string().trim().min(1)),
     tag: optionalParam(z.string().trim().min(1)),
-    sort: optionalParam(z.enum(CUSTOMER_SORT_FIELDS)).transform((value) => value ?? "orders"),
-    dir: optionalParam(z.enum(CUSTOMER_SORT_DIRS)).transform((value) => value ?? "desc"),
+    inactiveDays: optionalParam(
+      z.coerce
+        .number(CUSTOMER_MESSAGES.inactiveDaysInvalid)
+        .int(CUSTOMER_MESSAGES.inactiveDaysInvalid)
+        .min(CUSTOMER_INACTIVE_DAYS_MIN, CUSTOMER_MESSAGES.inactiveDaysInvalid)
+        .max(CUSTOMER_INACTIVE_DAYS_MAX, CUSTOMER_MESSAGES.inactiveDaysInvalid),
+    ),
+    sort: optionalParam(z.enum(CUSTOMER_SORT_FIELDS)),
+    dir: optionalParam(z.enum(CUSTOMER_SORT_DIRS)),
     page: optionalParam(
       z.coerce.number(CUSTOMER_MESSAGES.pageInvalid).int(CUSTOMER_MESSAGES.pageInvalid).positive(CUSTOMER_MESSAGES.pageInvalid),
     ).transform((value) => value ?? 1),
@@ -66,7 +77,12 @@ export const customerListQuerySchema = z
   .refine((value) => !value.from || !value.to || value.from <= value.to, {
     message: CUSTOMER_MESSAGES.rangeInvalid,
     path: ["to"],
-  });
+  })
+  .transform((value) => ({
+    ...value,
+    sort: (value.sort ?? (value.inactiveDays !== undefined ? "last" : "orders")) as CustomerSortField,
+    dir: (value.dir ?? (value.inactiveDays !== undefined ? "asc" : "desc")) as CustomerSortDir,
+  }));
 
 export type CustomerListQuery = z.infer<typeof customerListQuerySchema>;
 
@@ -116,6 +132,31 @@ export interface CustomerTag {
   color: CustomerTagColor;
 }
 
+export interface CustomerActiveCoupon {
+  id: string;
+  code: string;
+  summary: string;
+  endsAt: string | null;
+  whatsappOpenedAt: number | null;
+}
+
+export interface CustomerLinkedCoupon {
+  id: string;
+  code: string;
+  kind: CouponKind;
+  value: number;
+  capCents: number | null;
+  scope: CouponScope;
+  summary: string;
+  endsAt: string | null;
+  status: CouponStatus;
+  extraUses: number;
+  usedCount: number;
+  maxUsesPerCustomer: number | null;
+  linkedAt: number;
+  whatsappOpenedAt: number | null;
+}
+
 export interface CustomerListItem {
   id: string;
   name: string;
@@ -132,6 +173,8 @@ export interface CustomerListItem {
   spentCents: number;
   lastOrderAt: number | null;
   tags: CustomerTag[];
+  /** Latest active coupon linked to this customer valid in this locale (only with `coupons.view` + Pro plan). */
+  activeCoupon?: CustomerActiveCoupon | null;
 }
 
 export interface CustomerList {
@@ -164,6 +207,8 @@ export interface CustomerDetail {
   averageTicketCents: number | null;
   firstOrderAt: number | null;
   lastOrderAt: number | null;
+  /** Linked coupons valid in this locale (only with `coupons.view` + Pro plan; `null` otherwise). */
+  coupons?: CustomerLinkedCoupon[] | null;
 }
 
 export interface CustomerOrderItem {

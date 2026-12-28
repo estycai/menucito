@@ -1,17 +1,24 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_COUPON_MESSAGE,
   couponDiscount,
+  couponMessageSchema,
   couponStatus,
+  couponUsableByCustomer,
   couponSummary,
   createCouponSchema,
   generateCouponCode,
   normalizeCouponCode,
+  renderCouponMessage,
+  specialCouponCode,
   updateCouponSchema,
 } from "./coupons";
+import { customerListQuerySchema } from "./customers";
 import { buildOrderMessage, orderTotals } from "./orders";
 import { planLimitsFor } from "./plans";
 import { ALL_PERMISSIONS } from "./permissions";
 import { SUPPORT_PERMISSIONS } from "./superadmin";
+import { daysSince, localDayRange } from "./time";
 
 describe("couponDiscount", () => {
   it("calculates percent over all lines, rounded down to whole pesos, then applies cap", () => {
@@ -187,5 +194,93 @@ describe("schemas, plans, permissions & orderTotals", () => {
     expect(SUPPORT_PERMISSIONS).toContain("coupons.view");
     expect(SUPPORT_PERMISSIONS).not.toContain("coupons.edit");
     expect(SUPPORT_PERMISSIONS).not.toContain("coupons.offer");
+  });
+
+  it("computes daysSince in Argentina calendar days across day boundaries", () => {
+    const nov28Late = localDayRange("2026-11-28")[1] - 10 * 60_000; // 28/11 23:50 AR
+    const nov29Early = localDayRange("2026-11-29")[0] + 60_000; // 29/11 00:01 AR
+    const dec28Start = localDayRange("2026-12-28")[0]; // 28/12 00:00 AR
+
+    expect(daysSince(nov28Late, dec28Start)).toBe(30);
+    expect(daysSince(nov29Early, dec28Start)).toBe(29);
+    expect(daysSince(dec28Start, dec28Start)).toBe(0);
+  });
+
+  it("generates personal specialCouponCode handling accents, ñ, length cap and no-letter names", () => {
+    const fixed = () => 0;
+    expect(specialCouponCode("Martín Pérez", fixed)).toBe("MARTIN-AAAA");
+    expect(specialCouponCode("Ñoño", fixed)).toBe("NONO-AAAA");
+    expect(specialCouponCode("Maximiliano", fixed)).toBe("MAXIMILI-AAAA");
+    expect(specialCouponCode("12345 !!!", fixed)).toBe("CLIENTE-AAAA");
+    expect(specialCouponCode("   ", fixed)).toBe("CLIENTE-AAAA");
+  });
+
+  it("renders coupon offer messages with default/custom templates and optional expiry", () => {
+    const base = {
+      customerName: "Martín Pérez",
+      restaurantName: "Pizzería Sur",
+      kind: "fixed" as const,
+      value: 200_000,
+      capCents: null,
+      scope: "all" as const,
+      code: "MARTIN-4QX8",
+      endsAt: "2027-01-27",
+      link: "https://salecomanda.com/sur?cupon=MARTIN-4QX8",
+    };
+
+    const withExpiry = renderCouponMessage(null, base);
+    expect(withExpiry).toContain("¡Hola Martín!");
+    expect(withExpiry).toContain("$2.000 de descuento");
+    expect(withExpiry).toContain("válido hasta el 27/01/2027");
+    expect(withExpiry).toContain("https://salecomanda.com/sur?cupon=MARTIN-4QX8");
+
+    const noExpiryDefault = renderCouponMessage(null, { ...base, endsAt: null });
+    expect(noExpiryDefault).not.toContain("válido hasta");
+    expect(noExpiryDefault).toContain("con el código MARTIN-4QX8.");
+
+    const noExpiryCustom = renderCouponMessage("Hola {nombre}, {descuento}: {codigo} ({vencimiento}) {link}", {
+      ...base,
+      customerName: "Ana",
+      kind: "percent",
+      value: 20,
+      scope: "items",
+      endsAt: null,
+    });
+    expect(noExpiryCustom).toBe(
+      "Hola Ana, 20% de descuento en productos seleccionados: MARTIN-4QX8 (sin vencimiento) https://salecomanda.com/sur?cupon=MARTIN-4QX8",
+    );
+  });
+
+  it("validates couponMessageSchema variables and customerListQuerySchema inactiveDays", () => {
+    expect(couponMessageSchema.safeParse({ message: null }).success).toBe(true);
+    expect(couponMessageSchema.safeParse({ message: "" }).success).toBe(true);
+    expect(couponMessageSchema.safeParse({ message: DEFAULT_COUPON_MESSAGE }).success).toBe(true);
+    expect(couponMessageSchema.safeParse({ message: "Solo {codigo}" }).success).toBe(false);
+    expect(couponMessageSchema.safeParse({ message: "Solo {link}" }).success).toBe(false);
+    expect(couponMessageSchema.safeParse({ message: "{codigo} {link} {inventada}" }).success).toBe(false);
+    expect(couponMessageSchema.safeParse({ message: `{codigo} {link} ${"a".repeat(1000)}` }).success).toBe(false);
+
+    const inactive = customerListQuerySchema.safeParse({ inactiveDays: "30" });
+    expect(inactive.success).toBe(true);
+    if (inactive.success) {
+      expect(inactive.data.inactiveDays).toBe(30);
+      expect(inactive.data.sort).toBe("last");
+      expect(inactive.data.dir).toBe("asc");
+    }
+    expect(customerListQuerySchema.safeParse({ inactiveDays: "0" }).success).toBe(false);
+    expect(customerListQuerySchema.safeParse({ inactiveDays: "3651" }).success).toBe(false);
+  });
+});
+
+describe("couponUsableByCustomer", () => {
+  const base = { status: "active" as const, maxUsesPerCustomer: 1, extraUses: 0, usedCount: 0 };
+
+  it("needs an offerable status and a use left for the customer", () => {
+    expect(couponUsableByCustomer(base)).toBe(true);
+    expect(couponUsableByCustomer({ ...base, status: "scheduled" })).toBe(true);
+    expect(couponUsableByCustomer({ ...base, status: "expired" })).toBe(false);
+    expect(couponUsableByCustomer({ ...base, usedCount: 1 })).toBe(false);
+    expect(couponUsableByCustomer({ ...base, usedCount: 1, extraUses: 1 })).toBe(true);
+    expect(couponUsableByCustomer({ ...base, usedCount: 9, maxUsesPerCustomer: null })).toBe(true);
   });
 });

@@ -1,9 +1,11 @@
 import {
+  addCalendarDays,
   formatCustomerPhone,
   formatLocalDateTime,
   localDateKey,
   localDayRange,
   normalizeArWhatsapp,
+  planLimitsFor,
   type CustomerDetail,
   type CustomerImportRequest,
   type CustomerImportResult,
@@ -35,14 +37,20 @@ export interface CustomersDependencies {
   customers: CustomersRepository;
   delivery: ReturnType<typeof createDeliveryRepository>;
   places: Pick<PlacesClient, "geocode">;
-  coupons?: Pick<CouponsRepository, "cleanupOrphanedPhoneLinks" | "migrateOrphanedPhoneLinks">;
+  coupons?: Pick<
+    CouponsRepository,
+    | "cleanupOrphanedPhoneLinks"
+    | "migrateOrphanedPhoneLinks"
+    | "findActiveCouponsByPhones"
+    | "listLinkedCouponsForPhone"
+  >;
   restaurants?: Pick<RestaurantsRepository, "findById">;
   now?: () => Date;
   generateId?: () => string;
 }
 
 /** Query of the list and the heatmap -> repository filter (local days become UTC bounds). */
-export function customerFilterOf(query: CustomerListQuery): CustomerFilter {
+export function customerFilterOf(query: CustomerListQuery, nowMs = Date.now()): CustomerFilter {
   const filter: CustomerFilter = {
     sort: query.sort,
     dir: query.dir,
@@ -52,6 +60,10 @@ export function customerFilterOf(query: CustomerListQuery): CustomerFilter {
   };
   if (query.from) filter.fromMs = localDayRange(query.from)[0];
   if (query.to) filter.toMs = localDayRange(query.to)[1];
+  if (query.inactiveDays !== undefined) {
+    const cutoffDay = addCalendarDays(localDateKey(nowMs), -query.inactiveDays);
+    filter.inactiveCutoffMs = localDayRange(cutoffDay)[1];
+  }
   return filter;
 }
 
@@ -151,20 +163,45 @@ export function createCustomersService({
   }
 
   return {
-    async list(restaurantId: string, query: CustomerListQuery): Promise<CustomerList> {
-      const { items, total } = await customers.list(restaurantId, customerFilterOf(query), query.page);
+    async list(restaurantId: string, query: CustomerListQuery, options?: { canViewCoupons?: boolean }): Promise<CustomerList> {
+      const current = now();
+      const { items, total } = await customers.list(restaurantId, customerFilterOf(query, current.getTime()), query.page);
+      if (options?.canViewCoupons && coupons && restaurants && items.length > 0) {
+        const rest = await restaurants.findById(restaurantId);
+        if (rest && planLimitsFor(rest.plan).coupons) {
+          const activeByPhone = await coupons.findActiveCouponsByPhones(
+            rest.accountId,
+            restaurantId,
+            items.map((i) => i.phone),
+            current,
+          );
+          return {
+            items: items.map((item) => ({ ...item, activeCoupon: activeByPhone.get(item.phone) ?? null })),
+            total,
+            page: query.page,
+          };
+        }
+      }
       return { items, total, page: query.page };
     },
 
     async exportCsv(restaurantId: string, query: CustomerListQuery): Promise<{ csv: string; filename: string }> {
-      const rows = await customers.listForExport(restaurantId, customerFilterOf(query));
-      const date = localDateKey(now().getTime());
+      const current = now();
+      const rows = await customers.listForExport(restaurantId, customerFilterOf(query, current.getTime()));
+      const date = localDateKey(current.getTime());
       return { csv: customersToCsv(rows), filename: `clientes-${date}.csv` };
     },
 
-    async detail(restaurantId: string, id: string): Promise<CustomerDetail> {
+    async detail(restaurantId: string, id: string, options?: { canViewCoupons?: boolean }): Promise<CustomerDetail> {
       const detail = await customers.detail(restaurantId, id);
       if (!detail) throw new CustomerNotFoundError();
+      if (options?.canViewCoupons && coupons && restaurants) {
+        const rest = await restaurants.findById(restaurantId);
+        if (rest && planLimitsFor(rest.plan).coupons) {
+          const linked = await coupons.listLinkedCouponsForPhone(rest.accountId, restaurantId, detail.phone, now());
+          return { ...detail, coupons: linked };
+        }
+      }
       return detail;
     },
 
@@ -174,7 +211,7 @@ export function createCustomersService({
     },
 
     async heatmap(restaurantId: string, query: CustomerListQuery): Promise<CustomersHeatmap> {
-      return customers.heatmap(restaurantId, customerFilterOf(query));
+      return customers.heatmap(restaurantId, customerFilterOf(query, now().getTime()));
     },
 
     async update(restaurantId: string, id: string, input: UpdateCustomerInput): Promise<CustomerDetail> {

@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { localDateKey, localDayRange, type Category, type CustomerDetail, type CustomerList, type CustomersHeatmap, type CustomerOrdersPage, type CustomerTag, type Product } from "@menucito/shared";
+import { addCalendarDays, localDateKey, localDayRange, type Category, type CustomerDetail, type CustomerList, type CustomersHeatmap, type CustomerOrdersPage, type CustomerTag, type Product } from "@menucito/shared";
 import { Client, errorCode, ownerWithRestaurant, signedInClient, staffClient, type OwnerFixture } from "./helpers";
 
 const PRICE = 500_000;
@@ -444,5 +444,64 @@ describe("permissions and tenant isolation", () => {
     expect((await b.client.get(`/api/customers/${seeded.customerId}`)).status).toBe(404);
     expect((await b.client.patch(`/api/customers/${seeded.customerId}`, { name: "Hack" })).status).toBe(404);
     expect((await b.client.delete(`/api/customers/${seeded.customerId}`)).status).toBe(404);
+  });
+});
+
+describe("28b · GET /api/customers inactiveDays filter", () => {
+  it("filters by Argentina calendar days, ignores cancelled, excludes never-ordered, sorts oldest first, combines with q/tag and exports CSV", async () => {
+    const owner = await ownerWithRestaurant({ plan: "basic" });
+    const product = await createCatalog(owner);
+
+    const day45 = addCalendarDays(TODAY, -45);
+    const day30 = addCalendarDays(TODAY, -30);
+    const day29 = addCalendarDays(TODAY, -29);
+
+    // 45 days ago -> included, first in oldest-first order
+    const old = await seedOrder(owner, product, { name: "Viejo Cliente", date: day45 });
+    // Exactly 30 days ago at 23:50 AR -> included
+    const boundary = await seedOrder(owner, product, { name: "Justo Treinta", date: day30 });
+    const day30Late = localDayRange(day30)[1] - 10 * 60_000;
+    await env.DB.prepare("UPDATE orders SET created_at = ? WHERE id = ?").bind(day30Late, boundary.orderId).run();
+    // Add a recent CANCELLED order to boundary -> must still be included!
+    await seedOrder(owner, product, {
+      name: "Justo Treinta",
+      phone: boundary.phone,
+      date: TODAY,
+      status: "cancelled",
+      paymentStatus: "pending",
+    });
+
+    // 29 days ago at 00:01 AR -> excluded
+    const recent = await seedOrder(owner, product, { name: "Reciente", date: day29 });
+    const day29Early = localDayRange(day29)[0] + 60_000;
+    await env.DB.prepare("UPDATE orders SET created_at = ? WHERE id = ?").bind(day29Early, recent.orderId).run();
+
+    // Only cancelled orders -> excluded
+    await seedOrder(owner, product, { name: "Solo Cancelado", date: day45, status: "cancelled", paymentStatus: "pending" });
+
+    // Imported customer who never ordered -> excluded
+    await owner.client.post("/api/customers/import", {
+      rows: [{ row: 2, name: "Sin Pedidos", phone: "11 9999-0001", address: "", notes: "", tags: [] }],
+    });
+
+    const inactive = await list(owner, "?inactiveDays=30");
+    expect(inactive.items.map((i) => i.name)).toEqual(["Viejo Cliente", "Justo Treinta"]);
+
+    // Combines with q and tag
+    const tagRes = await owner.client.post("/api/customer-tags", { name: "Recuperar", color: "amber" });
+    const tag = (await tagRes.json()) as CustomerTag;
+    await owner.client.patch(`/api/customers/${old.customerId}`, { tagIds: [tag.id] });
+
+    expect((await list(owner, `?inactiveDays=30&tag=${tag.id}`)).items.map((i) => i.name)).toEqual(["Viejo Cliente"]);
+    expect((await list(owner, "?inactiveDays=30&q=justo")).items.map((i) => i.name)).toEqual(["Justo Treinta"]);
+
+    // CSV export honors inactiveDays
+    const csvRes = await owner.client.get("/api/customers/export.csv?inactiveDays=30");
+    expect(csvRes.status).toBe(200);
+    const csv = await csvRes.text();
+    expect(csv).toContain("Viejo Cliente");
+    expect(csv).toContain("Justo Treinta");
+    expect(csv).not.toContain("Reciente");
+    expect(csv).not.toContain("Sin Pedidos");
   });
 });
