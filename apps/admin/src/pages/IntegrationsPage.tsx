@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 import { anyLocalWhatsappFor, formatCustomerPhone, localWhatsappFor, type WhatsappConnection } from "@menucito/shared";
 import { Notice } from "@/components/AuthLayout";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -20,6 +21,14 @@ import {
 } from "@/lib/whatsapp";
 import { startWhatsappSignup } from "@/lib/whatsapp-sdk";
 import { useDocumentTitle } from "@/lib/use-document-title";
+import { cn } from "@/lib/utils";
+
+const CATEGORIES = [
+  { id: "todas", label: "Todas" },
+  { id: "mensajeria", label: "Mensajería" },
+  { id: "delivery", label: "Apps de delivery" },
+] as const;
+type Category = (typeof CATEGORIES)[number]["id"];
 
 const CONNECTION_MESSAGES = {
   unavailable: "WhatsApp no está disponible en este entorno.",
@@ -34,6 +43,10 @@ export function IntegrationsPage() {
   useDocumentTitle("Integraciones");
   const { can } = useAccess();
   const canEdit = can("integrations.edit");
+  // In the URL (`?categoria=`) so a reload or a shared link keeps the tab.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const category: Category = CATEGORIES.find(({ id }) => id === searchParams.get("categoria"))?.id ?? "todas";
+  const shows = (id: Category) => category === "todas" || category === id;
   const integration = useWhatsappIntegration();
   const connectMutation = useConnectWhatsapp();
   const autoSendMutation = useSetWhatsappAutoSend();
@@ -112,48 +125,69 @@ export function IntegrationsPage() {
 
       {error && <Notice tone="error">{error}</Notice>}
 
-      <SectionCard
-        title="WhatsApp Business"
-        description="Avisá a tus clientes cuando cambia el estado del pedido."
-      >
-        {unavailableByBuild || unavailableByApi ? (
-          <Notice tone="warning">{CONNECTION_MESSAGES.unavailable}</Notice>
-        ) : integration.isLoading ? (
-          <div className="py-6 text-center text-muted">Cargando WhatsApp…</div>
-        ) : integration.isError ? (
-          <QueryError
-            message="No pudimos cargar WhatsApp."
-            onRetry={() => void integration.refetch()}
-            retrying={integration.isRefetching}
-          />
-        ) : showConnection && connection ? (
-          <ConnectedCard
-            connection={connection}
-            localWhatsapp={integration.data?.localWhatsapp ?? ""}
-            onUseAsLocal={() => void handleUseAsLocal()}
-            usingAsLocal={useAsLocalMutation.isPending}
-            stats={stats}
-            canEdit={canEdit}
-            onAutoSend={(checked) => void handleAutoSend(checked)}
-            onDisconnect={() => setConfirmDisconnect(true)}
-            onReconnect={() => void handleConnect()}
-            reconnecting={connecting}
-            pending={autoSendMutation.isPending || disconnectMutation.isPending}
-          />
-        ) : (
-          <NotConnectedCard canEdit={canEdit} connecting={connecting} onConnect={() => void handleConnect()} />
-        )}
-      </SectionCard>
-
-      <section className="flex flex-col gap-2 rounded-2xl border border-line bg-white p-4 sm:p-6">
-        <h2 className="m-0 font-display text-xl font-extrabold">Próximamente</h2>
-        {["PedidosYa", "Rappi"].map((name) => (
-          <div key={name} className="flex items-center justify-between gap-3 rounded-xl bg-bg px-4 py-3 text-sm text-muted">
-            <span className="font-bold">{name}</span>
-            <span>Próximamente</span>
-          </div>
+      <div role="group" aria-label="Tipo de integración" className="flex flex-wrap gap-2">
+        {CATEGORIES.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={category === id}
+            onClick={() => setSearchParams(id === "todas" ? {} : { categoria: id }, { replace: true })}
+            className={cn(
+              "min-h-11 cursor-pointer rounded-xl border px-4 text-sm font-bold focus-visible:outline-2 focus-visible:outline-primary",
+              category === id ? "border-primary bg-primary-soft text-ink" : "border-line bg-white text-muted hover:text-ink",
+            )}
+          >
+            {label}
+          </button>
         ))}
-      </section>
+      </div>
+
+      {shows("mensajeria") && (
+        <SectionCard
+          title="WhatsApp Business"
+          description="Avisá a tus clientes cuando cambia el estado del pedido."
+        >
+          {unavailableByBuild || unavailableByApi ? (
+            <Notice tone="warning">{CONNECTION_MESSAGES.unavailable}</Notice>
+          ) : integration.isLoading ? (
+            <div className="py-6 text-center text-muted">Cargando WhatsApp…</div>
+          ) : integration.isError ? (
+            <QueryError
+              message="No pudimos cargar WhatsApp."
+              onRetry={() => void integration.refetch()}
+              retrying={integration.isRefetching}
+            />
+          ) : showConnection && connection ? (
+            <ConnectedCard
+              connection={connection}
+              localWhatsapp={integration.data?.localWhatsapp ?? ""}
+              onUseAsLocal={() => void handleUseAsLocal()}
+              usingAsLocal={useAsLocalMutation.isPending}
+              stats={stats}
+              canEdit={canEdit}
+              onAutoSend={(checked) => void handleAutoSend(checked)}
+              onDisconnect={() => setConfirmDisconnect(true)}
+              onReconnect={() => void handleConnect()}
+              reconnecting={connecting}
+              pending={autoSendMutation.isPending || disconnectMutation.isPending}
+            />
+          ) : (
+            <NotConnectedCard canEdit={canEdit} connecting={connecting} onConnect={() => void handleConnect()} />
+          )}
+        </SectionCard>
+      )}
+
+      {shows("delivery") && (
+        <section className="flex flex-col gap-2 rounded-2xl border border-line bg-white p-4 sm:p-6">
+          <h2 className="m-0 font-display text-xl font-extrabold">Apps de delivery</h2>
+          {["PedidosYa", "Rappi"].map((name) => (
+            <div key={name} className="flex items-center justify-between gap-3 rounded-xl bg-bg px-4 py-3 text-sm text-muted">
+              <span className="font-bold">{name}</span>
+              <span>Próximamente</span>
+            </div>
+          ))}
+        </section>
+      )}
 
       {connectedPopup === "match" && connection && (
         <Modal title="¡Listo para mandar avisos!" size="sm" onClose={() => setConnectedPopup(null)}>
@@ -204,7 +238,7 @@ export function IntegrationsPage() {
           onConfirm={() => void handleDisconnect()}
           onCancel={() => setConfirmDisconnect(false)}
         >
-          Los avisos automáticos dejan de salir. El número y el historial de avisos quedan guardados.
+          Los avisos automáticos dejan de salir y cada pedido te muestra &quot;Avisar&quot; para mandarlos a mano. El número y el historial de avisos quedan guardados.
         </ConfirmDialog>
       )}
     </div>

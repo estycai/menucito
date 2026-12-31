@@ -16,15 +16,18 @@ import { createOrdersRepository } from "../repositories/orders";
 import { createRestaurantsRepository } from "../repositories/restaurants";
 import type { WhatsappRepository } from "../repositories/whatsapp";
 import { createWhatsappRepository } from "../repositories/whatsapp";
-import { OrderNotFoundError, NotificationNotFoundError } from "./errors";
+import { CustomerOptedOutError, NotificationNotFoundError, OrderNotFoundError } from "./errors";
+import { notificationsServiceFor, type NotificationsService } from "./notifications";
 import { decryptToken } from "../whatsapp/crypto";
 import { isExpiredToken, whatsappErrorCode, whatsappErrorMessage } from "../whatsapp/errors";
 import { createWhatsappClient, type WhatsappClient } from "../whatsapp/graph";
 
 /**
- * Turns an order status change into at most one WhatsApp notice. Order of decisions (change 17b):
- * connection + auto-send, message of the transition (written or default), customer permission, already notified,
- * open window (free text) or closed window (`pending_manual`). It never sends a Meta template.
+ * Turns an order status change into at most one WhatsApp notice. Order of decisions (changes 17b and 29a):
+ * plan, message of the transition (written or default), already notified, customer who opted out (`skipped`).
+ * Then it goes out by itself only when WhatsApp is connected with automatic notices on, the customer gave
+ * permission and the 24-hour window is open; anything else is left as `pending_manual`, for a person to send with
+ * "Avisar". It never sends a Meta template.
  */
 
 const TARGET_STATUSES: ReadonlySet<string> = new Set(["preparing", "ready", "sent", "delivered", "cancelled"]);
@@ -37,6 +40,8 @@ export interface WhatsappNotifierDependencies {
   repo: WhatsappRepository;
   orders: OrdersRepository;
   orderMessages: OrderMessagesRepository;
+  /** The bell: failed notices and lost connections. */
+  bell: Pick<NotificationsService, "whatsappDisconnected" | "orderNoticeFailed" | "orderNoticeSettled">;
   client: WhatsappClient;
   tokenKey: string;
   /** Plan of the locale's account; automatic messages need the `customers` plan feature (spec 25). */
@@ -49,6 +54,7 @@ export function createWhatsappNotifier({
   repo,
   orders,
   orderMessages,
+  bell,
   client,
   tokenKey,
   planOf,
@@ -74,16 +80,17 @@ export function createWhatsappNotifier({
   async function sendText(
     restaurantId: string,
     notificationId: string,
+    { id: orderId, customerPhone }: Pick<OrderDetail, "id" | "customerPhone">,
+    targetStatus: OrderMessageTargetStatus,
     phoneNumberId: string,
     accessTokenEnc: string | null,
-    to: string,
     body: string,
   ): Promise<void> {
     const at = now();
     try {
       if (!accessTokenEnc) throw new Error("missing token");
       const token = await decryptToken(tokenKey, accessTokenEnc);
-      const sent = await client.sendText(phoneNumberId, token, to, body);
+      const sent = await client.sendText(phoneNumberId, token, customerPhone, body);
       await repo.updateNotification(restaurantId, notificationId, {
         status: "sent",
         waMessageId: sent.messageId,
@@ -91,6 +98,7 @@ export function createWhatsappNotifier({
         errorMessage: null,
         updatedAt: at,
       });
+      await bell.orderNoticeSettled(restaurantId, orderId);
     } catch (error) {
       if (isExpiredToken(error)) {
         await repo.updateConnection(restaurantId, {
@@ -98,6 +106,7 @@ export function createWhatsappNotifier({
           statusDetail: whatsappErrorMessage(error),
           updatedAt: at,
         });
+        await bell.whatsappDisconnected(restaurantId);
       }
       await repo.updateNotification(restaurantId, notificationId, {
         status: "failed",
@@ -105,6 +114,7 @@ export function createWhatsappNotifier({
         errorMessage: whatsappErrorMessage(error),
         updatedAt: at,
       });
+      await bell.orderNoticeFailed(restaurantId, orderId, targetStatus);
     }
   }
 
@@ -114,13 +124,13 @@ export function createWhatsappNotifier({
       if (!isTargetStatus(targetStatus)) return;
 
       try {
-        const connection = await repo.findConnection(restaurantId);
-        if (!connection || connection.status !== "connected" || !connection.autoSend) return;
-        // A downgraded plan keeps the connection saved but sends nothing until it includes WhatsApp again.
+        // The order moved on: the failed notice of its previous status is no longer offered.
+        await bell.orderNoticeSettled(restaurantId, order.id);
+        // A downgraded plan keeps the connection saved but has no notices until it includes WhatsApp again.
         if (planOf && !planLimitsFor((await planOf(restaurantId)) ?? "").customers) return;
 
         const context = await repo.noticeContext(restaurantId, order.id);
-        if (!context) return;
+        if (!context || !order.customerPhone) return;
 
         const templates = await orderMessages.list(restaurantId);
         const body = messageFor(templates, order, targetStatus, context.restaurantName);
@@ -130,8 +140,7 @@ export function createWhatsappNotifier({
 
         const at = now();
         const id = generateId();
-        const allowed = context.customerId !== null && context.whatsappOptInAt !== null && !context.whatsappOptOut;
-        if (!allowed) {
+        if (context.whatsappOptOut) {
           await repo.insertNotification(
             id,
             restaurantId,
@@ -142,7 +151,13 @@ export function createWhatsappNotifier({
           return;
         }
 
-        if (!whatsappWindowOpen(context.waLastInboundAt, at.getTime())) {
+        const connection = await repo.findConnection(restaurantId);
+        const sendsByItself =
+          connection?.status === "connected" &&
+          connection.autoSend &&
+          context.whatsappOptInAt !== null &&
+          whatsappWindowOpen(context.waLastInboundAt, at.getTime());
+        if (!sendsByItself) {
           await repo.insertNotification(
             id,
             restaurantId,
@@ -160,7 +175,9 @@ export function createWhatsappNotifier({
           { targetStatus, channel: "text", status: "sending", body },
           at,
         );
-        if (inserted) await sendText(restaurantId, id, connection.phoneNumberId, connection.accessTokenEnc, order.customerPhone, body);
+        if (inserted) {
+          await sendText(restaurantId, id, order, targetStatus, connection.phoneNumberId, connection.accessTokenEnc, body);
+        }
       } catch (error) {
         // A notice never breaks the status change: log it and leave the order as it is.
         console.error("[whatsapp-notifier] status change", error instanceof Error ? error.message : String(error));
@@ -183,16 +200,15 @@ export function createWhatsappNotifier({
       const context = await repo.noticeContext(restaurantId, orderId);
       const templates = context ? await orderMessages.list(restaurantId) : [];
       const body = context ? messageFor(templates, order, notification.targetStatus, context.restaurantName) : null;
-      const allowed =
-        context !== null && context.customerId !== null && context.whatsappOptInAt !== null && !context.whatsappOptOut;
 
-      if (!body || !allowed) {
+      if (!body || context?.whatsappOptOut) {
         await repo.updateNotification(restaurantId, notificationId, {
           status: "skipped",
           errorCode: null,
           errorMessage: null,
           updatedAt: at,
         });
+        await bell.orderNoticeSettled(restaurantId, orderId);
         return (await repo.findNotificationById(restaurantId, orderId, notificationId))!;
       }
 
@@ -208,7 +224,7 @@ export function createWhatsappNotifier({
         return (await repo.findNotificationById(restaurantId, orderId, notificationId))!;
       }
 
-      if (!whatsappWindowOpen(context.waLastInboundAt, at.getTime())) {
+      if (!context?.whatsappOptInAt || !whatsappWindowOpen(context.waLastInboundAt, at.getTime())) {
         await repo.updateNotification(restaurantId, notificationId, {
           channel: "manual",
           status: "pending_manual",
@@ -218,6 +234,7 @@ export function createWhatsappNotifier({
           waMessageId: null,
           updatedAt: at,
         });
+        await bell.orderNoticeSettled(restaurantId, orderId);
         return (await repo.findNotificationById(restaurantId, orderId, notificationId))!;
       }
 
@@ -230,23 +247,36 @@ export function createWhatsappNotifier({
         waMessageId: null,
         updatedAt: at,
       });
-      await sendText(restaurantId, notificationId, connection.phoneNumberId, connection.accessTokenEnc, order.customerPhone, body);
+      await sendText(
+        restaurantId,
+        notificationId,
+        order,
+        notification.targetStatus,
+        connection.phoneNumberId,
+        connection.accessTokenEnc,
+        body,
+      );
       return (await repo.findNotificationById(restaurantId, orderId, notificationId))!;
     },
 
-    /** "Enviar a mano" was confirmed: the notice counts as sent without Meta's message id. */
-    async markManual(restaurantId: string, orderId: string, notificationId: string): Promise<WhatsappNotification> {
-      if (!(await orders.findDetail(restaurantId, orderId))) throw new OrderNotFoundError();
-      if (!(await repo.findNotificationById(restaurantId, orderId, notificationId))) throw new NotificationNotFoundError();
-      await repo.updateNotification(restaurantId, notificationId, {
-        channel: "manual",
-        status: "sent",
-        errorCode: null,
-        errorMessage: null,
-        waMessageId: null,
-        updatedAt: now(),
-      });
-      return (await repo.findNotificationById(restaurantId, orderId, notificationId))!;
+    /**
+     * "Avisar" opened WhatsApp with the text of the current status. Only the time is stored: nobody knows
+     * whether the person pressed send, so the notice stays pending and can be opened again.
+     */
+    async markOpened(restaurantId: string, orderId: string): Promise<WhatsappNotification> {
+      const order = await orders.findDetail(restaurantId, orderId);
+      if (!order) throw new OrderNotFoundError();
+      const notification = isTargetStatus(order.status)
+        ? await repo.findNotification(restaurantId, orderId, order.status)
+        : null;
+      if (notification?.status !== "pending_manual" && notification?.status !== "failed") {
+        throw new NotificationNotFoundError();
+      }
+      if ((await repo.noticeContext(restaurantId, orderId))?.whatsappOptOut) throw new CustomerOptedOutError();
+      const at = now();
+      await repo.updateNotification(restaurantId, notification.id, { openedAt: at, updatedAt: at });
+      await bell.orderNoticeSettled(restaurantId, orderId);
+      return { ...notification, openedAt: at.getTime(), updatedAt: at.getTime() };
     },
   };
 }
@@ -260,6 +290,7 @@ export function whatsappNotifierFor(
     repo: createWhatsappRepository(env.DB),
     orders: createOrdersRepository(env.DB),
     orderMessages: createOrderMessagesRepository(env.DB),
+    bell: notificationsServiceFor(env.DB),
     client: env.WHATSAPP_CLIENT ?? createWhatsappClient(env),
     tokenKey: env.WHATSAPP_TOKEN_KEY ?? "",
     planOf: async (restaurantId) => (await createRestaurantsRepository(env.DB).findById(restaurantId))?.plan ?? null,

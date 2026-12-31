@@ -2,7 +2,12 @@ import type { ReactNode } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import type { BoardColumnConfig } from "@/lib/board-dnd";
 import type { OrderSummary } from "@menucito/shared";
-import { OrderCardContent, orderCardClass } from "@/components/orders/OrderCard";
+import {
+  ORDER_CARD_BUTTON_CLASS,
+  OrderCardContent,
+  OrderCardNotify,
+  orderCardClass,
+} from "@/components/orders/OrderCard";
 import { cn } from "@/lib/utils";
 
 export type ColumnDragState = "idle" | "valid" | "invalid";
@@ -54,14 +59,12 @@ export function BoardColumn({
         <div className="flex flex-col gap-3">
           {orders.map((order) =>
             isFinal || !canMove ? (
-              <button
-                key={order.id}
-                type="button"
-                onClick={() => onSelectOrder(order.id)}
-                className={orderCardClass(order.notificationAlert)}
-              >
-                <OrderCardContent order={order} />
-              </button>
+              <div key={order.id} className={orderCardClass(order.pendingNotice)}>
+                <button type="button" onClick={() => onSelectOrder(order.id)} className={ORDER_CARD_BUTTON_CLASS}>
+                  <OrderCardContent order={order} />
+                </button>
+                <OrderCardNotify order={order} />
+              </div>
             ) : (
               <DraggableOrderCard
                 key={order.id}
@@ -88,7 +91,7 @@ function DraggableOrderCard({
   isSaving: boolean;
   onClick: () => void;
 }) {
-  const { setNodeRef, attributes, listeners, isDragging } = useDraggable({
+  const { setNodeRef, setActivatorNodeRef, attributes, listeners, isDragging } = useDraggable({
     id: order.id,
     data: { status: order.status },
     disabled: isSaving,
@@ -96,23 +99,28 @@ function DraggableOrderCard({
   });
 
   return (
-    <button
+    <div
       ref={setNodeRef}
-      type="button"
-      {...attributes}
-      {...listeners}
-      // Only dragging pauses while saving: the card still opens the detail.
-      aria-disabled={undefined}
-      aria-busy={isSaving || undefined}
-      onClick={onClick}
-      className={cn(
-        orderCardClass(order.notificationAlert),
-        "touch-manipulation",
-        isSaving ? "cursor-progress opacity-70" : "cursor-grab",
-        isDragging && "opacity-40",
-      )}
+      className={cn(orderCardClass(order.pendingNotice), isSaving && "opacity-70", isDragging && "opacity-40")}
     >
-      <OrderCardContent order={order} />
-    </button>
+      <button
+        ref={setActivatorNodeRef}
+        type="button"
+        {...attributes}
+        {...listeners}
+        // Only dragging pauses while saving: the card still opens the detail.
+        aria-disabled={undefined}
+        aria-busy={isSaving || undefined}
+        onClick={onClick}
+        className={cn(
+          ORDER_CARD_BUTTON_CLASS,
+          "touch-manipulation",
+          isSaving ? "cursor-progress" : "cursor-grab",
+        )}
+      >
+        <OrderCardContent order={order} />
+      </button>
+      <OrderCardNotify order={order} />
+    </div>
   );
 }

@@ -67,7 +67,7 @@ export const SUPPORT_AUDIT_ROUTES: Readonly<Record<string, SupportAuditSpec>> = 
   "POST /api/orders/delivery-quote": { action: "order.quote", label: "Cotizó envío de pedido" },
   "POST /api/orders/coupon": { action: "order.coupon.validate", label: "Validó cupón de pedido" },
   "POST /api/orders/:id/notifications/:notificationId/retry": { action: "order.notification.retry", label: "Reintentó aviso de pedido" },
-  "POST /api/orders/:id/notifications/:notificationId/manual": { action: "order.notification.manual", label: "Marcó aviso manual" },
+  "POST /api/orders/:id/notifications/open": { action: "order.notification.open", label: "Abrió WhatsApp para avisar de un pedido" },
   "PATCH /api/orders/:id/status": { action: "order.status", label: "Cambió estado de pedido" },
   "PATCH /api/orders/:id/payment": { action: "order.payment", label: "Cambió pago de pedido" },
   "PATCH /api/orders/:id/payment-method": { action: "order.payment_method", label: "Cambió medio de pago de pedido" },
@@ -75,6 +75,9 @@ export const SUPPORT_AUDIT_ROUTES: Readonly<Record<string, SupportAuditSpec>> = 
   "POST /api/orders/:id/items/preview": { action: "order.items.preview", label: "Previsualizó edición de pedido" },
   "PUT /api/orders/:id/items": { action: "order.items.update", label: "Editó productos de pedido" },
   "PUT /api/order-messages": { action: "order_messages.update", label: "Editó mensajes de pedido" },
+
+  // Bell
+  "POST /api/notifications/read": { action: "notifications.read", label: "Abrió la campanita" },
 
   // Customers & tags
   "POST /api/customers/import": { action: "customer.import", label: "Importó clientes" },

@@ -28,6 +28,7 @@ import {
   customerAddresses,
   customers,
   orderItems,
+  orderNotifications,
   orders,
   promoCodes,
   restaurantMembers,
@@ -737,10 +738,10 @@ export function createOrdersRepository(d1: D1Database): OrdersRepository {
           itemCount: sql<number>`(SELECT count(*) FROM order_items WHERE order_items.order_id = orders.id)`,
           courierFirstName: restaurantMembers.firstName,
           courierLastName: restaurantMembers.lastName,
-          // Only the notice of the transition the order is in: an older failed notice stops showing.
-          notificationAlert: sql<string | null>`(SELECT n.status FROM order_notifications n
-              WHERE n.order_id = orders.id AND n.target_status = orders.status
-                AND n.status IN ('failed','pending_manual') LIMIT 1)`,
+          noticeStatus: orderNotifications.status,
+          noticeBody: orderNotifications.body,
+          noticeOpenedAt: orderNotifications.openedAt,
+          whatsappOptOut: customers.whatsappOptOut,
           whatsappOptIn: sql<number>`COALESCE((SELECT CASE
               WHEN c.whatsapp_opt_in_at IS NOT NULL AND c.whatsapp_opt_out = 0 THEN 1 ELSE 0 END
               FROM customers c WHERE c.id = orders.customer_id), 0)`,
@@ -750,6 +751,12 @@ export function createOrdersRepository(d1: D1Database): OrdersRepository {
         })
         .from(orders)
         .leftJoin(restaurantMembers, eq(restaurantMembers.id, orders.courierMemberId))
+        .leftJoin(customers, eq(customers.id, orders.customerId))
+        // Only the notice of the status the order is in (unique per order and status): older ones stop showing.
+        .leftJoin(
+          orderNotifications,
+          and(eq(orderNotifications.orderId, orders.id), eq(orderNotifications.targetStatus, orders.status)),
+        )
         .where(whereCondition)
         .orderBy(desc(orders.number))
         .limit(limit + 1)
@@ -759,7 +766,7 @@ export function createOrdersRepository(d1: D1Database): OrdersRepository {
       const sliced = hasMore ? rows.slice(0, limit) : rows;
 
       const orderSummaries: OrderSummary[] = sliced.map(
-        ({ order, itemCount, courierFirstName, courierLastName, notificationAlert, whatsappOptIn, whatsappWindowOpen }) => ({
+        ({ order, itemCount, courierFirstName, courierLastName, whatsappOptIn, whatsappWindowOpen, ...notice }) => ({
           id: order.id,
           number: order.number,
           status: order.status as OrderStatus,
@@ -782,8 +789,14 @@ export function createOrdersRepository(d1: D1Database): OrdersRepository {
           customerPhone: order.customerPhone,
           whatsappOptIn: Boolean(whatsappOptIn),
           whatsappWindowOpen: Boolean(whatsappWindowOpen),
-          notificationAlert:
-            notificationAlert === "failed" || notificationAlert === "pending_manual" ? notificationAlert : null,
+          pendingNotice:
+            (notice.noticeStatus === "failed" || notice.noticeStatus === "pending_manual") && !notice.whatsappOptOut
+              ? {
+                  status: notice.noticeStatus,
+                  body: notice.noticeBody ?? "",
+                  openedAt: notice.noticeOpenedAt?.getTime() ?? null,
+                }
+              : null,
           notes: order.notes,
           totalCents: order.totalCents,
           itemCount: Number(itemCount),

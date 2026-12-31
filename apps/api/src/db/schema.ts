@@ -728,6 +728,8 @@ export const orderNotifications = sqliteTable(
     errorCode: text("error_code"),
     errorMessage: text("error_message"),
     waMessageId: text("wa_message_id"),
+    // Last time "Avisar" opened WhatsApp with the text (spec 29a).
+    openedAt: integer("opened_at", { mode: "timestamp_ms" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
@@ -739,6 +741,49 @@ export const orderNotifications = sqliteTable(
 );
 
 export type OrderNotificationRow = typeof orderNotifications.$inferSelect;
+
+// Bell of the admin (spec 29a): one open row per type and order. `type` is `whatsapp_disconnected` or
+// `order_notice_failed`; `order_id` is null when it does not apply. The daily cron deletes old rows.
+export const notifications = sqliteTable(
+  "notifications",
+  {
+    id: text("id").primaryKey(),
+    restaurantId: text("restaurant_id")
+      .notNull()
+      .references(() => restaurants.id, { onDelete: "cascade" }),
+    type: text("type").notNull(),
+    orderId: text("order_id").references(() => orders.id, { onDelete: "cascade" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    resolvedAt: integer("resolved_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [
+    // Two indexes because SQLite treats every null `order_id` as different.
+    uniqueIndex("notifications_open_order_unique")
+      .on(t.orderId, t.type)
+      .where(sql`${t.resolvedAt} is null and ${t.orderId} is not null`),
+    uniqueIndex("notifications_open_local_unique")
+      .on(t.restaurantId, t.type)
+      .where(sql`${t.resolvedAt} is null and ${t.orderId} is null`),
+    index("notifications_restaurant_created_idx").on(t.restaurantId, t.createdAt),
+    index("notifications_created_idx").on(t.createdAt),
+    index("notifications_order_idx").on(t.orderId),
+  ],
+);
+
+// When each user last opened the bell of a locale: what was created later is unread.
+export const notificationReads = sqliteTable(
+  "notification_reads",
+  {
+    restaurantId: text("restaurant_id")
+      .notNull()
+      .references(() => restaurants.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    lastOpenedAt: integer("last_opened_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.restaurantId, t.userId] })],
+);
 
 // Fixed-window request counters of the public endpoints that cost money (address search). One row
 // per key (e.g. `places:<slug>:<ip>`); `window_start` is the epoch ms the current window began.

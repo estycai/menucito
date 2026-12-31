@@ -1,6 +1,7 @@
 import type { WhatsappNotificationStatus } from "@menucito/shared";
 import type { WhatsappRepository } from "../repositories/whatsapp";
 import { whatsappErrorMessageForCode } from "../whatsapp/errors";
+import type { NotificationsService } from "./notifications";
 
 /**
  * Meta webhooks (change 17b). Entrant messages only record when the customer wrote (the 24-hour
@@ -63,7 +64,11 @@ function webhookDate(timestamp: string | undefined, fallback: Date): Date {
   return Number.isFinite(seconds) && seconds > 0 ? new Date(seconds * 1000) : fallback;
 }
 
-export function createWhatsappWebhookService(repo: WhatsappRepository, now: () => Date = () => new Date()) {
+export function createWhatsappWebhookService(
+  repo: WhatsappRepository,
+  bell: Pick<NotificationsService, "whatsappDisconnected" | "orderNoticeFailed">,
+  now: () => Date = () => new Date(),
+) {
   return {
     async process(payload: unknown): Promise<void> {
       if (!payload || typeof payload !== "object") return;
@@ -103,6 +108,9 @@ export function createWhatsappWebhookService(repo: WhatsappRepository, now: () =
                 errorMessage: next === "failed" ? whatsappErrorMessageForCode(metaCode) : null,
                 updatedAt: webhookDate(status.timestamp, now()),
               });
+              if (next === "failed") {
+                await bell.orderNoticeFailed(connection.restaurantId, notification.orderId, notification.targetStatus);
+              }
             }
           } else if (change.field === "account_update" || change.field === "account_alerts") {
             const detail = accountProblem(change.field, value);
@@ -112,6 +120,8 @@ export function createWhatsappWebhookService(repo: WhatsappRepository, now: () =
               statusDetail: detail,
               updatedAt: now(),
             });
+            // A local that disconnected on purpose already knows.
+            if (connection.status !== "disconnected") await bell.whatsappDisconnected(connection.restaurantId);
           }
         }
       }

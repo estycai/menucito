@@ -40,6 +40,7 @@ export interface NotificationFields {
   errorCode?: string | null;
   errorMessage?: string | null;
   waMessageId?: string | null;
+  openedAt?: Date | null;
 }
 
 /** What the notifier needs from the order and the customer, in one query. */
@@ -124,6 +125,7 @@ function toNotification(row: OrderNotificationRow): WhatsappNotification {
     errorCode: row.errorCode,
     errorMessage: row.errorMessage,
     waMessageId: row.waMessageId,
+    openedAt: row.openedAt?.getTime() ?? null,
     createdAt: row.createdAt.getTime(),
     updatedAt: row.updatedAt.getTime(),
   };

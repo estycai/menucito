@@ -14,6 +14,7 @@ import { integrationsRoutes } from "./routes/integrations";
 import { mediaRoutes } from "./routes/media";
 import { membersRoutes } from "./routes/members";
 import { menuRoutes } from "./routes/menu";
+import { notificationsRoutes } from "./routes/notifications";
 import { orderMessagesRoutes } from "./routes/order-messages";
 import { ordersRoutes } from "./routes/orders";
 import { productsRoutes } from "./routes/products";
@@ -25,6 +26,7 @@ import { superadminRoutes } from "./routes/superadmin";
 import { supportRoutes } from "./routes/support";
 import { whatsappWebhookRoutes } from "./routes/webhooks";
 import { billingServiceFor } from "./services/billing";
+import { notificationsServiceFor } from "./services/notifications";
 
 const app = new Hono<AppEnv>();
 
@@ -49,6 +51,7 @@ app.route("/api/menu", menuRoutes);
 app.route("/api/media", mediaRoutes);
 app.route("/api/orders", ordersRoutes);
 app.route("/api/order-messages", orderMessagesRoutes);
+app.route("/api/notifications", notificationsRoutes);
 app.route("/api/customers", customersRoutes);
 app.route("/api/customer-tags", customerTagsRoutes);
 app.route("/api/coupons", couponsRoutes);
@@ -66,7 +69,8 @@ app.route("/api/support", supportRoutes);
 app.route("/api/superadmin", superadminRoutes);
 
 /**
- * Daily cron (`triggers.crons` in wrangler.jsonc): plan expirations and "por vencer" emails (21c).
+ * Daily cron (`triggers.crons` in wrangler.jsonc): plan expirations and "por vencer" emails (21c), and
+ * deleting old bell notifications (29a).
  * Exported on the app so `app.request` keeps working in tests.
  */
 export default Object.assign(app, {
@@ -75,6 +79,11 @@ export default Object.assign(app, {
       billingServiceFor(env)
         .runDaily()
         .then((result) => console.log(`[billing:daily] ${JSON.stringify(result)}`)),
+    );
+    ctx.waitUntil(
+      notificationsServiceFor(env.DB)
+        .deleteOld()
+        .then((deleted) => console.log(`[notifications:daily] deleted ${deleted}`)),
     );
   },
 });

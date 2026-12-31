@@ -1,8 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  fillOrderMessage,
   resolveOrderMessage,
-  whatsappManualUrl,
   type OrderMessageTargetStatus,
   type OrderStatus,
   type OrderSummary,
@@ -12,13 +10,14 @@ import {
   type WhatsappNotification,
   type WhatsappNotificationList,
 } from "@menucito/shared";
+import { NOTIFICATIONS_KEY } from "./notifications";
 import { ORDERS_POLL_MS } from "./orders";
 import { RESTAURANT_KEY, api } from "./restaurant";
 import { showNoticeResult, showSendingToast } from "./whatsapp-toast";
 
 /**
- * WhatsApp integration and notices (change 17b). The pure helpers below decide the hand-off to
- * WhatsApp Web; the hooks talk to the API.
+ * WhatsApp integration and notices (changes 17b and 29a): the hooks that talk to the API and the pure rule
+ * of which status changes send a notice by themselves.
  */
 
 export const WHATSAPP_KEY = ["integrations", "whatsapp"] as const;
@@ -34,7 +33,7 @@ export function useWhatsappIntegration(enabled = true) {
   });
 }
 
-/** Connection, switch and messages: what a status change needs to decide the hand-off. */
+/** Connection, switch and messages: what tells whether a status change sends its notice by itself. */
 export function useWhatsappNoticeConfig(enabled = true) {
   return useQuery({
     queryKey: WHATSAPP_NOTICE_CONFIG_KEY,
@@ -55,6 +54,7 @@ export function useConnectWhatsapp() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: WHATSAPP_KEY });
       void queryClient.invalidateQueries({ queryKey: WHATSAPP_NOTICE_CONFIG_KEY });
+      void queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY });
       // Connecting an Argentine number also makes it the local's WhatsApp.
       void queryClient.invalidateQueries({ queryKey: RESTAURANT_KEY });
     },
@@ -85,6 +85,7 @@ export function useSetWhatsappAutoSend() {
     onSuccess: (saved) => {
       queryClient.setQueryData(WHATSAPP_KEY, saved);
       void queryClient.invalidateQueries({ queryKey: WHATSAPP_NOTICE_CONFIG_KEY });
+      void queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY });
     },
   });
 }
@@ -96,6 +97,7 @@ export function useDisconnectWhatsapp() {
     onSuccess: (saved) => {
       queryClient.setQueryData(WHATSAPP_KEY, saved);
       void queryClient.invalidateQueries({ queryKey: WHATSAPP_NOTICE_CONFIG_KEY });
+      void queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY });
     },
   });
 }
@@ -122,74 +124,38 @@ export function useRetryNotification(orderId: string) {
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ORDER_NOTIFICATIONS_KEY(orderId) });
       void queryClient.invalidateQueries({ queryKey: ["orders"] });
+      void queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY });
     },
   });
 }
 
-export function useMarkNotificationManual(orderId: string) {
+/** "Avisar" opened WhatsApp with the text of the order's current status. */
+export function useMarkNoticeOpened(orderId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (notificationId: string) =>
-      api(`/api/orders/${orderId}/notifications/${notificationId}/manual`, { method: "POST" }),
+    mutationFn: () => api<WhatsappNotification>(`/api/orders/${orderId}/notifications/open`, { method: "POST" }),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ORDER_NOTIFICATIONS_KEY(orderId) });
       void queryClient.invalidateQueries({ queryKey: ["orders"] });
+      void queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY });
     },
   });
 }
 
-type NoticeOrder = Pick<
-  OrderSummary,
-  "id" | "number" | "customerName" | "customerPhone" | "totalCents" | "fulfillment" | "whatsappOptIn" | "whatsappWindowOpen"
->;
-
 type NoticeDecisionOrder = Pick<OrderSummary, "fulfillment" | "whatsappOptIn" | "whatsappWindowOpen">;
 
-/** Connected, automatic notices on, the customer allowed them and the status has a message. */
-function hasNotice(
-  order: NoticeDecisionOrder,
-  targetStatus: OrderStatus,
-  config: WhatsappNoticeConfig | null | undefined,
-): boolean {
-  if (!config?.available || !config.connected || !config.autoSend || !order.whatsappOptIn) return false;
-  return resolveOrderMessage(config.templates, order.fulfillment, targetStatus as OrderMessageTargetStatus) !== null;
-}
-
-/** Whether the API sends the notice by itself: the 24-hour window is open. */
+/**
+ * Whether the API sends the notice by itself: connected, automatic notices on, the customer allowed them, the
+ * 24-hour window is open and the status has a message.
+ */
 export function sendsAutomaticNotice(
   order: NoticeDecisionOrder,
   targetStatus: OrderStatus,
   config: WhatsappNoticeConfig | null | undefined,
 ): boolean {
-  return order.whatsappWindowOpen && hasNotice(order, targetStatus, config);
-}
-
-/** Whether moving the order to `targetStatus` should open WhatsApp Web: the 24-hour window is closed. */
-export function shouldOpenManualNotice(
-  order: NoticeDecisionOrder,
-  targetStatus: OrderStatus,
-  config: WhatsappNoticeConfig | null | undefined,
-): boolean {
-  return !order.whatsappWindowOpen && hasNotice(order, targetStatus, config);
-}
-
-/** URL of the hand-off, or `null` when the notice is not manual. */
-export function manualNoticeUrlFor(
-  order: NoticeOrder,
-  targetStatus: OrderStatus,
-  config: WhatsappNoticeConfig | null | undefined,
-  restaurantName: string,
-): string | null {
-  if (!shouldOpenManualNotice(order, targetStatus, config)) return null;
-  const template = resolveOrderMessage(config!.templates, order.fulfillment, targetStatus as OrderMessageTargetStatus);
-  if (!template) return null;
-  const body = fillOrderMessage(template, {
-    customerName: order.customerName,
-    number: order.number,
-    totalCents: order.totalCents,
-    restaurantName,
-  });
-  return whatsappManualUrl(order.customerPhone, body);
+  if (!config?.available || !config.connected || !config.autoSend) return false;
+  if (!order.whatsappOptIn || !order.whatsappWindowOpen) return false;
+  return resolveOrderMessage(config.templates, order.fulfillment, targetStatus as OrderMessageTargetStatus) !== null;
 }
 
 /** Reserves a window synchronously, inside the user's gesture, so a blocked popup is detectable. */
@@ -203,41 +169,4 @@ export function navigateWhatsappWindow(popup: Window | null, url: string): boole
   popup.opener = null;
   popup.location.href = url;
   return true;
-}
-
-/** On returning to the tab, asks "¿Lo enviaste?" and runs `onYes`. */
-export function askManualSent(onYes: () => void): void {
-  if (typeof window === "undefined") return;
-  const onFocus = () => {
-    window.removeEventListener("focus", onFocus);
-    if (window.confirm("¿Lo enviaste?")) onYes();
-  };
-  window.addEventListener("focus", onFocus);
-}
-
-/** "Enviar a mano" from the detail: opens the stored text and asks on return. */
-export function openManualNotice(
-  phone: string,
-  body: string,
-  onSent: () => void,
-): void {
-  if (typeof window === "undefined") return;
-  const popup = window.open(whatsappManualUrl(phone, body), "_blank");
-  if (!popup) return;
-  popup.opener = null;
-  askManualSent(onSent);
-}
-
-/**
- * The status change created (or left) a `pending_manual` notice: on return, mark the notice of
- * `targetStatus` as sent. Failures are silent; the badge stays and the detail offers the button.
- */
-export async function markCurrentNoticeManual(orderId: string, targetStatus: OrderStatus): Promise<void> {
-  const list = await api<WhatsappNotificationList>(`/api/orders/${orderId}/notifications`);
-  const current = list.notifications.find(
-    (notification) =>
-      notification.targetStatus === targetStatus &&
-      (notification.status === "pending_manual" || notification.status === "failed"),
-  );
-  if (current) await api(`/api/orders/${orderId}/notifications/${current.id}/manual`, { method: "POST" });
 }

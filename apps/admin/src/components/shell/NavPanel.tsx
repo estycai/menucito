@@ -24,7 +24,7 @@ export function NavPanel({
 }: {
   /** Called when a section link is clicked (the drawer closes on it). */
   onNavigate?: () => void;
-  /** Extra control next to the wordmark (the drawer's close button). */
+  /** Extra control next to the wordmark: the bell in the sidebar, the close button in the drawer. */
   headerAction?: ReactNode;
 }) {
   const { pathname } = useLocation();

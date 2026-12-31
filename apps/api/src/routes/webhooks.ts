@@ -4,6 +4,7 @@ import type { AppEnv } from "../env";
 import { validMercadoPagoSignature } from "../mercadopago";
 import { createWhatsappRepository } from "../repositories/whatsapp";
 import { billingServiceFor } from "../services/billing";
+import { notificationsServiceFor } from "../services/notifications";
 import { createWhatsappWebhookService, validWebhookSignature } from "../services/whatsapp-webhook";
 import { errorResponse } from "./http";
 
@@ -42,7 +43,10 @@ export const whatsappWebhookRoutes = new Hono<AppEnv>()
       return errorResponse(c, 400, "VALIDATION_ERROR", "JSON inválido");
     }
     // Answer 200 at once: Meta retries for up to 7 days, and the work is idempotent.
-    const task = createWhatsappWebhookService(createWhatsappRepository(c.env.DB)).process(payload);
+    const task = createWhatsappWebhookService(
+      createWhatsappRepository(c.env.DB),
+      notificationsServiceFor(c.env.DB),
+    ).process(payload);
     try {
       c.executionCtx.waitUntil(task);
     } catch {

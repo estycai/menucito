@@ -28,6 +28,7 @@ export function useEditOrderItems(orderId: string) {
         ...updated,
         whatsappOptIn: updated.whatsappOptIn ?? previous?.whatsappOptIn,
         whatsappWindowOpen: updated.whatsappWindowOpen ?? previous?.whatsappWindowOpen,
+        whatsappOptOut: updated.whatsappOptOut ?? previous?.whatsappOptOut,
       }));
       void queryClient.invalidateQueries({ queryKey: ORDERS_KEY });
       void queryClient.invalidateQueries({ queryKey: CASH_KEY });

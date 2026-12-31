@@ -1,10 +1,11 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import type { OrderDetail, OrderMessageTemplate } from "@menucito/shared";
+import type { NotificationsResponse, OrderDetail, OrderMessageTemplate, OrderSummary } from "@menucito/shared";
 import type { Env } from "../src/env";
 import { createOrderMessagesRepository } from "../src/repositories/order-messages";
 import { createOrdersRepository } from "../src/repositories/orders";
 import { createWhatsappRepository } from "../src/repositories/whatsapp";
+import { notificationsServiceFor } from "../src/services/notifications";
 import { createWhatsappNotifier } from "../src/services/whatsapp-notifier";
 import { WhatsappApiError, type WhatsappClient } from "../src/whatsapp/graph";
 import { errorCode, ownerWithRestaurant, staffClient, unique, type OwnerFixture } from "./helpers";
@@ -124,6 +125,9 @@ const notificationRow = (restaurantId: string, orderId: string, targetStatus = "
       wa_message_id: string | null;
     }>();
 
+const activeOrders = async (owner: OwnerFixture) =>
+  ((await (await owner.client.get("/api/orders?status=active")).json()) as { orders: OrderSummary[] }).orders;
+
 async function openWindow(restaurantId: string, at = Date.now()) {
   await env.DB.prepare("UPDATE customers SET wa_last_inbound_at = ? WHERE restaurant_id = ? AND phone = ?")
     .bind(at, restaurantId, BASE_PHONE)
@@ -131,22 +135,23 @@ async function openWindow(restaurantId: string, at = Date.now()) {
 }
 
 describe("whatsapp notifier: decision table", () => {
-  it("does nothing without a connection or with auto-send off", async () => {
-    const { owner, product } = await setup();
+  it("leaves the notice for a person without a connection or with auto-send off", async () => {
+    const { owner, product, fake } = await setup();
     await saveTemplate(owner);
     const order = await createOrder(owner, product.id);
     await openWindow(owner.restaurantId);
 
     // No connection.
     expect((await owner.client.patch(`/api/orders/${order.id}/status`, { status: "preparing" })).status).toBe(200);
-    expect(await notificationRow(owner.restaurantId, order.id)).toBeNull();
+    expect(await notificationRow(owner.restaurantId, order.id)).toMatchObject({ status: "pending_manual", channel: "manual" });
 
     // Connection but the switch is off.
     await connect(owner);
     await owner.client.patch("/api/integrations/whatsapp", { autoSend: false });
-    const second = await createOrder(owner, product.id, false);
+    const second = await createOrder(owner, product.id);
     expect((await owner.client.patch(`/api/orders/${second.id}/status`, { status: "preparing" })).status).toBe(200);
-    expect(await notificationRow(owner.restaurantId, second.id)).toBeNull();
+    expect(await notificationRow(owner.restaurantId, second.id)).toMatchObject({ status: "pending_manual" });
+    expect(fake.sent).toHaveLength(0);
   });
 
   it("sends the default message when the store wrote none for the transition", async () => {
@@ -160,26 +165,34 @@ describe("whatsapp notifier: decision table", () => {
     expect(row?.body).toMatch(new RegExp(`^Hola Juan Pérez, tu pedido #${order.number} de .+ ya está listo para retirar\\.$`));
   });
 
-  it("skips a customer without permission or with opt-out, and shows it in the history without a badge", async () => {
+  it("never sends by itself without permission, but leaves it for a person", async () => {
+    const { owner, product, fake } = await setup();
+    await connect(owner);
+    const order = await createOrder(owner, product.id, false);
+    await openWindow(owner.restaurantId);
+    expect((await owner.client.patch(`/api/orders/${order.id}/status`, { status: "preparing" })).status).toBe(200);
+    expect(await notificationRow(owner.restaurantId, order.id)).toMatchObject({ status: "pending_manual" });
+    expect(fake.sent).toHaveLength(0);
+  });
+
+  it("skips a customer who opted out, and never offers Avisar", async () => {
     const { owner, product } = await setup();
     await connect(owner);
-    await saveTemplate(owner);
-
-    const withoutConsent = await createOrder(owner, product.id, false);
-    expect((await owner.client.patch(`/api/orders/${withoutConsent.id}/status`, { status: "preparing" })).status).toBe(200);
-    expect(await notificationRow(owner.restaurantId, withoutConsent.id)).toMatchObject({ status: "skipped" });
-
-    const optedOut = await createOrder(owner, product.id, true);
+    const before = await createOrder(owner, product.id);
+    await owner.client.patch(`/api/orders/${before.id}/status`, { status: "preparing" });
     await env.DB.prepare("UPDATE customers SET whatsapp_opt_out = 1 WHERE restaurant_id = ? AND phone = ?")
       .bind(owner.restaurantId, BASE_PHONE)
       .run();
-    expect((await owner.client.patch(`/api/orders/${optedOut.id}/status`, { status: "preparing" })).status).toBe(200);
-    expect(await notificationRow(owner.restaurantId, optedOut.id)).toMatchObject({ status: "skipped" });
+    const after = await createOrder(owner, product.id);
+    expect((await owner.client.patch(`/api/orders/${after.id}/status`, { status: "preparing" })).status).toBe(200);
+    expect(await notificationRow(owner.restaurantId, after.id)).toMatchObject({ status: "skipped" });
 
-    const list = (await (await owner.client.get("/api/orders?status=active")).json()) as {
-      orders: { id: string; notificationAlert: string | null }[];
-    };
-    expect(list.orders.find((order) => order.id === withoutConsent.id)?.notificationAlert).toBeNull();
+    // Also the notice that was already waiting when the customer opted out.
+    const list = await activeOrders(owner);
+    expect(list.map((order) => order.pendingNotice)).toEqual([null, null]);
+    const opened = await owner.client.post(`/api/orders/${before.id}/notifications/open`, {});
+    expect(opened.status).toBe(409);
+    expect(await errorCode(opened)).toBe("CUSTOMER_OPTED_OUT");
   });
 
   it("sends free text when the window is open, with the message rendered", async () => {
@@ -222,12 +235,9 @@ describe("whatsapp notifier: decision table", () => {
       wa_message_id: null,
     });
 
-    const list = (await (await owner.client.get("/api/orders?status=active")).json()) as {
-      orders: { id: string; notificationAlert: string | null; whatsappWindowOpen: boolean; whatsappOptIn: boolean }[];
-    };
-    expect(list.orders[0]).toMatchObject({
+    expect((await activeOrders(owner))[0]).toMatchObject({
       id: order.id,
-      notificationAlert: "pending_manual",
+      pendingNotice: { status: "pending_manual", body: expect.stringContaining("Hola Juan Pérez"), openedAt: null },
       whatsappWindowOpen: false,
       whatsappOptIn: true,
     });
@@ -255,10 +265,7 @@ describe("whatsapp notifier: decision table", () => {
       error_message: "El cliente no puede recibir mensajes de WhatsApp en ese número.",
     });
 
-    const list = (await (await owner.client.get("/api/orders?status=active")).json()) as {
-      orders: { notificationAlert: string | null }[];
-    };
-    expect(list.orders[0]?.notificationAlert).toBe("failed");
+    expect((await activeOrders(owner))[0]?.pendingNotice?.status).toBe("failed");
 
     const integration = (await (await owner.client.get("/api/integrations/whatsapp")).json()) as {
       stats: { sent: number; free: number; failed: number };
@@ -277,6 +284,7 @@ describe("whatsapp notifier: decision table", () => {
       repo: createWhatsappRepository(env.DB),
       orders: createOrdersRepository(env.DB),
       orderMessages: createOrderMessagesRepository(env.DB),
+      bell: notificationsServiceFor(env.DB),
       client: fake.client,
       tokenKey: TOKEN_KEY,
     });
@@ -293,8 +301,8 @@ describe("whatsapp notifier: decision table", () => {
   });
 });
 
-describe("whatsapp notices: history, retry and manual", () => {
-  it("lists the history, retries by Meta and marks a manual send", async () => {
+describe("whatsapp notices: history, retry and Avisar", () => {
+  it("lists the history and retries by Meta", async () => {
     const { owner, product, fake } = await setup();
     await connect(owner);
     await saveTemplate(owner);
@@ -315,76 +323,114 @@ describe("whatsapp notices: history, retry and manual", () => {
     expect(retried.status).toBe(200);
     expect((await retried.json()) as object).toMatchObject({ status: "sent", channel: "text" });
 
-    const manual = await owner.client.post(`/api/orders/${order.id}/notifications/${notificationId}/manual`, {});
-    expect(manual.status).toBe(200);
-    expect((await manual.json()) as object).toMatchObject({ status: "sent", channel: "manual", waMessageId: null });
+    // Already sent: there is nothing to hand over.
+    const opened = await owner.client.post(`/api/orders/${order.id}/notifications/open`, {});
+    expect(opened.status).toBe(404);
+    expect(await errorCode(opened)).toBe("NOTIFICATION_NOT_FOUND");
   });
 
-  it("needs orders.status to retry and mark manual; orders.view can read the history", async () => {
+  it("records when Avisar opened WhatsApp, never as sent, and stops offering it when the order moves on", async () => {
     const { owner, product } = await setup();
-    await connect(owner);
-    await saveTemplate(owner);
     const order = await createOrder(owner, product.id);
+    expect((await owner.client.post(`/api/orders/${order.id}/notifications/open`, {})).status).toBe(404);
     await owner.client.patch(`/api/orders/${order.id}/status`, { status: "preparing" });
-    const history = (await (await owner.client.get(`/api/orders/${order.id}/notifications`)).json()) as {
-      notifications: { id: string }[];
-    };
-    const notificationId = history.notifications[0]!.id;
 
-    const staff = await staffClient({ owner, permissions: ["orders.view"] });
-    expect((await staff.client.get(`/api/orders/${order.id}/notifications`)).status).toBe(200);
-    const retry = await staff.client.post(`/api/orders/${order.id}/notifications/${notificationId}/retry`, {});
-    expect(retry.status).toBe(403);
-    expect(await errorCode(retry)).toBe("FORBIDDEN");
-  });
+    for (let tap = 0; tap < 2; tap += 1) {
+      const opened = await owner.client.post(`/api/orders/${order.id}/notifications/open`, {});
+      expect(opened.status).toBe(200);
+      expect((await opened.json()) as object).toMatchObject({ status: "pending_manual", openedAt: expect.any(Number) });
+    }
+    expect((await activeOrders(owner))[0]?.pendingNotice?.openedAt).toEqual(expect.any(Number));
 
-  it("serves the notice config of the orders screen with orders.view", async () => {
-    const { owner, fake } = await setup();
-    await connect(owner);
-    await saveTemplate(owner);
-    const staff = await staffClient({ owner, permissions: ["orders.view"], bindings: bindings(fake) });
-    const res = await staff.client.get("/api/orders/whatsapp-config");
-    expect(res.status).toBe(200);
-    const config = (await res.json()) as { available: boolean; connected: boolean; autoSend: boolean; templates: unknown[] };
-    expect(config).toMatchObject({ available: true, connected: true, autoSend: true });
-    expect(config.templates).toHaveLength(1);
+    await owner.client.patch(`/api/orders/${order.id}/status`, { status: "ready" });
+    expect((await activeOrders(owner))[0]?.pendingNotice).toMatchObject({
+      body: expect.stringContaining("listo para retirar"),
+      openedAt: null,
+    });
+
+    const stranger = await ownerWithRestaurant();
+    expect((await stranger.client.post(`/api/orders/${order.id}/notifications/open`, {})).status).toBe(404);
   });
 });
 
-describe("whatsapp notifier: the courier's delivery", () => {
-  it("notifies when the courier marks the order delivered from Mis repartos", async () => {
-    const { owner, product, fake } = await setup();
-    await connect(owner);
-    const templates = await owner.client.put("/api/order-messages", {
-      templates: [{ fulfillment: "delivery", targetStatus: "delivered", body: "Entregado #{numero}" }],
-    });
-    expect(templates.status).toBe(200);
-    const created = await owner.client.post("/api/orders", {
-      items: [{ productId: product.id, quantity: 1 }],
-      customer: { name: "Juan Pérez", phone: "11 5555-1234", address: "Calle 1" },
-      fulfillment: "delivery",
-      paymentMethod: "cash",
-      source: "local",
-      whatsappConsent: true,
-      clientOrderId: crypto.randomUUID(),
-      expectedTotalCents: 900_000,
-    });
-    expect(created.status).toBe(201);
-    const order = (await created.json()) as OrderDetail;
-    await openWindow(owner.restaurantId);
+const bell = async (client: OwnerFixture["client"]) =>
+  (await (await client.get("/api/notifications")).json()) as NotificationsResponse;
 
-    const courier = await staffClient({ permissions: [], owner, isCourier: true, bindings: bindings(fake) });
-    expect((await owner.client.patch(`/api/orders/${order.id}/status`, { status: "ready" })).status).toBe(200);
-    expect((await owner.client.post(`/api/orders/${order.id}/assign`, { courierMemberId: courier.memberId })).status).toBe(200);
-    expect((await courier.client.post(`/api/deliveries/${order.id}/delivered`, {})).status).toBe(200);
+describe("the bell", () => {
+  async function failedNotice() {
+    const base = await setup();
+    await connect(base.owner);
+    const order = await createOrder(base.owner, base.product.id);
+    await openWindow(base.owner.restaurantId);
+    base.fake.failSend = true;
+    await base.owner.client.patch(`/api/orders/${order.id}/status`, { status: "preparing" });
+    return { ...base, order };
+  }
 
-    expect(await notificationRow(owner.restaurantId, order.id, "delivered")).toMatchObject({
-      channel: "text",
-      status: "sent",
-      body: `Entregado #${order.number}`,
+  it("shows a failed notice until it is sent, and counts it as unread per user", async () => {
+    const { owner, fake, order } = await failedNotice();
+    const staff = await staffClient({ owner, permissions: ["orders.view", "orders.status"] });
+    expect(await bell(owner.client)).toMatchObject({
+      unread: 1,
+      notifications: [{ type: "order_notice_failed", orderId: order.id, orderNumber: order.number, resolvedAt: null }],
     });
-    // "ready" and "sent" went out with their default message.
-    expect(fake.sent).toHaveLength(3);
-    expect(fake.sent.at(-1)).toEqual({ to: BASE_PHONE, body: `Entregado #${order.number}` });
+
+    const read = await owner.client.post("/api/notifications/read", {});
+    expect(((await read.json()) as NotificationsResponse).unread).toBe(0);
+    expect((await bell(owner.client)).unread).toBe(0);
+    expect((await bell(staff.client)).unread).toBe(1);
+
+    const [notice] = ((await (await owner.client.get(`/api/orders/${order.id}/notifications`)).json()) as {
+      notifications: { id: string }[];
+    }).notifications;
+    // Failing again does not open a second one.
+    await owner.client.post(`/api/orders/${order.id}/notifications/${notice!.id}/retry`, {});
+    expect((await bell(staff.client)).notifications).toHaveLength(1);
+
+    fake.failSend = false;
+    await owner.client.post(`/api/orders/${order.id}/notifications/${notice!.id}/retry`, {});
+    const after = await bell(staff.client);
+    expect(after.unread).toBe(0);
+    expect(after.notifications[0]?.resolvedAt).toEqual(expect.any(Number));
+  });
+
+  it("settles a failed notice when Avisar opens WhatsApp or the order moves on", async () => {
+    const first = await failedNotice();
+    await first.owner.client.post(`/api/orders/${first.order.id}/notifications/open`, {});
+    expect((await bell(first.owner.client)).notifications[0]?.resolvedAt).toEqual(expect.any(Number));
+
+    const second = await failedNotice();
+    second.fake.failSend = false;
+    await second.owner.client.patch(`/api/orders/${second.order.id}/status`, { status: "ready" });
+    expect((await bell(second.owner.client)).unread).toBe(0);
+  });
+
+  it("filters by permission and by locale", async () => {
+    const { owner } = await failedNotice();
+    await notificationsServiceFor(env.DB).whatsappDisconnected(owner.restaurantId);
+    expect((await bell(owner.client)).notifications).toHaveLength(2);
+
+    const types = async (permissions: Parameters<typeof staffClient>[0]["permissions"]) => {
+      const staff = await staffClient({ owner, permissions });
+      return (await bell(staff.client)).notifications.map((notification) => notification.type);
+    };
+    expect(await types(["orders.view", "orders.status"])).toEqual(["order_notice_failed"]);
+    expect(await types(["integrations.view", "integrations.edit"])).toEqual(["whatsapp_disconnected"]);
+    expect(await types(["orders.view"])).toEqual([]);
+
+    const other = await ownerWithRestaurant();
+    expect((await bell(other.client)).notifications).toEqual([]);
+  });
+
+  it("deletes what is older than 30 days", async () => {
+    const { owner } = await failedNotice();
+    const service = notificationsServiceFor(env.DB);
+    await service.deleteOld();
+    expect((await bell(owner.client)).notifications).toHaveLength(1);
+    await env.DB.prepare("UPDATE notifications SET created_at = ? WHERE restaurant_id = ?")
+      .bind(Date.now() - 31 * 24 * 60 * 60 * 1000, owner.restaurantId)
+      .run();
+    await service.deleteOld();
+    expect((await bell(owner.client)).notifications).toEqual([]);
   });
 });

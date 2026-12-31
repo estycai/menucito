@@ -23,6 +23,7 @@ import {
 } from "@menucito/shared";
 import { ApiError, api, restaurantHeaders } from "./restaurant";
 import { ORDER_NOTIFICATIONS_KEY, WHATSAPP_NOTICE_CONFIG_KEY, sendsAutomaticNotice } from "./whatsapp";
+import { NOTIFICATIONS_KEY } from "./notifications";
 import { trackNotice } from "./whatsapp-toast";
 
 export const ORDERS_KEY = ["orders"] as const;
@@ -269,7 +270,7 @@ function withOrder(orders: OrderSummary[], order: OrderSummary): OrderSummary[] 
  * The board after `id` moves to `status`: it changes column, moves to "Entregados" once delivered
  * or leaves the board once cancelled. "Entregados" is not capped here (the refetch trims it), and
  * a list that has not loaded yet starts with the moved order. Returns the same pages when the
- * order is not on the active list.
+ * order is not on the active list. The notice of the previous status goes away with the move.
  */
 export function moveOrder(pages: BoardPages, id: string, status: OrderStatus): BoardPages {
   const order = pages.active?.orders.find((o) => o.id === id);
@@ -278,13 +279,13 @@ export function moveOrder(pages: BoardPages, id: string, status: OrderStatus): B
   const active: OrdersPage = {
     ...pages.active,
     orders: stillActive
-      ? pages.active.orders.map((o) => (o.id === id ? { ...o, status } : o))
+      ? pages.active.orders.map((o) => (o.id === id ? { ...o, status, pendingNotice: null } : o))
       : pages.active.orders.filter((o) => o.id !== id),
   };
   if (status !== "delivered") return { active, delivered: pages.delivered };
 
   const base: OrdersPage = pages.delivered ?? { orders: [], nextBefore: null };
-  return { active, delivered: { ...base, orders: withOrder(base.orders, { ...order, status }) } };
+  return { active, delivered: { ...base, orders: withOrder(base.orders, { ...order, status, pendingNotice: null }) } };
 }
 
 /**
@@ -314,7 +315,14 @@ export function applyAssignment(pages: BoardPages, updated: OrderDetail): BoardP
     active: {
       ...pages.active,
       orders: pages.active.orders.map((order) =>
-        order.id === updated.id ? { ...order, status: updated.status, courier: updated.courier } : order,
+        order.id === updated.id
+          ? {
+              ...order,
+              status: updated.status,
+              courier: updated.courier,
+              pendingNotice: order.status === updated.status ? order.pendingNotice : null,
+            }
+          : order,
       ),
     },
   };
@@ -347,6 +355,8 @@ export async function exportErrorFrom(res: Response): Promise<ApiError> {
 
 /** How often the order lists refresh while the tab is visible: a courier's delivery shows up in seconds. */
 export const ORDERS_POLL_MS = 5000;
+/** The API writes a notice for "Avisar" just after answering the status change. */
+const PENDING_NOTICE_RELOAD_MS = 800;
 /** With the tab hidden the lists keep listening, slower, so the new-order toast and board stay current. */
 export const ORDERS_BACKGROUND_POLL_MS = 30000;
 
@@ -408,19 +418,21 @@ function writeBoard(queryClient: QueryClient, current: BoardPages, next: BoardPa
 
 /**
  * Writes a mutation's answer into the detail cache. Only `GET /api/orders/:id` carries the WhatsApp
- * fields (`whatsappOptIn`, `whatsappWindowOpen`), so they are kept from the cached detail; without
- * them a second status change in the same dialog would never open WhatsApp Web (change 17b).
+ * fields (`whatsappOptIn`, `whatsappWindowOpen`, `whatsappOptOut`), so they are kept from the cached
+ * detail; without them a second status change in the same dialog would not follow its notice.
  */
 function setOrderDetail(queryClient: QueryClient, updated: OrderDetail) {
   queryClient.setQueryData<OrderDetail>(ORDER_DETAIL_KEY(updated.id), (previous) => ({
     ...updated,
     whatsappOptIn: updated.whatsappOptIn ?? previous?.whatsappOptIn,
     whatsappWindowOpen: updated.whatsappWindowOpen ?? previous?.whatsappWindowOpen,
+    whatsappOptOut: updated.whatsappOptOut ?? previous?.whatsappOptOut,
   }));
 }
 
 /**
- * Shows "Enviando mensaje…" → "Enviado" when the status change sends a WhatsApp notice by itself.
+ * Shows "Enviando mensaje…" → "Enviado" when the status change sends a WhatsApp notice by itself. Otherwise
+ * the API leaves it for "Avisar" right after answering, so the lists reload once more to show the button.
  * `known` is the order as it was on the board; from the history only the detail has the WhatsApp flags.
  */
 function followNotice(queryClient: QueryClient, updated: OrderDetail, known: OrderSummary | undefined) {
@@ -431,11 +443,13 @@ function followNotice(queryClient: QueryClient, updated: OrderDetail, known: Ord
     whatsappWindowOpen: flags?.whatsappWindowOpen ?? false,
   };
   const config = queryClient.getQueryData<WhatsappNoticeConfig>(WHATSAPP_NOTICE_CONFIG_KEY);
-  if (!sendsAutomaticNotice(order, updated.status, config)) return;
-  void trackNotice(updated, updated.status).finally(() => {
+  const reload = () => {
     void queryClient.invalidateQueries({ queryKey: ORDERS_KEY });
     void queryClient.invalidateQueries({ queryKey: ORDER_NOTIFICATIONS_KEY(updated.id) });
-  });
+    void queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY });
+  };
+  if (sendsAutomaticNotice(order, updated.status, config)) void trackNotice(updated, updated.status).finally(reload);
+  else setTimeout(reload, PENDING_NOTICE_RELOAD_MS);
 }
 
 export function useChangeOrderStatus() {

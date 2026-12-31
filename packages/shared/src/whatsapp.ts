@@ -38,8 +38,17 @@ export const WHATSAPP_NOTIFICATION_STATUS_LABELS: Readonly<Record<WhatsappNotifi
   pending_manual: "Pendiente de enviar",
 };
 
-/** A notice the board highlights: a failure, or one waiting for the employee to send it. */
-export type WhatsappNotificationAlert = "failed" | "pending_manual";
+/** Statuses of a notice that did not go out: a failure, or one only a person can send. */
+export type PendingNoticeStatus = "failed" | "pending_manual";
+
+/** Notice of the order's current status that did not go out: the order offers "Avisar" (spec 29a). */
+export interface PendingNotice {
+  status: PendingNoticeStatus;
+  /** Text already built, what "Avisar" opens in WhatsApp. */
+  body: string;
+  /** Last time someone opened WhatsApp with it; nobody knows whether it was sent. */
+  openedAt: number | null;
+}
 
 export const WHATSAPP_MESSAGES = {
   unavailable: "WhatsApp no está disponible en este entorno",
@@ -107,7 +116,7 @@ export interface WhatsappConnection {
   connectedAt: number | null;
 }
 
-/** Avisos of the last 30 days: sent (by Meta or by hand), free (text) and failed. */
+/** Avisos of the last 30 days: sent, free (text) and failed. */
 export interface WhatsappStats {
   sent: number;
   free: number;
@@ -129,11 +138,13 @@ export interface WhatsappNotification {
   targetStatus: OrderMessageTargetStatus;
   channel: WhatsappNotificationChannel;
   status: WhatsappNotificationStatus;
-  /** Text already built: what "Enviar a mano" opens and what was sent. */
+  /** Text already built: what "Avisar" opens and what was sent. */
   body: string;
   errorCode: string | null;
   errorMessage: string | null;
   waMessageId: string | null;
+  /** Last time "Avisar" opened WhatsApp with this text. */
+  openedAt: number | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -142,7 +153,7 @@ export interface WhatsappNotificationList {
   notifications: WhatsappNotification[];
 }
 
-/** What the orders screen needs to decide whether a status change opens WhatsApp Web. */
+/** What the orders screen needs to know whether a status change sends a notice by itself. */
 export interface WhatsappNoticeConfig {
   available: boolean;
   connected: boolean;
@@ -158,7 +169,7 @@ export function whatsappWindowOpen(lastInboundAt: number | null | undefined, now
   return lastInboundAt != null && now - lastInboundAt < WHATSAPP_WINDOW_MS;
 }
 
-/** `https://wa.me/<phone>?text=<body>`: the hand-off the employee sends himself. */
+/** `https://wa.me/<phone>?text=<body>`: the hand-off a person sends. */
 export function whatsappManualUrl(phone: string, body: string): string {
   return `https://wa.me/${phone.replace(/\D/g, "")}?text=${encodeURIComponent(body)}`;
 }

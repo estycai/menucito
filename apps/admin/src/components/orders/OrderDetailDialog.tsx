@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import {
   ADDRESS_LABEL_TEXT,
   FULFILLMENT_LABELS,
@@ -9,12 +8,14 @@ import {
   describeOrderOptions,
   formatArs,
   formatLocalDateTime,
+  formatLocalTime,
   isOrderEditable,
   nextStatus,
   type OrderDeliveryLocation,
   type OrderDetail,
   type OrderStatus,
   type PaymentStatus,
+  type PendingNotice,
   type WhatsappNotification,
 } from "@menucito/shared";
 import { Notice } from "@/components/AuthLayout";
@@ -22,6 +23,7 @@ import { QueryError } from "@/components/QueryError";
 import { cashErrorMessage, useCashCurrent, useSettleOrders, useUnsettleOrder } from "@/lib/cash";
 import { CourierPickerDialog } from "@/components/orders/CourierPickerDialog";
 import { EditOrderItemsDialog } from "@/components/orders/EditOrderItemsDialog";
+import { NotifyButton, needsNotice } from "@/components/orders/NotifyButton";
 import { OrderPaymentDialog } from "@/components/orders/OrderPaymentDialog";
 import { OrderSourceBadge } from "@/components/orders/OrderSourceBadge";
 import { OrderStatusBadge } from "@/components/orders/OrderStatusBadge";
@@ -39,19 +41,7 @@ import {
 } from "@/lib/orders";
 import { ORDERS_UI_MESSAGES } from "@/lib/orders-messages";
 import { useMyRestaurant } from "@/lib/restaurant";
-import {
-  ORDER_NOTIFICATIONS_KEY,
-  askManualSent,
-  manualNoticeUrlFor,
-  markCurrentNoticeManual,
-  navigateWhatsappWindow,
-  openManualNotice,
-  reserveWhatsappWindow,
-  useMarkNotificationManual,
-  useOrderNotifications,
-  useRetryNotification,
-  useWhatsappNoticeConfig,
-} from "@/lib/whatsapp";
+import { useOrderNotifications, useRetryNotification, useWhatsappNoticeConfig } from "@/lib/whatsapp";
 import { useScrollLock } from "@/lib/use-scroll-lock";
 import { useBackdropClose } from "@/lib/backdrop-close";
 import { orderCashNote } from "@/lib/order-cash-note";
@@ -63,7 +53,6 @@ export function OrderDetailDialog({ orderId, onClose }: { orderId: string; onClo
   const titleId = useId();
 
   const { data: order, isLoading, isError, isRefetching, refetch } = useOrder(orderId);
-  const queryClient = useQueryClient();
   const { data: restaurant } = useMyRestaurant();
   const { can } = useAccess();
   const canChangeStatus = can("orders.status");
@@ -77,10 +66,10 @@ export function OrderDetailDialog({ orderId, onClose }: { orderId: string; onClo
   const cash = useCashCurrent(canSettle);
   const settleMutation = useSettleOrders();
   const unsettleMutation = useUnsettleOrder();
-  const noticeConfig = useWhatsappNoticeConfig(canChangeStatus || canAssign);
+  // Loaded ahead so a status change knows whether to follow its notice (`followNotice` reads the cache).
+  useWhatsappNoticeConfig(canChangeStatus || canAssign);
   const notificationsQuery = useOrderNotifications(orderId, can("orders.view"));
   const retryMutation = useRetryNotification(orderId);
-  const manualMutation = useMarkNotificationManual(orderId);
 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
@@ -99,33 +88,10 @@ export function OrderDetailDialog({ orderId, onClose }: { orderId: string; onClo
   async function handleStatusChange(targetStatus: OrderStatus) {
     if (!order) return;
     setErrorMsg(null);
-    // Reserve the hand-off window in the click, before the API call, or the browser blocks it.
-    const noticeUrl = manualNoticeUrlFor(
-      {
-        ...order,
-        whatsappOptIn: order.whatsappOptIn ?? false,
-        whatsappWindowOpen: order.whatsappWindowOpen ?? false,
-      },
-      targetStatus,
-      noticeConfig.data,
-      restaurant?.name ?? "",
-    );
-    const popup = noticeUrl ? reserveWhatsappWindow() : null;
     try {
       await statusMutation.mutateAsync({ id: order.id, status: targetStatus });
-      if (noticeUrl && navigateWhatsappWindow(popup, noticeUrl)) {
-        askManualSent(() => {
-          void markCurrentNoticeManual(order.id, targetStatus).finally(() => {
-            void queryClient.invalidateQueries({ queryKey: ["orders"] });
-            void queryClient.invalidateQueries({ queryKey: ORDER_NOTIFICATIONS_KEY(order.id) });
-          });
-        });
-      } else {
-        popup?.close();
-      }
       setShowCancelConfirm(false);
     } catch (err: unknown) {
-      popup?.close();
       if (isInvalidTransitionError(err)) {
         refetch();
         setErrorMsg(ORDERS_UI_MESSAGES.orderChanged);
@@ -234,14 +200,11 @@ export function OrderDetailDialog({ orderId, onClose }: { orderId: string; onClo
                 order={order}
                 notifications={notificationsQuery.data.notifications}
                 retrying={retryMutation.isPending}
-                markingManual={manualMutation.isPending}
+                canRetry={canChangeStatus}
                 onRetry={(notificationId) =>
                   retryMutation.mutate(notificationId, {
                     onError: () => setErrorMsg(ORDERS_UI_MESSAGES.updateFailed),
                   })
-                }
-                onManual={(notification) =>
-                  openManualNotice(order.customerPhone, notification.body, () => manualMutation.mutate(notification.id))
                 }
               />
             )}
@@ -406,20 +369,6 @@ export function OrderDetailDialog({ orderId, onClose }: { orderId: string; onClo
         }}
         status={order.status}
         currentCourierId={order.courier?.memberId ?? null}
-        noticeUrl={
-          order.status === "ready"
-            ? manualNoticeUrlFor(
-                {
-                  ...order,
-                  whatsappOptIn: order.whatsappOptIn ?? false,
-                  whatsappWindowOpen: order.whatsappWindowOpen ?? false,
-                },
-                "sent",
-                noticeConfig.data,
-                restaurant?.name ?? "",
-              )
-            : null
-        }
         onClose={() => setShowCourierPicker(false)}
         onAssigned={() => setShowCourierPicker(false)}
       />
@@ -434,7 +383,8 @@ export function OrderDetailDialog({ orderId, onClose }: { orderId: string; onClo
   );
 }
 
-function notificationTone(status: WhatsappNotification["status"]) {
+function notificationTone({ status, openedAt }: WhatsappNotification, isCurrent: boolean) {
+  if (status === "pending_manual" && (openedAt !== null || !isCurrent)) return "subtle" as const;
   if (status === "failed") return "danger" as const;
   if (status === "pending_manual") return "warning" as const;
   if (status === "skipped") return "subtle" as const;
@@ -442,32 +392,43 @@ function notificationTone(status: WhatsappNotification["status"]) {
   return "success" as const;
 }
 
-/** History of the order's WhatsApp notices, with the reason and the two recovery actions. */
+/**
+ * What the history says of a notice: opening WhatsApp by hand is not "Enviado", and one whose status already
+ * passed without going out is no longer pending.
+ */
+function notificationLabel({ status, openedAt }: WhatsappNotification, isCurrent: boolean): string {
+  if (openedAt !== null && (status === "pending_manual" || status === "failed")) {
+    return `WhatsApp abierto ${formatLocalTime(openedAt)}`;
+  }
+  if (status === "pending_manual" && !isCurrent) return "Sin avisar";
+  return WHATSAPP_NOTIFICATION_STATUS_LABELS[status];
+}
+
+/** History of the order's WhatsApp notices, with the reason of a failure, "Reintentar" and "Avisar". */
 function OrderWhatsappNotice({
   order,
   notifications,
   retrying,
-  markingManual,
+  canRetry,
   onRetry,
-  onManual,
 }: {
   order: OrderDetail;
   notifications: WhatsappNotification[];
   retrying: boolean;
-  markingManual: boolean;
+  canRetry: boolean;
   onRetry: (notificationId: string) => void;
-  onManual: (notification: WhatsappNotification) => void;
 }) {
   const current = notifications.find((notification) => notification.targetStatus === order.status);
-  const manualTarget =
-    current && (current.status === "failed" || current.status === "pending_manual") ? current : null;
+  const pendingNotice: PendingNotice | null =
+    current && !order.whatsappOptOut && (current.status === "failed" || current.status === "pending_manual")
+      ? { status: current.status, body: current.body, openedAt: current.openedAt }
+      : null;
 
   return (
     <div className="flex flex-col gap-2 rounded-xl border border-line p-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-bold text-muted">Aviso por WhatsApp</span>
-        {current?.status === "failed" && <Badge tone="warning">⚠ Aviso no enviado</Badge>}
-        {current?.status === "pending_manual" && <Badge tone="warning">Aviso pendiente de enviar</Badge>}
+        {needsNotice(pendingNotice) && <Badge tone="warning">⚠ Aviso no enviado</Badge>}
       </div>
       <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
         {notifications.map((notification) => (
@@ -475,8 +436,8 @@ function OrderWhatsappNotice({
             <span className="text-ink">{ORDER_STATUS_LABELS[notification.targetStatus]}</span>
             <span className="flex flex-wrap items-center gap-2">
               <span className="text-xs text-muted">{formatLocalDateTime(notification.createdAt)}</span>
-              <Badge tone={notificationTone(notification.status)}>
-                {WHATSAPP_NOTIFICATION_STATUS_LABELS[notification.status]}
+              <Badge tone={notificationTone(notification, notification === current)}>
+                {notificationLabel(notification, notification === current)}
               </Badge>
             </span>
             {notification.status === "failed" && notification.errorMessage && (
@@ -486,27 +447,20 @@ function OrderWhatsappNotice({
         ))}
       </ul>
 
-      {manualTarget && (
+      {pendingNotice && (
         <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
-          {manualTarget.status === "failed" && (
+          {canRetry && current && pendingNotice.status === "failed" && (
             <Button
               type="button"
               variant="outline"
-              disabled={retrying || markingManual}
-              onClick={() => onRetry(manualTarget.id)}
+              disabled={retrying}
+              onClick={() => onRetry(current.id)}
               className="min-h-11 px-4 text-sm font-bold"
             >
               {retrying ? "Reintentando…" : "Reintentar"}
             </Button>
           )}
-          <Button
-            type="button"
-            disabled={retrying || markingManual}
-            onClick={() => onManual(manualTarget)}
-            className="min-h-11 px-4 text-sm font-bold"
-          >
-            Enviar a mano
-          </Button>
+          <NotifyButton order={order} notice={pendingNotice} />
         </div>
       )}
     </div>

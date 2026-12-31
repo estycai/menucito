@@ -5,6 +5,7 @@ import { useNewOrderToasts } from "@/lib/use-new-order-toasts";
 import { MobileTopBar } from "./MobileTopBar";
 import { NavDrawer } from "./NavDrawer";
 import { NavPanel } from "./NavPanel";
+import { NotificationBell } from "./NotificationBell";
 import { OrderToaster } from "./OrderToaster";
 import { OrdersLimitBanner } from "./OrdersLimitBanner";
 import { PausedBanner } from "./PausedBanner";
@@ -43,8 +44,8 @@ export function AdminShell() {
         >
           Saltar al contenido
         </a>
-        <aside className="hidden h-screen w-60 shrink-0 border-r border-line bg-white lg:sticky lg:top-0 lg:block">
-          <NavPanel />
+        <aside className="hidden h-screen w-60 shrink-0 border-r border-line bg-white lg:sticky lg:top-0 lg:z-30 lg:block">
+          <NavPanel headerAction={<NotificationBell variant="sidebar" />} />
         </aside>
         <div className="min-w-0 flex-1">
           <MobileTopBar open={drawerOpen} onOpen={() => setDrawerOpen(true)} menuButtonRef={menuButtonRef} />

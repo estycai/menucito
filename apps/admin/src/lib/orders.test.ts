@@ -215,7 +215,7 @@ describe("moveOrder", () => {
 
   it("starts Entregados with the moved order when it has not loaded yet", () => {
     const moved = moveOrder({ active, delivered: undefined }, "b", "delivered");
-    expect(moved.delivered).toEqual({ orders: [{ ...order("b", 2, "preparing"), status: "delivered" }], nextBefore: null });
+    expect(moved.delivered).toEqual({ orders: [{ ...order("b", 2, "preparing"), status: "delivered", pendingNotice: null }], nextBefore: null });
   });
 
   it("takes the order off the board once it is cancelled", () => {

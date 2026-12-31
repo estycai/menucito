@@ -98,7 +98,7 @@ export const ordersRoutes = new Hono<AppEnv>()
     return c.json(result.order, result.status);
   })
 
-  // What the orders screen needs to open WhatsApp Web on a closed 24-hour window. `orders.view`
+  // What the orders screen needs to know which status changes send a notice by themselves. `orders.view`
   // because everyone who may move an order needs the messages, not only who edits them.
   .get("/whatsapp-config", requirePermission("orders.view"), async (c) => {
     return c.json(await whatsappIntegrationsFor(c.env).noticeConfig(c.get("member").restaurantId));
@@ -107,12 +107,13 @@ export const ordersRoutes = new Hono<AppEnv>()
   .get("/:id", requirePermission("orders.view"), async (c) => {
     const restaurantId = c.get("member").restaurantId;
     const order = await ordersServiceFor(c.env.DB).getDetail(restaurantId, c.req.param("id"));
-    // The detail's status button needs the same hand-off decision as the board.
+    // The detail follows the notice of a status change like the board does.
     const context = await createWhatsappRepository(c.env.DB).noticeContext(restaurantId, order.id);
     return c.json({
       ...order,
       whatsappOptIn: Boolean(context?.customerId && context.whatsappOptInAt !== null && !context.whatsappOptOut),
       whatsappWindowOpen: whatsappWindowOpen(context?.waLastInboundAt, Date.now()),
+      whatsappOptOut: context?.whatsappOptOut ?? false,
     });
   })
 
@@ -133,14 +134,14 @@ export const ordersRoutes = new Hono<AppEnv>()
     return c.json(notification);
   })
 
-  .post("/:id/notifications/:notificationId/manual", requirePermission("orders.status"), async (c) => {
-    const notification = await whatsappNotifierFor(c.env).markManual(
-      c.get("member").restaurantId,
-      c.req.param("id"),
-      c.req.param("notificationId"),
-    );
-    return c.json(notification);
-  })
+  // "Avisar" opened WhatsApp. Allowed on a paused locale, like the status change it belongs to.
+  .post(
+    "/:id/notifications/open",
+    requirePermission("orders.status", { allowWhenPaused: true }),
+    requirePlanFeature("customers"),
+    async (c) =>
+      c.json(await whatsappNotifierFor(c.env).markOpened(c.get("member").restaurantId, c.req.param("id"))),
+  )
 
   // Allowed on a paused locale: lets the staff finish the orders that were already in progress.
   .patch("/:id/status", requirePermission("orders.status", { allowWhenPaused: true }), async (c) => {

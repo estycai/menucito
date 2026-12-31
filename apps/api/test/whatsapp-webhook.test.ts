@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import type { NotificationsResponse } from "@menucito/shared";
 import type { Env } from "../src/env";
 import type { WhatsappClient } from "../src/whatsapp/graph";
 import { Client, ownerWithRestaurant, unique, type OwnerFixture } from "./helpers";
@@ -238,6 +239,37 @@ describe("WhatsApp webhooks", () => {
       .bind(setupData.owner.restaurantId)
       .first();
     expect(row).toEqual({ status: "error", status_detail: "Meta deshabilitó la cuenta de WhatsApp Business." });
+
+    // The bell shows it once, until WhatsApp is connected again.
+    await postWebhook(setupData.client, payload);
+    const { owner } = setupData;
+    const open = (await (await owner.client.get("/api/notifications")).json()) as NotificationsResponse;
+    expect(open).toMatchObject({ unread: 1, notifications: [{ type: "whatsapp_disconnected", resolvedAt: null }] });
+    expect(open.notifications).toHaveLength(1);
+    const reconnected = await owner.client.post("/api/integrations/whatsapp/connect", {
+      code: "again",
+      wabaId: setupData.wabaId,
+      phoneNumberId: setupData.phoneNumberId,
+    });
+    expect(reconnected.status).toBe(201);
+    expect(((await (await owner.client.get("/api/notifications")).json()) as NotificationsResponse).unread).toBe(0);
+  });
+
+  it("does not ring the bell when the local disconnected on purpose", async () => {
+    const setupData = await setup();
+    const { owner } = setupData;
+    expect((await owner.client.delete("/api/integrations/whatsapp")).status).toBe(200);
+    await postWebhook(setupData.client, {
+      entry: [{ id: setupData.wabaId, changes: [{ field: "account_update", value: { event: "PARTNER_REMOVED" } }] }],
+    });
+    expect((await (await owner.client.get("/api/notifications")).json()) as object).toEqual({ notifications: [], unread: 0 });
+  });
+
+  it("rings the bell when Meta reports a delivery failure of the current status", async () => {
+    const setupData = await setup();
+    await postWebhook(setupData.client, statusPayload(setupData, "failed", Date.now()));
+    const { notifications } = (await (await setupData.owner.client.get("/api/notifications")).json()) as NotificationsResponse;
+    expect(notifications).toMatchObject([{ type: "order_notice_failed", resolvedAt: null }]);
   });
 
   it("keeps the connection on informational account updates", async () => {

@@ -8,24 +8,37 @@ import {
 } from "@menucito/shared";
 import { OrderStatusBadge } from "@/components/orders/OrderStatusBadge";
 import { OrderSourceBadge } from "@/components/orders/OrderSourceBadge";
+import { NotifyButton, needsNotice } from "@/components/orders/NotifyButton";
 import { Badge } from "@/components/ui/badge";
 import { courierName } from "@/lib/couriers";
 import { cn } from "@/lib/utils";
 
-export const ORDER_CARD_CLASS =
-  "flex min-h-[44px] cursor-pointer flex-col gap-2 rounded-xl border border-line bg-white p-4 text-left shadow-sm transition hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-primary";
+/** Frame of a card: the button that opens the order and, below it, "Avisar". Amber while a failed notice waits. */
+export function orderCardClass(notice: OrderSummary["pendingNotice"]): string {
+  return cn(
+    "flex flex-col rounded-xl border border-line bg-white shadow-sm transition hover:border-primary/50",
+    needsNotice(notice) && "border-warning!",
+  );
+}
 
-/** Amber border when the notice of the current transition failed or is waiting for the employee. */
-export function orderCardClass(notificationAlert: OrderSummary["notificationAlert"]): string {
-  return cn(ORDER_CARD_CLASS, notificationAlert && "border-warning!");
+/** The part of a card that opens the order. */
+export const ORDER_CARD_BUTTON_CLASS =
+  "flex min-h-[44px] w-full cursor-pointer flex-col gap-2 rounded-xl p-4 text-left focus-visible:outline-2 focus-visible:outline-primary";
+
+/** "Avisar" of a card: a sibling of the button, because a link cannot live inside it. */
+export function OrderCardNotify({ order }: { order: OrderSummary }) {
+  return <NotifyButton order={order} notice={order.pendingNotice} className="mx-4 mb-4" />;
 }
 
 /** Order card of the mobile history list: it mixes statuses, so it shows the colored status. */
 export function OrderCard({ order, onClick }: { order: OrderSummary; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className={orderCardClass(order.notificationAlert)}>
-      <OrderCardContent order={order} showStatus />
-    </button>
+    <div className={orderCardClass(order.pendingNotice)}>
+      <button type="button" onClick={onClick} className={ORDER_CARD_BUTTON_CLASS}>
+        <OrderCardContent order={order} showStatus />
+      </button>
+      <OrderCardNotify order={order} />
+    </div>
   );
 }
 
@@ -50,11 +63,7 @@ export function OrderCardContent({ order, showStatus = false }: { order: OrderSu
         <OrderSourceBadge source={order.source} />
         <Badge tone="subtle">{FULFILLMENT_LABELS[order.fulfillment]}</Badge>
         {order.deliveryFeePending && <Badge tone="warning">Envío a confirmar · dirección manual</Badge>}
-        {order.notificationAlert && (
-          <Badge tone="warning">
-            {order.notificationAlert === "failed" ? "⚠ Aviso no enviado" : "Aviso pendiente de enviar"}
-          </Badge>
-        )}
+        {needsNotice(order.pendingNotice) && <Badge tone="warning">⚠ Aviso no enviado</Badge>}
       </div>
 
       {order.courier && (

@@ -11,6 +11,7 @@ export * from "./delivery-coverage";
 export * from "./hours";
 export * from "./media";
 export * from "./menu-copy";
+export * from "./notifications";
 export * from "./order";
 export * from "./order-messages";
 export * from "./orders";

@@ -87,7 +87,7 @@ export const OWNER_ROUTES: readonly RouteExpectation[] = [
   route("GET", "/api/orders/:id", "orders.view"),
   route("GET", "/api/orders/:id/notifications", "orders.view"),
   route("POST", "/api/orders/:id/notifications/:notificationId/retry", "orders.status"),
-  route("POST", "/api/orders/:id/notifications/:notificationId/manual", "orders.status"),
+  route("POST", "/api/orders/:id/notifications/open", "orders.status"),
   route("PATCH", "/api/orders/:id/status", "orders.status"),
   route("PATCH", "/api/orders/:id/payment", "orders.payment"),
   route("PATCH", "/api/orders/:id/payment-method", "orders.payment"),
@@ -96,6 +96,9 @@ export const OWNER_ROUTES: readonly RouteExpectation[] = [
   route("PUT", "/api/orders/:id/items", "orders.edit"),
   route("GET", "/api/order-messages", "orders.settings"),
   route("PUT", "/api/order-messages", "orders.settings"),
+
+  route("GET", "/api/notifications", "member"),
+  route("POST", "/api/notifications/read", "member"),
 
   route("GET", "/api/customers", "customers.view"),
   route("GET", "/api/customers/export.csv", "customers.export"),

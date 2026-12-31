@@ -16,6 +16,7 @@ import type { WhatsappRepository } from "../repositories/whatsapp";
 import { createWhatsappRepository } from "../repositories/whatsapp";
 import { UniqueViolationError, translatingUniqueViolations } from "../repositories/errors";
 import type { WhatsappConnectionRow } from "../db/schema";
+import { notificationsServiceFor, type NotificationsService } from "./notifications";
 import { WhatsappError, WhatsappPhoneInUseError, WhatsappUnavailableError } from "./errors";
 import { encryptToken, decryptToken, registrationPin } from "../whatsapp/crypto";
 import { registrationErrorMessage } from "../whatsapp/errors";
@@ -43,6 +44,7 @@ function toConnection(row: WhatsappConnectionRow | null): WhatsappConnection | n
 export interface IntegrationsDependencies {
   repo: WhatsappRepository;
   orderMessages: OrderMessagesRepository;
+  bell: Pick<NotificationsService, "whatsappRestored">;
   client: WhatsappClient;
   tokenKey: string;
   configured: boolean;
@@ -52,6 +54,7 @@ export interface IntegrationsDependencies {
 export function createWhatsappIntegrationsService({
   repo,
   orderMessages,
+  bell,
   client,
   tokenKey,
   configured,
@@ -71,7 +74,7 @@ export function createWhatsappIntegrationsService({
     return { connection: toConnection(connection), stats, localWhatsapp: localWhatsapp ?? "" };
   }
 
-  /** The orders screen needs the switch, the connection and the messages to decide the hand-off. */
+  /** The orders screen needs the switch, the connection and the messages to know what goes out by itself. */
   async function noticeConfig(restaurantId: string): Promise<WhatsappNoticeConfig> {
     const [connection, templates] = await Promise.all([
       repo.findConnection(restaurantId),
@@ -136,6 +139,7 @@ export function createWhatsappIntegrationsService({
             localWhatsappFor(profile.displayPhone),
           ),
         );
+        await bell.whatsappRestored(restaurantId);
         return toConnection(await repo.findConnection(restaurantId))!;
       } catch (error) {
         if (error instanceof UniqueViolationError && error.columns.includes("phone_number_id")) {
@@ -183,6 +187,8 @@ export function createWhatsappIntegrationsService({
         tokenExpiresAt: null,
         updatedAt: now(),
       });
+      // Disconnecting on purpose settles an older "se desconectó" too.
+      await bell.whatsappRestored(restaurantId);
       return get(restaurantId);
     },
   };
@@ -205,6 +211,7 @@ export function whatsappIntegrationsFor(
   return createWhatsappIntegrationsService({
     repo: createWhatsappRepository(env.DB),
     orderMessages: createOrderMessagesRepository(env.DB),
+    bell: notificationsServiceFor(env.DB),
     client: env.WHATSAPP_CLIENT ?? createWhatsappClient(env),
     tokenKey: env.WHATSAPP_TOKEN_KEY ?? "",
     configured: isWhatsappConfigured(env),

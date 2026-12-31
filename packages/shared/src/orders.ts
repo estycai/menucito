@@ -15,7 +15,7 @@ import { type AddressLabel, orderDeliverySchema } from "./delivery";
 import { normalizeArWhatsapp } from "./restaurant";
 import { MAX_MONEY_CENTS } from "./settings";
 import { isCalendarDateKey } from "./time";
-import type { WhatsappNotificationAlert } from "./whatsapp";
+import type { PendingNotice } from "./whatsapp";
 
 export const ORDER_STATUSES = ["new", "preparing", "ready", "sent", "delivered", "cancelled"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
@@ -886,8 +886,8 @@ export interface OrderSummary {
   whatsappOptIn: boolean;
   /** The customer wrote to the store in the last 24 h: a free-form notice can be sent. */
   whatsappWindowOpen: boolean;
-  /** The notice of the current transition needs attention, or `null`. */
-  notificationAlert: WhatsappNotificationAlert | null;
+  /** The notice of the current status when it did not go out ("Avisar"), or `null`. */
+  pendingNotice: PendingNotice | null;
   /** Where the order came from: the public menu, the counter or WhatsApp. */
   source: OrderSource;
   /** Comment of the order; `null` when the employee left none. */
@@ -981,6 +981,8 @@ export interface OrderDetail {
   /** Change 17b: the customer allowed WhatsApp notices and the 24-hour window is open. */
   whatsappOptIn?: boolean;
   whatsappWindowOpen?: boolean;
+  /** The customer asked not to be written to: "Avisar" is not offered. */
+  whatsappOptOut?: boolean;
   payment?: OrderPaymentInfo | null;
 }
 
