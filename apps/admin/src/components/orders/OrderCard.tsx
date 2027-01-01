@@ -8,15 +8,15 @@ import {
 } from "@menucito/shared";
 import { OrderStatusBadge } from "@/components/orders/OrderStatusBadge";
 import { OrderSourceBadge } from "@/components/orders/OrderSourceBadge";
-import { NotifyButton, needsNotice } from "@/components/orders/NotifyButton";
+import { NotifyMenu, needsNotice, useCanNotify } from "@/components/orders/NotifyButton";
 import { Badge } from "@/components/ui/badge";
 import { courierName } from "@/lib/couriers";
 import { cn } from "@/lib/utils";
 
-/** Frame of a card: the button that opens the order and, below it, "Avisar". Amber while a failed notice waits. */
+/** Frame of a card: the button that opens the order and, over its corner, the three dots. Amber while a failed notice waits. */
 export function orderCardClass(notice: OrderSummary["pendingNotice"]): string {
   return cn(
-    "flex flex-col rounded-xl border border-line bg-white shadow-sm transition hover:border-primary/50",
+    "relative flex flex-col rounded-xl border border-line bg-white shadow-sm transition hover:border-primary/50",
     needsNotice(notice) && "border-warning!",
   );
 }
@@ -25,9 +25,13 @@ export function orderCardClass(notice: OrderSummary["pendingNotice"]): string {
 export const ORDER_CARD_BUTTON_CLASS =
   "flex min-h-[44px] w-full cursor-pointer flex-col gap-2 rounded-xl p-4 text-left focus-visible:outline-2 focus-visible:outline-primary";
 
-/** "Avisar" of a card: a sibling of the button, because a link cannot live inside it. */
+/** Three dots of a card: a sibling of the button, because a menu cannot live inside it. */
 export function OrderCardNotify({ order }: { order: OrderSummary }) {
-  return <NotifyButton order={order} notice={order.pendingNotice} className="mx-4 mb-4" />;
+  return (
+    <div className="absolute top-1 right-0">
+      <NotifyMenu order={order} notice={order.pendingNotice} />
+    </div>
+  );
 }
 
 /** Order card of the mobile history list: it mixes statuses, so it shows the colored status. */
@@ -44,9 +48,10 @@ export function OrderCard({ order, onClick }: { order: OrderSummary; onClick: ()
 
 /** `showStatus` is for lists that mix statuses (history); on the board the column already says it. */
 export function OrderCardContent({ order, showStatus = false }: { order: OrderSummary; showStatus?: boolean }) {
+  const hasMenu = useCanNotify(order, order.pendingNotice);
   return (
     <>
-      <div className="flex items-center justify-between gap-2">
+      <div className={cn("flex items-center justify-between gap-2", hasMenu && "pr-8")}>
         <span className="font-extrabold text-ink">#{order.number}</span>
         <span className="flex items-center gap-2">
           {showStatus && <OrderStatusBadge status={order.status} />}

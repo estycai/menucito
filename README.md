@@ -5,6 +5,7 @@ Monorepo (pnpm + Turborepo):
 - `apps/api` - Hono on Cloudflare Workers, Better Auth, Drizzle, D1 (SQLite), R2 (media), Zod.
 - `apps/admin` - React + Vite + TypeScript, Tailwind, shadcn/ui-style components, TanStack Query, React Hook Form, react-router.
 - `apps/web` - Astro (SSR on Cloudflare through `@astrojs/cloudflare`), the public site: placeholder landing at `/` the diner's menu at `/<slug>` and the order detail at `/<slug>/pedido`. Server-rendered HTML with small Preact islands (cart, ingredient sheet, order form).
+- `apps/whatsapp` - Node service that keeps the numbers linked by QR open (Baileys). It cannot run on Workers.
 - `packages/shared` - Zod schemas and pure helpers shared by both apps (auth forms, restaurant: slug rules, Argentine WhatsApp normalization, media limits, catalog schemas, ARS price parsing/formatting, plan limits).
 
 Docs and specs: `docs/changes/` (current change: `17b-integraciones-whatsapp.md`). `Menucito/` is the Obsidian vault.
@@ -188,11 +189,16 @@ Own endpoints follow a layered architecture in `apps/api/src`: `routes/` (Hono, 
 | `GET /api/reports/sales` | `stats.tab.sales`. Same query and errors. 200 `{range, widgets}` for the Ventas tab (16b): Top 10 by units and by revenue, categories with their share, every product sold and the addons paid above what is included. Without `stats.amounts` there are no `*Cents` and no `byRevenue` |
 | `GET /api/reports/couriers` | `stats.tab.couriers`. Same query and errors; `fulfillment` is ignored (the tab is always Delivery). 200 `{range, previousRange, widgets}` for the Repartidores tab (16c): orders, shipping, tips and average delivery time against the previous period, by courier (with the settled cash) and by zone (or a single "Tarifa fija" row). Only delivery sales with an assigned courier count |
 | `GET /api/reports/cash` | `stats.tab.cash`. Same query and errors; only `shift` and `payment` apply (the method filters the method table and the movements, not the indicators). 200 `{range, widgets}` for the Arqueos tab (16c): the open drawer now (whatever the dates), 6 indicators, by shift, by method, the hand-made movements grouped by concept and the session detail. Sessions enter by `opened_at`; without `cash.expected` the expected, the counted, the difference and the cash on hand are removed |
-| `GET /api/integrations/whatsapp` | `integrations.view`. 200 `{connection: {status, displayPhone, displayName, businessVerified, coexistence, autoSend, statusDetail, connectedAt} \| null, stats: {sent, free, failed}, localWhatsapp}` of the local; `stats` covers the last 30 days and `localWhatsapp` is the number customers order to. 503 `WHATSAPP_UNAVAILABLE` when `META_APP_ID` (or the secret/token key) is not set |
+| `GET /api/integrations/whatsapp` | `integrations.view`. 200 `{metaAvailable, qrAvailable, qrSession: {status, phone, statusDetail, autoSend, connectedAt} \| null, connection: {status, displayPhone, displayName, businessVerified, coexistence, autoSend, statusDetail, connectedAt} \| null, stats: {sent, free, failed}, localWhatsapp}` of the local; `stats` covers the last 30 days and `localWhatsapp` is the number customers order to. 503 `WHATSAPP_UNAVAILABLE` when neither Meta nor the QR is configured |
 | `POST /api/integrations/whatsapp/connect` | `integrations.edit`. Body `{code, wabaId, phoneNumberId?, coexistence?}` from Embedded Signup (coexistence may report only the WABA; the API then reads its first number). Exchanges the code for the local's token, subscribes the app to its WABA (with `WHATSAPP_WEBHOOK_URL` as `override_callback_uri` when set, so each environment gets its own locals' webhooks from one Meta app), reads the phone and name, registers the number on the Cloud API when it is new (not coexistence and not registered yet; the two-step PIN is derived from `WHATSAPP_TOKEN_KEY` and the phone number id), and stores the connection with the token encrypted (AES-GCM). An Argentine number also becomes the local's WhatsApp in the same batch (notices only reach customers from the number they wrote to). 201 `{connection}`, 409 `WHATSAPP_PHONE_IN_USE`, 502 `WHATSAPP_ERROR` (nothing is stored; the message says what to do when Meta refuses the registration), 503 `WHATSAPP_UNAVAILABLE` |
 | `POST /api/integrations/whatsapp/use-as-local` | `integrations.edit`. "Usar WhatsApp Business": the connected number becomes the local's WhatsApp. 200 like the GET; 502 `WHATSAPP_ERROR` when nothing is connected or the number is not Argentine |
 | `PATCH /api/integrations/whatsapp` | `integrations.edit`. Body `{autoSend}`; 200 like the GET. 502 `WHATSAPP_ERROR` when the local has no connection |
 | `DELETE /api/integrations/whatsapp` | `integrations.edit`. Unsubscribes the app (best effort), clears the token and leaves `status = "disconnected"`; the notices stay. 200 like the GET |
+| `POST /api/integrations/whatsapp/qr` | `integrations.edit`. Body `{phone?}`: asks for a QR, or for a pairing code when there is a phone; also reconnects a session that stopped. 200 `{session, link: {state, qr, code, expiresAt, error}}` (`no-store`), 503 `WHATSAPP_QR_UNAVAILABLE` / `WHATSAPP_QR_FULL`, 502 `WHATSAPP_QR_SERVER_ERROR` |
+| `GET /api/integrations/whatsapp/qr` | `integrations.edit`. Live QR or code while the dialog is open; same body as the POST |
+| `PATCH /api/integrations/whatsapp/qr` | `integrations.edit`. Body `{autoSend}`; 200 like `GET /api/integrations/whatsapp` |
+| `DELETE /api/integrations/whatsapp/qr` | `integrations.edit`. Removes the linked device from the phone and forgets the session; 200 like `GET /api/integrations/whatsapp` |
+| `POST /api/webhooks/whatsapp-qr` | Called by `apps/whatsapp`, signed with `WHATSAPP_QR_SECRET` (401 otherwise): connected, disconnected, restricted, inbound and message status. 200 `{accepted, reason?, recorded?}`; with `accepted: false` the service unlinks the device |
 | `GET /api/webhooks/whatsapp` | Public. Meta's verification: `hub.mode=subscribe`, `hub.verify_token` (must match `WHATSAPP_WEBHOOK_VERIFY_TOKEN`) and `hub.challenge`; 200 with the challenge, 403 otherwise |
 | `POST /api/webhooks/whatsapp` | Public. `X-Hub-Signature-256` (HMAC-SHA256 of the raw body with `META_APP_SECRET`) is mandatory: 401 otherwise. Answers 200 at once and processes with `waitUntil`: inbound messages open the customer's 24-hour window (the content is never stored) and statuses advance the notice by `wa_message_id` without going backwards. Idempotent (Meta retries for up to 7 days) |
 
@@ -251,7 +257,10 @@ New error codes (body `{"error": {"code", "message", ...}}`):
 | `INVALID_REPORT_RANGE` | 400 | A reports range with `from` after `to` or longer than 366 days |
 | `WHATSAPP_UNAVAILABLE` | 503 | The API has no Meta app/client/token key configured, or the webhook verify token is missing |
 | `WHATSAPP_ERROR` | 502 | Meta failed while connecting the local (or the local has no connection for `PATCH`) |
-| `WHATSAPP_PHONE_IN_USE` | 409 | Another local already connected that `phone_number_id` |
+| `WHATSAPP_PHONE_IN_USE` | 409 | Another local already connected that `phone_number_id`, or has that number linked by QR |
+| `WHATSAPP_QR_UNAVAILABLE` | 503 | No `WHATSAPP_QR_SERVERS` / `WHATSAPP_QR_SECRET` in this environment |
+| `WHATSAPP_QR_FULL` | 503 | Every QR server reached its capacity |
+| `WHATSAPP_QR_SERVER_ERROR` | 502 | The QR server did not answer |
 | `NOTIFICATION_NOT_FOUND` | 404 | Unknown notice id, or one of another order/local |
 
 A user who is already a member also gets 409 `ALREADY_HAS_RESTAURANT` on `POST /api/restaurants`. Accounts created by the owner go through `apps/api/src/auth-admin.ts` (Better Auth's internal adapter): verified email, hashed password, no email sent. API error messages are in Spanish.
@@ -286,12 +295,21 @@ Plan flags (`PlanLimits`): `maxLocales` (Basic 1, Pro 2; overridden per account 
 Each local connects **its own** WhatsApp Business number through Meta's Embedded Signup (`featureType: whatsapp_business_app_onboarding`, so coexistence with the phone app is kept). Menucito is a Meta Tech Provider and stores the local's token encrypted in D1 (`whatsapp_connections.access_token_enc`, AES-GCM with `WHATSAPP_TOKEN_KEY`); it never resells messages or uses Meta templates.
 
 - After a successful status change (and after assigning a courier, which sends a Ready order), `services/whatsapp-notifier.ts` runs inside `waitUntil`. It sends by itself only with a `connected` connection, `auto_send` on and a customer who accepted notices; it records a `skipped` notice when the customer opted out. With Meta's 24-hour window open (`customers.wa_last_inbound_at`) it sends a free-form text: the message written in "Ajustes de pedidos" or the default one (`DEFAULT_ORDER_MESSAGES`), and the admin shows an "Enviando mensaje…" → "Enviado" toast; in any other case (also without a connection) it stores `pending_manual` for a person to send, and it never sends a template. The unique `(order_id, target_status)` key makes it idempotent.
-- **"Avisar"** (spec 29a): the board, the Individual view and the detail show it when the notice of the current status did not go out. It is a `https://wa.me/<phone>?text=<body>` link that opens only when tapped; afterwards it says "WhatsApp abierto 21:35" (`opened_at`) and can be tapped again. It never says "Enviado", because nobody knows. When the order moves on, the older notice is no longer offered.
+- **"Avisar"** (spec 29a): when the notice of the current status did not go out, the board and the Individual view offer it in the three-dots menu of the order, and the detail as a button. It is a `https://wa.me/<phone>?text=<body>` link that opens only when tapped; afterwards it says "WhatsApp abierto 21:35" (`opened_at`) and can be tapped again. It never says "Enviado", because nobody knows. When the order moves on, the older notice is no longer offered.
 - A failed send also shows "⚠ Aviso no enviado", with the Spanish reason and "Reintentar" in the detail. There are no automatic retries.
 - **Bell** (spec 29a): "WhatsApp se desconectó" and "No se pudo enviar el aviso del pedido #45", with the unread count of each user. They are resolved by reconnecting, sending, tapping "Avisar" or moving the order. A deliberate disconnect creates none. The admin polls every 60 s while the tab is visible, and the daily cron deletes rows older than 30 days.
 - `POST /api/webhooks/whatsapp` validates `X-Hub-Signature-256`, records only **when** the customer wrote (never the content) and advances notice statuses with `wa_message_id` (`sent` → `delivered` → `read`, or `failed`), never backwards.
 - `GET /api/orders` adds `whatsappOptIn`, `whatsappWindowOpen` and `pendingNotice`; `GET /api/orders/whatsapp-config` gives the orders screen the connection, the switch and the messages without needing `orders.settings`.
 - Without `META_APP_ID`, `META_APP_SECRET` and `WHATSAPP_TOKEN_KEY` the API answers 503 `WHATSAPP_UNAVAILABLE` and Integraciones shows "WhatsApp no está disponible". Going to production needs the Meta business verification, the app review and the Tech Provider step (owner's monotributo); meanwhile the Meta test number is enough.
+
+### WhatsApp by QR (change 29a)
+
+The alternative to Meta: the local links its phone as in WhatsApp Web. It is not an official connection and WhatsApp may restrict the number. A local uses one provider at a time, and the old one is dropped only once the new one works. By QR a notice goes out by itself to every customer who accepted notices, even if they never wrote: the 24-hour rule is only Meta's.
+
+- `apps/whatsapp` (Node 22.18+, port 8790, listens on 127.0.0.1) keeps one connection per local and its files in `apps/whatsapp/data/`. Those files give access to the WhatsApp accounts: never copy or commit them. D1 only stores the status (`whatsapp_sessions`).
+- At most 20 messages per minute per local, each waits up to 10 minutes, and a message whose result is unknown is never sent again: the order shows "Avisar".
+- Local setup ($0): copy `apps/whatsapp/.env.example` to `.env`, put the same `WHATSAPP_QR_SECRET` there and in `apps/api/.dev.vars`, set `WHATSAPP_QR_SERVERS=[{"id":"local","url":"http://localhost:8790","capacity":10}]` and run `pnpm --filter @menucito/whatsapp dev`.
+- Without those two variables the QR card is hidden. In a deployed environment both are secrets, never in `wrangler.jsonc`, and the service needs a machine that is always on.
 
 ### Plan switch (testing aid)
 
@@ -319,7 +337,7 @@ Every admin page with a restaurant lives inside `AdminShell` (`apps/admin/src/co
 | `/menu`, `/menu/products/new`, `/menu/products/:id` | Mi menú |
 | `/local` | Mi local |
 | `/usuarios/lista`, `/usuarios/roles` | Usuarios (owner only): people with access, and roles with their permission tree |
-| `/integraciones` | Integraciones: connect the local's own WhatsApp Business number with Meta's Embedded Signup, the automatic-notice switch, the connection status and the notices of the last 30 days |
+| `/integraciones` | Integraciones: connect the local's own WhatsApp with Meta's Embedded Signup or by QR, the automatic-notice switch, the connection status and the notices of the last 30 days |
 | `/plan` | Plan y pagos (current plan, the two plans, optional test switch) |
 | `/reportes`, `/reportes/configurar` | Reportes (Pro): Evolución, Facturación (totals by payment method and modality, tables by modality and by source), Ventas (Top 10, categories, products with search and pages of 20, addons), Repartidores (indicators, by courier with settled cash, by zone) and Arqueos (open drawer now, indicators, by shift, by method, movements and sessions). The owner configures what each role sees and previews the five tabs. Campañas is gray |
 

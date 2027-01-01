@@ -6,3 +6,8 @@ allowBuilds:
   workerd: true
   better-sqlite3: false
   "@prisma/client": false
+  baileys: false
+  protobufjs: false
+overrides:
+  # ws 8.23.4 fixes known ways to crash a process; Baileys 7.3.1 still accepts older ones.
+  "baileys>ws": "^8.23.4"

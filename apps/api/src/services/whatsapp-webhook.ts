@@ -28,7 +28,8 @@ interface WebhookPayload {
   entry?: { id?: string; changes?: { field?: string; value?: WebhookValue }[] }[];
 }
 
-const STATUS_RANK: Readonly<Record<WhatsappNotificationStatus, number>> = {
+/** How far a notice got: a late event never moves it back. */
+export const NOTICE_STATUS_RANK: Readonly<Record<WhatsappNotificationStatus, number>> = {
   sending: 0,
   pending_manual: 0,
   sent: 1,
@@ -96,11 +97,11 @@ export function createWhatsappWebhookService(
             for (const status of value.statuses ?? []) {
               if (!status.id || !status.status) continue;
               const next = status.status as WhatsappNotificationStatus;
-              if (!(next in STATUS_RANK)) continue;
+              if (!(next in NOTICE_STATUS_RANK)) continue;
               const notification = await repo.findNotificationByWaMessageId(connection.restaurantId, status.id);
               if (!notification) continue;
               // Meta can deliver an older status after a newer one: it never goes backwards.
-              if (STATUS_RANK[next] <= STATUS_RANK[notification.status]) continue;
+              if (NOTICE_STATUS_RANK[next] <= NOTICE_STATUS_RANK[notification.status]) continue;
               const metaCode = status.errors?.[0]?.code ?? null;
               await repo.updateNotificationByWaMessageId(connection.restaurantId, status.id, {
                 status: next,

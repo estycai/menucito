@@ -23,3 +23,6 @@ docs/
 .claude/
 .atl/
 skills-lock.json
+
+# WhatsApp por QR: linked accounts (whoever has these files can use those numbers)
+apps/whatsapp/data/

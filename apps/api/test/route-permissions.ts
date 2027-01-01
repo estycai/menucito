@@ -164,6 +164,10 @@ export const OWNER_ROUTES: readonly RouteExpectation[] = [
   route("POST", "/api/integrations/whatsapp/use-as-local", "integrations.edit"),
   route("PATCH", "/api/integrations/whatsapp", "integrations.edit"),
   route("DELETE", "/api/integrations/whatsapp", "integrations.edit"),
+  route("POST", "/api/integrations/whatsapp/qr", "integrations.edit"),
+  route("GET", "/api/integrations/whatsapp/qr", "integrations.edit"),
+  route("PATCH", "/api/integrations/whatsapp/qr", "integrations.edit"),
+  route("DELETE", "/api/integrations/whatsapp/qr", "integrations.edit"),
 
   route("GET", "/api/reports/meta", "stats.view"),
   route("GET", "/api/reports/evolution", "stats.tab.evolution"),

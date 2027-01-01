@@ -282,6 +282,8 @@ describe("whatsapp notifier: decision table", () => {
 
     const notifier = createWhatsappNotifier({
       repo: createWhatsappRepository(env.DB),
+      qrSessions: { find: async () => null },
+      qr: { send: async () => false },
       orders: createOrdersRepository(env.DB),
       orderMessages: createOrderMessagesRepository(env.DB),
       bell: notificationsServiceFor(env.DB),

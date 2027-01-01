@@ -3,6 +3,7 @@ import { drizzle } from "drizzle-orm/d1";
 import {
   ACTIVE_ORDER_STATUSES,
   WHATSAPP_WINDOW_MS,
+  unsentNoticeStatus,
   type AddressLabel,
   type CourierDelivery,
   type CourierOption,
@@ -741,6 +742,7 @@ export function createOrdersRepository(d1: D1Database): OrdersRepository {
           noticeStatus: orderNotifications.status,
           noticeBody: orderNotifications.body,
           noticeOpenedAt: orderNotifications.openedAt,
+          noticeUpdatedAt: orderNotifications.updatedAt,
           whatsappOptOut: customers.whatsappOptOut,
           whatsappOptIn: sql<number>`COALESCE((SELECT CASE
               WHEN c.whatsapp_opt_in_at IS NOT NULL AND c.whatsapp_opt_out = 0 THEN 1 ELSE 0 END
@@ -766,51 +768,54 @@ export function createOrdersRepository(d1: D1Database): OrdersRepository {
       const sliced = hasMore ? rows.slice(0, limit) : rows;
 
       const orderSummaries: OrderSummary[] = sliced.map(
-        ({ order, itemCount, courierFirstName, courierLastName, whatsappOptIn, whatsappWindowOpen, ...notice }) => ({
-          id: order.id,
-          number: order.number,
-          status: order.status as OrderStatus,
-          paymentStatus: order.paymentStatus as PaymentStatus,
-          fulfillment: order.fulfillment as Fulfillment,
-          paymentMethod: order.paymentMethod as PaymentMethod,
-          source: order.source as OrderSource,
-          splitCashCents: order.splitCashCents,
-          cashTenderedCents: order.cashTenderedCents,
-          paymentBreakdown: paymentBreakdown({
-            totalCents: order.totalCents,
+        ({ order, itemCount, courierFirstName, courierLastName, whatsappOptIn, whatsappWindowOpen, ...notice }) => {
+          const unsent =
+            notice.noticeStatus && notice.noticeUpdatedAt && !notice.whatsappOptOut
+              ? unsentNoticeStatus(notice.noticeStatus, notice.noticeUpdatedAt.getTime(), Date.now())
+              : null;
+          return {
+            id: order.id,
+            number: order.number,
+            status: order.status as OrderStatus,
+            paymentStatus: order.paymentStatus as PaymentStatus,
+            fulfillment: order.fulfillment as Fulfillment,
             paymentMethod: order.paymentMethod as PaymentMethod,
+            source: order.source as OrderSource,
             splitCashCents: order.splitCashCents,
             cashTenderedCents: order.cashTenderedCents,
-          }),
-          paidAt: order.paidAt?.getTime() ?? null,
-          cashSessionId: order.cashSessionId,
-          settledAt: order.settledAt?.getTime() ?? null,
-          customerName: order.customerName,
-          customerPhone: order.customerPhone,
-          whatsappOptIn: Boolean(whatsappOptIn),
-          whatsappWindowOpen: Boolean(whatsappWindowOpen),
-          pendingNotice:
-            (notice.noticeStatus === "failed" || notice.noticeStatus === "pending_manual") && !notice.whatsappOptOut
-              ? {
-                  status: notice.noticeStatus,
-                  body: notice.noticeBody ?? "",
-                  openedAt: notice.noticeOpenedAt?.getTime() ?? null,
-                }
-              : null,
-          notes: order.notes,
-          totalCents: order.totalCents,
-          itemCount: Number(itemCount),
-          createdAt: order.createdAt.getTime(),
-          courier:
-            order.courierMemberId && courierFirstName
-              ? { memberId: order.courierMemberId, firstName: courierFirstName, lastName: courierLastName ?? "" }
-              : null,
-          deliveryLocation:
-            order.deliveryLat === null || order.deliveryLng === null
-              ? null
-              : { lat: order.deliveryLat, lng: order.deliveryLng, zoneName: order.deliveryZoneName },
-          deliveryFeePending: Boolean(order.deliveryFeePending),
-        }),
+            paymentBreakdown: paymentBreakdown({
+              totalCents: order.totalCents,
+              paymentMethod: order.paymentMethod as PaymentMethod,
+              splitCashCents: order.splitCashCents,
+              cashTenderedCents: order.cashTenderedCents,
+            }),
+            paidAt: order.paidAt?.getTime() ?? null,
+            cashSessionId: order.cashSessionId,
+            settledAt: order.settledAt?.getTime() ?? null,
+            customerName: order.customerName,
+            customerPhone: order.customerPhone,
+            whatsappOptIn: Boolean(whatsappOptIn),
+            whatsappWindowOpen: Boolean(whatsappWindowOpen),
+            pendingNotice: unsent && {
+              status: unsent,
+              body: notice.noticeBody ?? "",
+              openedAt: notice.noticeOpenedAt?.getTime() ?? null,
+            },
+            notes: order.notes,
+            totalCents: order.totalCents,
+            itemCount: Number(itemCount),
+            createdAt: order.createdAt.getTime(),
+            courier:
+              order.courierMemberId && courierFirstName
+                ? { memberId: order.courierMemberId, firstName: courierFirstName, lastName: courierLastName ?? "" }
+                : null,
+            deliveryLocation:
+              order.deliveryLat === null || order.deliveryLng === null
+                ? null
+                : { lat: order.deliveryLat, lng: order.deliveryLng, zoneName: order.deliveryZoneName },
+            deliveryFeePending: Boolean(order.deliveryFeePending),
+          };
+        },
       );
 
       const last = sliced[sliced.length - 1];

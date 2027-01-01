@@ -25,6 +25,11 @@ WHATSAPP_WEBHOOK_VERIFY_TOKEN=
 WHATSAPP_WEBHOOK_URL=
 # 32-byte AES-GCM key in base64 that encrypts the locals' tokens: openssl rand -base64 32
 WHATSAPP_TOKEN_KEY=
+# WhatsApp by QR (change 29a): servers running apps/whatsapp. Leave empty to hide the option.
+# Example: [{"id":"local","url":"http://localhost:8790","capacity":10}]
+WHATSAPP_QR_SERVERS=
+# Same value as in apps/whatsapp/.env, at least 32 characters: openssl rand -hex 32
+WHATSAPP_QR_SECRET=
 # Mercado Pago plan billing (change 21c). Leave empty to answer 503 BILLING_UNAVAILABLE.
 # Local/staging: the PRODUCTION access token (APP_USR-...) of the app created inside the MP TEST SELLER user,
 # not the TEST-... credentials of the real account (MP requires this for subscriptions).

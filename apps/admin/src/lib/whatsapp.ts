@@ -40,6 +40,8 @@ export function useWhatsappNoticeConfig(enabled = true) {
     queryFn: () => api<WhatsappNoticeConfig>("/api/orders/whatsapp-config"),
     enabled,
     staleTime: 60_000,
+    // The orders screen stays open all day and shows when WhatsApp stops working.
+    refetchInterval: 60_000,
   });
 }
 
@@ -146,7 +148,7 @@ type NoticeDecisionOrder = Pick<OrderSummary, "fulfillment" | "whatsappOptIn" | 
 
 /**
  * Whether the API sends the notice by itself: connected, automatic notices on, the customer allowed them, the
- * 24-hour window is open and the status has a message.
+ * 24-hour window is open (only through Meta) and the status has a message.
  */
 export function sendsAutomaticNotice(
   order: NoticeDecisionOrder,
@@ -154,7 +156,7 @@ export function sendsAutomaticNotice(
   config: WhatsappNoticeConfig | null | undefined,
 ): boolean {
   if (!config?.available || !config.connected || !config.autoSend) return false;
-  if (!order.whatsappOptIn || !order.whatsappWindowOpen) return false;
+  if (!order.whatsappOptIn || (config.needsRecentMessage && !order.whatsappWindowOpen)) return false;
   return resolveOrderMessage(config.templates, order.fulfillment, targetStatus as OrderMessageTargetStatus) !== null;
 }
 

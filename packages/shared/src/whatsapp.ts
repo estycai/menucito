@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { OrderMessageTargetStatus, OrderMessageTemplate } from "./order-messages";
 import { normalizeArWhatsapp } from "./restaurant";
+import type { WhatsappQrSession } from "./whatsapp-qr";
 
 /**
  * WhatsApp notices (change 17b). Sale Comanda only sends free-form text messages while Meta's 24-hour
@@ -48,6 +49,15 @@ export interface PendingNotice {
   body: string;
   /** Last time someone opened WhatsApp with it; nobody knows whether it was sent. */
   openedAt: number | null;
+}
+
+/** By QR a notice waits 10 minutes at most; past this nobody is going to say how it ended. */
+const SENDING_LIFETIME_MS = 12 * 60 * 1000;
+
+/** The status that offers "Avisar", or `null` when the notice went out or is still on its way. */
+export function unsentNoticeStatus(status: string, updatedAt: number, now: number): PendingNoticeStatus | null {
+  if (status === "failed" || status === "pending_manual") return status;
+  return status === "sending" && now - updatedAt > SENDING_LIFETIME_MS ? "pending_manual" : null;
 }
 
 export const WHATSAPP_MESSAGES = {
@@ -123,8 +133,13 @@ export interface WhatsappStats {
   failed: number;
 }
 
-/** `GET /api/integrations/whatsapp`. */
+/** `GET /api/integrations/whatsapp`: Meta (`connection`) and QR; at most one of them is connected. */
 export interface WhatsappIntegration {
+  /** `false` when this environment has no Meta app. */
+  metaAvailable: boolean;
+  /** `false` when this environment has no QR server. */
+  qrAvailable: boolean;
+  qrSession: WhatsappQrSession | null;
   connection: WhatsappConnection | null;
   stats: WhatsappStats;
   /** The local's WhatsApp (`549…`), where customers send their orders. */
@@ -157,7 +172,11 @@ export interface WhatsappNotificationList {
 export interface WhatsappNoticeConfig {
   available: boolean;
   connected: boolean;
+  /** It was working and stopped by itself: the orders screen says so. */
+  disconnected: boolean;
   autoSend: boolean;
+  /** Meta only allows a free notice within 24 hours of the customer's last message. By QR there is no such rule. */
+  needsRecentMessage: boolean;
   templates: OrderMessageTemplate[];
 }
 

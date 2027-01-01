@@ -4,6 +4,8 @@ import { cn } from "@/lib/utils";
 export interface ActionsMenuItem {
   label: string;
   onSelect: () => void;
+  /** Opens this link in a new tab; a real link, so no browser blocks it. */
+  href?: string;
   danger?: boolean;
 }
 
@@ -81,23 +83,28 @@ export function ActionsMenu({ label, items }: { label: string; items: readonly A
           onKeyDown={onMenuKeyDown}
           className="absolute top-full right-0 z-20 mt-1 flex min-w-[200px] flex-col rounded-xl border border-line bg-white p-1 shadow-lg"
         >
-          {items.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              role="menuitem"
-              onClick={() => {
+          {items.map((item) => {
+            const shared = {
+              role: "menuitem",
+              onClick: () => {
                 close(false);
                 item.onSelect();
-              }}
-              className={cn(
-                "flex min-h-11 w-full cursor-pointer items-center rounded-lg px-3 text-left text-sm font-bold hover:bg-bg focus-visible:bg-bg focus-visible:outline-2 focus-visible:outline-primary",
+              },
+              className: cn(
+                "flex min-h-11 w-full cursor-pointer items-center rounded-lg px-3 text-left text-sm font-bold no-underline hover:bg-bg focus-visible:bg-bg focus-visible:outline-2 focus-visible:outline-primary",
                 item.danger ? "text-danger" : "text-ink",
-              )}
-            >
-              {item.label}
-            </button>
-          ))}
+              ),
+            };
+            return item.href ? (
+              <a key={item.label} href={item.href} target="_blank" rel="noopener noreferrer" {...shared}>
+                {item.label}
+              </a>
+            ) : (
+              <button key={item.label} type="button" {...shared}>
+                {item.label}
+              </button>
+            );
+          })}
         </div>
       )}
     </div>

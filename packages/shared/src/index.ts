@@ -25,5 +25,6 @@ export * from "./settings";
 export * from "./theme";
 export * from "./time";
 export * from "./whatsapp";
+export * from "./whatsapp-qr";
 export * from "./billing";
 export * from "./superadmin";

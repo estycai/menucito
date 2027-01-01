@@ -10,7 +10,7 @@ import {
 import { formatElapsed } from "@/lib/elapsed";
 import { cn } from "@/lib/utils";
 import { OrderSourceBadge } from "@/components/orders/OrderSourceBadge";
-import { NotifyButton, needsNotice } from "@/components/orders/NotifyButton";
+import { NotifyMenu, needsNotice } from "@/components/orders/NotifyButton";
 import { Badge } from "@/components/ui/badge";
 
 const EMPTY_MESSAGES: Partial<Record<OrderStatus, string>> = {
@@ -75,12 +75,12 @@ export function OrdersListView({ orders, deliveryEnabled, onSelectOrder }: Order
             <li
               key={order.id}
               style={{ borderLeftColor: `var(--color-status-${order.status})` }}
-              className="flex flex-wrap items-center rounded-xl border border-line border-l-4 bg-white shadow-sm transition hover:border-primary/50"
+              className="flex items-center rounded-xl border border-line border-l-4 bg-white shadow-sm transition hover:border-primary/50"
             >
               <button
                 type="button"
                 onClick={() => onSelectOrder(order.id)}
-                className="flex min-h-14 min-w-0 flex-1 basis-60 cursor-pointer flex-col gap-1 rounded-xl px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-primary"
+                className="flex min-h-14 min-w-0 flex-1 cursor-pointer flex-col gap-1 rounded-xl px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-primary"
               >
                 <span className="flex flex-wrap items-center gap-2 text-sm font-extrabold text-ink">
                   N°{order.number} {FULFILLMENT_LABELS[order.fulfillment]}
@@ -92,7 +92,7 @@ export function OrdersListView({ orders, deliveryEnabled, onSelectOrder }: Order
                   {order.customerName}
                 </span>
               </button>
-              <NotifyButton order={order} notice={order.pendingNotice} className="mx-4 my-2" />
+              <NotifyMenu order={order} notice={order.pendingNotice} />
             </li>
           ))}
         </ul>

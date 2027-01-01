@@ -65,7 +65,10 @@ describe("GET /api/integrations/whatsapp", () => {
     const res = await owner.client.get("/api/integrations/whatsapp");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
+      metaAvailable: true,
+      qrAvailable: false,
       connection: null,
+      qrSession: null,
       stats: { sent: 0, free: 0, failed: 0 },
       localWhatsapp: "5491112345678",
     });

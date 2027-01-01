@@ -710,6 +710,33 @@ export const whatsappConnections = sqliteTable(
 
 export type WhatsappConnectionRow = typeof whatsappConnections.$inferSelect;
 
+// WhatsApp linked by QR (1:1, spec 29a). The session itself lives in `apps/whatsapp`; here is only what the API
+// needs to choose the provider. `status` is `linking`, `connected`, `disconnected` or `restricted`.
+export const whatsappSessions = sqliteTable(
+  "whatsapp_sessions",
+  {
+    restaurantId: text("restaurant_id")
+      .primaryKey()
+      .references(() => restaurants.id, { onDelete: "cascade" }),
+    // Entry of `WHATSAPP_QR_SERVERS` that keeps the connection open.
+    serverId: text("server_id").notNull(),
+    phone: text("phone"),
+    status: text("status").notNull(),
+    statusDetail: text("status_detail"),
+    autoSend: integer("auto_send", { mode: "boolean" }).notNull().default(true),
+    connectedAt: integer("connected_at", { mode: "timestamp_ms" }),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [
+    uniqueIndex("whatsapp_sessions_connected_phone_unique")
+      .on(t.phone)
+      .where(sql`${t.status} = 'connected'`),
+    index("whatsapp_sessions_server_idx").on(t.serverId),
+  ],
+);
+
+export type WhatsappSessionRow = typeof whatsappSessions.$inferSelect;
+
 // One notice per order and destination status. The unique key is the idempotency of the notifier.
 export const orderNotifications = sqliteTable(
   "order_notifications",

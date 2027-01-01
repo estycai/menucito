@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
+import { planLimitsFor } from "@menucito/shared";
 import { Notice } from "@/components/AuthLayout";
 import { ActiveOrdersBoard } from "@/components/orders/ActiveOrdersBoard";
 import { FulfillmentFilter } from "@/components/orders/FulfillmentFilter";
@@ -36,6 +37,7 @@ import { useAccess } from "@/lib/access";
 import { publicMenuUrl, useMyRestaurant } from "@/lib/restaurant";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { useOrdersExport } from "@/lib/use-orders-export";
+import { useWhatsappNoticeConfig } from "@/lib/whatsapp";
 import { useOrdersNavigationTarget } from "@/lib/use-orders-navigation-target";
 import { cn } from "@/lib/utils";
 import { planHas } from "@/lib/plans";
@@ -239,6 +241,8 @@ export function OrdersPage() {
         </div>
       </div>
 
+      {restaurant && planLimitsFor(restaurant.plan).customers && <WhatsappDisconnectedStrip />}
+
       {csvExport.error && <Notice tone="error">{csvExport.error}</Notice>}
 
       {hasNoOrdersEver ? (
@@ -355,6 +359,31 @@ function TabButton({
     >
       {children}
     </button>
+  );
+}
+
+/** WhatsApp worked and stopped: everyone sees it, because notices have to be sent by hand meanwhile. */
+function WhatsappDisconnectedStrip() {
+  const { can } = useAccess();
+  const { data: config } = useWhatsappNoticeConfig();
+  if (!config?.disconnected) return null;
+  return (
+    <div
+      role="status"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning-soft px-4 py-3 text-sm text-warning"
+    >
+      <span>
+        <strong>WhatsApp se desconectó.</strong> Los avisos no salen solos: tocá los tres puntitos del pedido para avisar a mano.
+      </span>
+      {can("integrations.edit") && (
+        <Link
+          to="/integraciones?categoria=mensajeria"
+          className="inline-flex min-h-11 items-center font-bold underline focus-visible:outline-2 focus-visible:outline-primary"
+        >
+          Reconectar
+        </Link>
+      )}
+    </div>
   );
 }
 

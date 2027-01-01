@@ -1,4 +1,4 @@
-import { couponRejectMessage, type CouponRejectReason, type PriceChangeDetail } from "@menucito/shared";
+import { WHATSAPP_QR_MESSAGES, couponRejectMessage, type CouponRejectReason, type PriceChangeDetail } from "@menucito/shared";
 
 /** Base class for business rule violations; routes translate them to HTTP responses by `code`. */
 export abstract class DomainError extends Error {
@@ -441,6 +441,29 @@ export class WhatsappPhoneInUseError extends DomainError {
   readonly code = "WHATSAPP_PHONE_IN_USE";
   constructor(message = "Ese número de WhatsApp ya está conectado en otro local") {
     super(message);
+  }
+}
+
+/** No server for WhatsApp by QR in this environment. */
+export class WhatsappQrUnavailableError extends DomainError {
+  readonly code = "WHATSAPP_QR_UNAVAILABLE";
+  constructor() {
+    super(WHATSAPP_QR_MESSAGES.unavailable);
+  }
+}
+
+export class WhatsappQrFullError extends DomainError {
+  readonly code = "WHATSAPP_QR_FULL";
+  constructor() {
+    super(WHATSAPP_QR_MESSAGES.full);
+  }
+}
+
+/** The server that keeps the QR sessions did not answer. */
+export class WhatsappQrServerError extends DomainError {
+  readonly code = "WHATSAPP_QR_SERVER_ERROR";
+  constructor() {
+    super(WHATSAPP_QR_MESSAGES.serverDown);
   }
 }
 

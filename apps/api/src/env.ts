@@ -38,6 +38,15 @@ export interface Env {
   /** 32-byte AES-GCM key in base64 that encrypts the locals' access tokens in D1. */
   WHATSAPP_TOKEN_KEY?: string;
   /**
+   * WhatsApp by QR (spec 29a). Servers running `apps/whatsapp`, as JSON:
+   * `[{"id":"local","url":"http://localhost:8790","capacity":10}]`. Without it the QR option is hidden.
+   */
+  WHATSAPP_QR_SERVERS?: string;
+  /** Signs both directions between the API and those servers. At least 32 characters. */
+  WHATSAPP_QR_SECRET?: string;
+  /** Test seam: replaces the calls to those servers. Never set in a deployed environment. */
+  WHATSAPP_QR_CLIENT?: import("./whatsapp/qr-client").WhatsappQrClient;
+  /**
    * Mercado Pago access token of the app that charges the plans (21c). Locally: the APP_USR- token of the
    * app created inside the TEST seller. Without it billing answers 503 `BILLING_UNAVAILABLE`.
    */

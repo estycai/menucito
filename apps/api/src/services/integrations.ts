@@ -12,14 +12,18 @@ import {
 import type { Env } from "../env";
 import type { OrderMessagesRepository } from "../repositories/order-messages";
 import { createOrderMessagesRepository } from "../repositories/order-messages";
+import type { WhatsappSessionsRepository } from "../repositories/whatsapp-sessions";
+import { createWhatsappSessionsRepository } from "../repositories/whatsapp-sessions";
 import type { WhatsappRepository } from "../repositories/whatsapp";
 import { createWhatsappRepository } from "../repositories/whatsapp";
 import { UniqueViolationError, translatingUniqueViolations } from "../repositories/errors";
 import type { WhatsappConnectionRow } from "../db/schema";
 import { notificationsServiceFor, type NotificationsService } from "./notifications";
 import { WhatsappError, WhatsappPhoneInUseError, WhatsappUnavailableError } from "./errors";
+import { toQrSession, whatsappQrServiceFor } from "./whatsapp-qr";
 import { encryptToken, decryptToken, registrationPin } from "../whatsapp/crypto";
 import { registrationErrorMessage } from "../whatsapp/errors";
+import { whatsappQrServers } from "../whatsapp/qr-client";
 import { createWhatsappClient, type WhatsappClient } from "../whatsapp/graph";
 
 /** A Meta app with WhatsApp, the secret and the token key are all needed to offer the feature. */
@@ -43,6 +47,10 @@ function toConnection(row: WhatsappConnectionRow | null): WhatsappConnection | n
 
 export interface IntegrationsDependencies {
   repo: WhatsappRepository;
+  qrSessions: WhatsappSessionsRepository;
+  /** One provider at a time: the QR is dropped once Meta works. */
+  disconnectQr: (restaurantId: string) => Promise<void>;
+  qrAvailable: boolean;
   orderMessages: OrderMessagesRepository;
   bell: Pick<NotificationsService, "whatsappRestored">;
   client: WhatsappClient;
@@ -53,6 +61,9 @@ export interface IntegrationsDependencies {
 
 export function createWhatsappIntegrationsService({
   repo,
+  qrSessions,
+  disconnectQr,
+  qrAvailable,
   orderMessages,
   bell,
   client,
@@ -64,26 +75,46 @@ export function createWhatsappIntegrationsService({
     if (!configured) throw new WhatsappUnavailableError();
   }
 
+  function requireAnyProvider() {
+    if (!configured && !qrAvailable) throw new WhatsappUnavailableError();
+  }
+
   async function get(restaurantId: string): Promise<WhatsappIntegration> {
-    requireConfigured();
-    const [connection, stats, localWhatsapp] = await Promise.all([
+    requireAnyProvider();
+    const [connection, qrSession, stats, localWhatsapp] = await Promise.all([
       repo.findConnection(restaurantId),
+      qrSessions.find(restaurantId),
       repo.statsSince(restaurantId, new Date(now().getTime() - 30 * WHATSAPP_WINDOW_MS)),
       repo.findLocalWhatsapp(restaurantId),
     ]);
-    return { connection: toConnection(connection), stats, localWhatsapp: localWhatsapp ?? "" };
+    return {
+      metaAvailable: configured,
+      qrAvailable,
+      connection: toConnection(connection),
+      qrSession: toQrSession(qrSession),
+      stats,
+      localWhatsapp: localWhatsapp ?? "",
+    };
   }
 
   /** The orders screen needs the switch, the connection and the messages to know what goes out by itself. */
   async function noticeConfig(restaurantId: string): Promise<WhatsappNoticeConfig> {
-    const [connection, templates] = await Promise.all([
+    const [connection, qrSession, templates] = await Promise.all([
       repo.findConnection(restaurantId),
+      qrSessions.find(restaurantId),
       orderMessages.list(restaurantId),
     ]);
+    const byQr = qrSession?.status === "connected";
+    const byMeta = connection?.status === "connected";
     return {
-      available: configured,
-      connected: connection?.status === "connected",
-      autoSend: connection?.autoSend ?? false,
+      available: configured || qrAvailable,
+      connected: byQr || byMeta,
+      disconnected:
+        !byQr &&
+        !byMeta &&
+        (connection?.status === "error" || qrSession?.status === "disconnected" || qrSession?.status === "restricted"),
+      autoSend: (byQr ? qrSession.autoSend : connection?.autoSend) ?? false,
+      needsRecentMessage: !byQr,
       templates,
     };
   }
@@ -114,6 +145,10 @@ export function createWhatsappIntegrationsService({
             throw reason ? new WhatsappError(reason) : error;
           }
         }
+        const localWhatsapp = localWhatsappFor(profile.displayPhone);
+        if (await qrSessions.linkedElsewhere(restaurantId, localWhatsapp ?? profile.displayPhone)) {
+          throw new WhatsappPhoneInUseError();
+        }
         const at = now();
         const accessTokenEnc = await encryptToken(tokenKey, token.accessToken);
         await translatingUniqueViolations(() =>
@@ -136,16 +171,17 @@ export function createWhatsappIntegrationsService({
             },
             at,
             // Customers write to the local's WhatsApp: notices only reach them from that same number.
-            localWhatsappFor(profile.displayPhone),
+            localWhatsapp,
           ),
         );
+        await disconnectQr(restaurantId);
         await bell.whatsappRestored(restaurantId);
         return toConnection(await repo.findConnection(restaurantId))!;
       } catch (error) {
         if (error instanceof UniqueViolationError && error.columns.includes("phone_number_id")) {
           throw new WhatsappPhoneInUseError();
         }
-        if (error instanceof WhatsappError) throw error;
+        if (error instanceof WhatsappError || error instanceof WhatsappPhoneInUseError) throw error;
         console.error("[whatsapp] connect failed", error instanceof Error ? error.message : String(error));
         throw new WhatsappError();
       }
@@ -153,10 +189,19 @@ export function createWhatsappIntegrationsService({
 
     /** "Usar WhatsApp Business": the connected number becomes the local's WhatsApp. */
     async useAsLocalWhatsapp(restaurantId: string): Promise<WhatsappIntegration> {
-      requireConfigured();
-      const connection = await repo.findConnection(restaurantId);
-      if (connection?.status !== "connected") throw new WhatsappError(WHATSAPP_MESSAGES.notConnected);
-      const whatsapp = anyLocalWhatsappFor(connection.displayPhone);
+      requireAnyProvider();
+      const [connection, qrSession] = await Promise.all([
+        repo.findConnection(restaurantId),
+        qrSessions.find(restaurantId),
+      ]);
+      const phone =
+        qrSession?.status === "connected"
+          ? qrSession.phone
+          : connection?.status === "connected"
+            ? connection.displayPhone
+            : null;
+      if (!phone) throw new WhatsappError(WHATSAPP_MESSAGES.notConnected);
+      const whatsapp = anyLocalWhatsappFor(phone);
       if (!whatsapp) throw new WhatsappError(WHATSAPP_MESSAGES.invalidLocalNumber);
       await repo.setLocalWhatsapp(restaurantId, whatsapp, now());
       return get(restaurantId);
@@ -206,10 +251,16 @@ export function whatsappIntegrationsFor(
     | "WHATSAPP_CLIENT"
     | "WHATSAPP_WEBHOOK_URL"
     | "WHATSAPP_WEBHOOK_VERIFY_TOKEN"
+    | "WHATSAPP_QR_SERVERS"
+    | "WHATSAPP_QR_SECRET"
+    | "WHATSAPP_QR_CLIENT"
   >,
 ): WhatsappIntegrationsService {
   return createWhatsappIntegrationsService({
     repo: createWhatsappRepository(env.DB),
+    qrSessions: createWhatsappSessionsRepository(env.DB),
+    disconnectQr: (restaurantId) => whatsappQrServiceFor(env).disconnect(restaurantId),
+    qrAvailable: whatsappQrServers(env).length > 0,
     orderMessages: createOrderMessagesRepository(env.DB),
     bell: notificationsServiceFor(env.DB),
     client: env.WHATSAPP_CLIENT ?? createWhatsappClient(env),

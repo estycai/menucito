@@ -4,11 +4,12 @@ import { anyLocalWhatsappFor, formatCustomerPhone, localWhatsappFor, type Whatsa
 import { Notice } from "@/components/AuthLayout";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Modal } from "@/components/Modal";
+import { AutoSendRow, NoticeStats } from "@/components/integrations/NoticeSettings";
+import { WhatsappQrCard } from "@/components/integrations/WhatsappQrCard";
 import { QueryError } from "@/components/QueryError";
 import { SectionCard } from "@/components/SectionCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import { useAccess } from "@/lib/access";
 import { META_APP_ID, META_ES_CONFIG_ID } from "@/lib/config";
 import { ApiError } from "@/lib/restaurant";
@@ -38,7 +39,7 @@ const CONNECTION_MESSAGES = {
   useAsLocalFailed: "No pudimos cambiar el WhatsApp del local. Probá de nuevo.",
 } as const;
 
-/** "Integraciones": connect the local's own WhatsApp Business number through Meta. */
+/** "Integraciones": connect the local's own WhatsApp, through Meta or by QR (one at a time). */
 export function IntegrationsPage() {
   useDocumentTitle("Integraciones");
   const { can } = useAccess();
@@ -54,12 +55,15 @@ export function IntegrationsPage() {
   const useAsLocalMutation = useUseWhatsappAsLocal();
   const [connecting, setConnecting] = useState(false);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+  const [confirmSwitch, setConfirmSwitch] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** The popup right after connecting: whether notices already reach customers. */
   const [connectedPopup, setConnectedPopup] = useState<"match" | "mismatch" | null>(null);
 
   const unavailableByBuild = !META_APP_ID || !META_ES_CONFIG_ID;
-  const unavailableByApi = integration.error instanceof ApiError && integration.error.code === "WHATSAPP_UNAVAILABLE";
+  const unavailableByApi =
+    integration.data?.metaAvailable === false ||
+    (integration.error instanceof ApiError && integration.error.code === "WHATSAPP_UNAVAILABLE");
   const connection = integration.data?.connection ?? null;
   const stats = integration.data?.stats ?? { sent: 0, free: 0, failed: 0 };
   // A disconnected row is still stored (token cleared); `error` keeps the link and shows the reason.
@@ -84,6 +88,12 @@ export function IntegrationsPage() {
     } finally {
       setConnecting(false);
     }
+  }
+
+  /** The QR keeps working until Meta does, but the person has to know it will be replaced. */
+  function requestConnect() {
+    if (integration.data?.qrSession?.status === "connected") setConfirmSwitch(true);
+    else void handleConnect();
   }
 
   async function handleAutoSend(autoSend: boolean) {
@@ -144,8 +154,9 @@ export function IntegrationsPage() {
 
       {shows("mensajeria") && (
         <SectionCard
-          title="WhatsApp Business"
+          title="WhatsApp Business (oficial)"
           description="Avisá a tus clientes cuando cambia el estado del pedido."
+          action={<Badge tone="success" size="md">Recomendado</Badge>}
         >
           {unavailableByBuild || unavailableByApi ? (
             <Notice tone="warning">{CONNECTION_MESSAGES.unavailable}</Notice>
@@ -167,14 +178,18 @@ export function IntegrationsPage() {
               canEdit={canEdit}
               onAutoSend={(checked) => void handleAutoSend(checked)}
               onDisconnect={() => setConfirmDisconnect(true)}
-              onReconnect={() => void handleConnect()}
+              onReconnect={requestConnect}
               reconnecting={connecting}
               pending={autoSendMutation.isPending || disconnectMutation.isPending}
             />
           ) : (
-            <NotConnectedCard canEdit={canEdit} connecting={connecting} onConnect={() => void handleConnect()} />
+            <NotConnectedCard canEdit={canEdit} connecting={connecting} onConnect={requestConnect} />
           )}
         </SectionCard>
+      )}
+
+      {shows("mensajeria") && integration.data?.qrAvailable && (
+        <WhatsappQrCard integration={integration.data} canEdit={canEdit} />
       )}
 
       {shows("delivery") && (
@@ -227,6 +242,21 @@ export function IntegrationsPage() {
             </Button>
           </div>
         </Modal>
+      )}
+
+      {confirmSwitch && (
+        <ConfirmDialog
+          title="Cambiar a WhatsApp Business"
+          confirmLabel="Continuar"
+          onConfirm={() => {
+            setConfirmSwitch(false);
+            void handleConnect();
+          }}
+          onCancel={() => setConfirmSwitch(false)}
+        >
+          Hoy los avisos salen por el QR. Siguen saliendo por ahí hasta que WhatsApp Business funcione, y recién entonces
+          se desconecta. Los textos y el historial se conservan.
+        </ConfirmDialog>
       )}
 
       {confirmDisconnect && connection && (
@@ -424,36 +454,8 @@ function ConnectedCard({
         </Notice>
       )}
 
-      <div className="flex items-center justify-between gap-4 rounded-xl border border-line px-4 py-3">
-        <div className="flex min-w-0 flex-col">
-          <span className="text-sm font-bold text-ink">Enviar avisos automáticos al cambiar el estado</span>
-          <span className="text-xs text-muted">
-            {connection.autoSend ? "Encendido" : "Apagado"}
-          </span>
-        </div>
-        <Switch
-          checked={connection.autoSend}
-          disabled={!canEdit || pending}
-          onCheckedChange={onAutoSend}
-          aria-label="Enviar avisos automáticos al cambiar el estado"
-        />
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <span className="text-xs font-bold text-muted">Avisos de los últimos 30 días</span>
-        <div className="grid grid-cols-3 gap-2">
-          {[
-            { label: "Enviados", value: stats.sent },
-            { label: "Gratis", value: stats.free },
-            { label: "Fallidos", value: stats.failed },
-          ].map((stat) => (
-            <div key={stat.label} className="rounded-xl border border-line bg-white px-3 py-2 text-center">
-              <span className="block text-xl font-extrabold text-ink">{stat.value}</span>
-              <span className="text-xs text-muted">{stat.label}</span>
-            </div>
-          ))}
-        </div>
-      </div>
+      <AutoSendRow checked={connection.autoSend} disabled={!canEdit || pending} onChange={onAutoSend} />
+      <NoticeStats stats={stats} />
 
       {canEdit && (
         <div className="flex flex-wrap gap-2">

@@ -126,6 +126,9 @@ export const SUPPORT_AUDIT_ROUTES: Readonly<Record<string, SupportAuditSpec>> = 
   },
   "PATCH /api/integrations/whatsapp": { action: "integration.whatsapp.update", label: "Editó configuración de WhatsApp" },
   "DELETE /api/integrations/whatsapp": { action: "integration.whatsapp.disconnect", label: "Desconectó WhatsApp" },
+  "POST /api/integrations/whatsapp/qr": { action: "integration.whatsapp_qr.connect", label: "Inició la conexión de WhatsApp por QR" },
+  "PATCH /api/integrations/whatsapp/qr": { action: "integration.whatsapp_qr.update", label: "Editó configuración de WhatsApp por QR" },
+  "DELETE /api/integrations/whatsapp/qr": { action: "integration.whatsapp_qr.disconnect", label: "Desconectó WhatsApp por QR" },
 };
 
 function formatPrice(cents: number): string {

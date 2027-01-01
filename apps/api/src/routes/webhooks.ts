@@ -1,12 +1,15 @@
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { whatsappQrEventSchema } from "@menucito/shared";
 import type { AppEnv } from "../env";
 import { validMercadoPagoSignature } from "../mercadopago";
 import { createWhatsappRepository } from "../repositories/whatsapp";
 import { billingServiceFor } from "../services/billing";
 import { notificationsServiceFor } from "../services/notifications";
+import { whatsappQrServiceFor } from "../services/whatsapp-qr";
 import { createWhatsappWebhookService, validWebhookSignature } from "../services/whatsapp-webhook";
-import { errorResponse } from "./http";
+import { QR_SIGNATURE_HEADER, QR_TIMESTAMP_HEADER, validQrSignature } from "../whatsapp/qr-signature";
+import { errorResponse, parseJsonBody } from "./http";
 
 /** Meta payloads are small; the cap keeps an unauthenticated caller from buffering megabytes. */
 const webhookBodyLimit = bodyLimit({
@@ -15,7 +18,7 @@ const webhookBodyLimit = bodyLimit({
 });
 
 /**
- * Public webhooks of Meta (WhatsApp) and Mercado Pago (plan billing). They carry no member guard: Meta calls them with the app secret's
+ * Public webhooks of Meta (WhatsApp), our WhatsApp by QR servers and Mercado Pago (plan billing). They carry no member guard: Meta calls them with the app secret's
  * signature, and the verification GET answers with the configured token.
  */
 export const whatsappWebhookRoutes = new Hono<AppEnv>()
@@ -54,6 +57,26 @@ export const whatsappWebhookRoutes = new Hono<AppEnv>()
       await task;
     }
     return c.text("ok");
+  })
+
+  /**
+   * Events of `apps/whatsapp` (spec 29a), signed with the shared secret. The answer matters: it tells the server
+   * whether to keep the session. A failure answers 500 and the server sends the event again.
+   */
+  .post("/whatsapp-qr", webhookBodyLimit, async (c) => {
+    const secret = c.env.WHATSAPP_QR_SECRET;
+    if (!secret) return errorResponse(c, 503, "WHATSAPP_QR_UNAVAILABLE", "WhatsApp por QR no está disponible");
+    const valid = await validQrSignature(secret, {
+      method: "POST",
+      path: new URL(c.req.url).pathname,
+      body: await c.req.text(),
+      timestamp: c.req.header(QR_TIMESTAMP_HEADER),
+      signature: c.req.header(QR_SIGNATURE_HEADER),
+    });
+    if (!valid) return errorResponse(c, 401, "UNAUTHORIZED", "Firma inválida");
+    const body = await parseJsonBody(c, whatsappQrEventSchema);
+    if ("response" in body) return body.response;
+    return c.json(await whatsappQrServiceFor(c.env).handleEvent(body.data));
   })
 
   /**

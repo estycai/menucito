@@ -11,7 +11,9 @@ const template = (targetStatus: OrderMessageTemplate["targetStatus"], body: stri
 const config = (overrides: Partial<WhatsappNoticeConfig> = {}): WhatsappNoticeConfig => ({
   available: true,
   connected: true,
+  disconnected: false,
   autoSend: true,
+  needsRecentMessage: true,
   templates: [template("preparing", "Hola {nombre}, el pedido #{numero} de {local} está listo. Total {total}")],
   ...overrides,
 });
@@ -34,6 +36,8 @@ describe("sendsAutomaticNotice", () => {
     const open = order({ whatsappWindowOpen: true });
     expect(sendsAutomaticNotice(open, "ready", config({ templates: [] }))).toBe(true);
     expect(sendsAutomaticNotice(order(), "ready", config())).toBe(false);
+    // By QR nobody has to write first.
+    expect(sendsAutomaticNotice(order(), "ready", config({ needsRecentMessage: false }))).toBe(true);
     expect(sendsAutomaticNotice(open, "ready", config({ autoSend: false }))).toBe(false);
     expect(sendsAutomaticNotice({ ...open, whatsappOptIn: false }, "ready", config())).toBe(false);
     expect(sendsAutomaticNotice(open, "ready", config({ connected: false }))).toBe(false);
