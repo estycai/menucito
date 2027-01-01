@@ -309,6 +309,8 @@ The alternative to Meta: the local links its phone as in WhatsApp Web. It is not
 - `apps/whatsapp` (Node 22.18+, port 8790, listens on 127.0.0.1) keeps one connection per local and its files in `apps/whatsapp/data/`. Those files give access to the WhatsApp accounts: never copy or commit them. D1 only stores the status (`whatsapp_sessions`).
 - At most 20 messages per minute per local, each waits up to 10 minutes, and a message whose result is unknown is never sent again: the order shows "Avisar".
 - Local setup ($0): copy `apps/whatsapp/.env.example` to `.env`, put the same `WHATSAPP_QR_SECRET` there and in `apps/api/.dev.vars`, set `WHATSAPP_QR_SERVERS=[{"id":"local","url":"http://localhost:8790","capacity":10}]` and run `pnpm --filter @menucito/whatsapp dev`.
+- Staging without a server ($0): `pnpm whatsapp:staging` runs the service on this computer behind a free Cloudflare quick tunnel and stores its address in the staging API. It works while the command is open.
+- A real server: [`apps/whatsapp/deploy/README.md`](apps/whatsapp/deploy/README.md) and `pnpm deploy:whatsapp root@<ip>`.
 - Without those two variables the QR card is hidden. In a deployed environment both are secrets, never in `wrangler.jsonc`, and the service needs a machine that is always on.
 
 ### Plan switch (testing aid)

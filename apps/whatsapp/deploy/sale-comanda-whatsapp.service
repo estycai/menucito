@@ -1,0 +1,25 @@
+[Unit]
+Description=Sale Comanda WhatsApp by QR
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=whatsapp
+WorkingDirectory=/opt/sale-comanda-whatsapp
+EnvironmentFile=/etc/sale-comanda-whatsapp.env
+ExecStart=/usr/bin/node src/main.ts
+Restart=always
+RestartSec=5
+# The service closes every session in order before it stops.
+TimeoutStopSec=30
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+# /var/lib/sale-comanda-whatsapp: the linked accounts.
+StateDirectory=sale-comanda-whatsapp
+StateDirectoryMode=0700
+
+[Install]
+WantedBy=multi-user.target

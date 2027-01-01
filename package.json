@@ -9,6 +9,8 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "whatsapp:staging": "node scripts/whatsapp-staging.mjs",
+    "deploy:whatsapp": "node scripts/deploy-whatsapp.mjs",
     "deploy:staging": "node scripts/deploy.mjs staging",
     "deploy:production": "node scripts/deploy.mjs production"
   },
