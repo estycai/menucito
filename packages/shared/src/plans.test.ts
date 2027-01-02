@@ -13,24 +13,24 @@ import {
 
 describe("plan prices", () => {
   it("uses the explicit monthly prices", () => {
-    expect(planChargeCents("basic", "monthly")).toBe(599_000);
-    expect(planChargeCents("pro", "monthly")).toBe(999_000);
-    expect(planMonthlyEquivalentCents("pro", "monthly")).toBe(999_000);
+    expect(planChargeCents("basic", "monthly")).toBe(699_000);
+    expect(planChargeCents("pro", "monthly")).toBe(1_399_000);
+    expect(planMonthlyEquivalentCents("pro", "monthly")).toBe(1_399_000);
   });
 
   it("charges the annual price per month times twelve", () => {
-    expect(planChargeCents("basic", "annual")).toBe(5_760_000);
-    expect(planChargeCents("pro", "annual")).toBe(9_600_000);
-    expect(planMonthlyEquivalentCents("pro", "annual")).toBe(800_000);
-    expect(planAnnualSavingsCents("pro")).toBe(999_000 * 12 - 9_600_000);
+    expect(planChargeCents("basic", "annual")).toBe(7_308_000);
+    expect(planChargeCents("pro", "annual")).toBe(14_628_000);
+    expect(planMonthlyEquivalentCents("pro", "annual")).toBe(1_219_000);
+    expect(planAnnualSavingsCents("pro")).toBe(1_399_000 * 12 - 14_628_000);
   });
 
   it("adds extra locales only on Pro", () => {
-    expect(planChargeCents("pro", "monthly", 0)).toBe(999_000);
-    expect(planChargeCents("pro", "monthly", 1)).toBe(1_498_000);
-    expect(planChargeCents("pro", "monthly", 3)).toBe(999_000 + 3 * 499_000);
-    expect(planChargeCents("pro", "annual", 1)).toBe(9_600_000 + 4_800_000);
-    expect(planChargeCents("basic", "monthly", 2)).toBe(599_000);
+    expect(planChargeCents("pro", "monthly", 0)).toBe(1_399_000);
+    expect(planChargeCents("pro", "monthly", 1)).toBe(1_399_000 + 699_000);
+    expect(planChargeCents("pro", "monthly", 3)).toBe(1_399_000 + 3 * 699_000);
+    expect(planChargeCents("pro", "annual", 1)).toBe(14_628_000 + 7_308_000);
+    expect(planChargeCents("basic", "monthly", 2)).toBe(699_000);
   });
 
   it("keeps the free plan free in both cycles", () => {

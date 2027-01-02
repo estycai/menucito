@@ -154,7 +154,7 @@ describe("billing (21c)", () => {
     const { initPoint } = (await res.json()) as { initPoint: string };
     expect(initPoint).toContain(`preapproval_id=${fake.idOf(1)}`);
     const created = fake.preapprovals.get(fake.idOf(1))!;
-    expect(created.amountCents).toBe(800_000 * 12);
+    expect(created.amountCents).toBe(1_219_000 * 12);
     expect(created.frequencyMonths).toBe(12);
     expect(created.payerEmail).toBe(owner.email);
     // Nothing changes until Mercado Pago charges.
@@ -167,7 +167,7 @@ describe("billing (21c)", () => {
     const { paymentId } = await subscribe(owner, fake, { plan: "basic", cycle: "monthly" });
     expect(await plan(owner)).toBe("basic");
     const first = await summary(owner);
-    expect(first.subscription).toMatchObject({ status: "authorized", amountCents: 599_000 });
+    expect(first.subscription).toMatchObject({ status: "authorized", amountCents: 699_000 });
     expect(first.payments).toHaveLength(1);
 
     expect((await notify(fake, "subscription_authorized_payment", paymentId)).status).toBe(200);
@@ -204,7 +204,7 @@ describe("billing (21c)", () => {
   it("keeps the plan after a rejected charge and emails the owner", async () => {
     const { owner, fake } = await ownerWithMp();
     const { preapprovalId } = await subscribe(owner, fake, { plan: "pro", cycle: "monthly" });
-    fake.payments.set("rejected-1", { id: "rejected-1", preapprovalId, paymentStatus: "rejected", amountCents: 999_000, date: new Date() });
+    fake.payments.set("rejected-1", { id: "rejected-1", preapprovalId, paymentStatus: "rejected", amountCents: 1_399_000, date: new Date() });
     const mail = captureEmails();
     try {
       await notify(fake, "subscription_authorized_payment", "rejected-1");
@@ -293,8 +293,8 @@ describe("billing (21c)", () => {
       addExtraLocale: true,
     });
     expect(extra.status).toBe(201);
-    expect(fake.preapprovals.get(preapprovalId)!.amountCents).toBe(999_000 + 499_000);
-    expect((await summary(owner)).subscription?.amountCents).toBe(999_000 + 499_000);
+    expect(fake.preapprovals.get(preapprovalId)!.amountCents).toBe(1_399_000 + 699_000);
+    expect((await summary(owner)).subscription?.amountCents).toBe(1_399_000 + 699_000);
   });
 });
 
@@ -321,10 +321,10 @@ describe("plan change (26)", () => {
     expect(res.status).toBe(200);
     const quote = (await res.json()) as { kind: string; payNowCents: number; nextChargeCents: number; daysLeft: number };
     expect(quote.kind).toBe("upgrade");
-    expect(quote.nextChargeCents).toBe(999_000);
-    // Just paid: almost the whole difference (9.990 - 5.990), in whole pesos.
-    expect(quote.payNowCents).toBeGreaterThan(380_000);
-    expect(quote.payNowCents).toBeLessThanOrEqual(400_000);
+    expect(quote.nextChargeCents).toBe(1_399_000);
+    // Just paid: almost the whole difference (13.990 - 6.990), in whole pesos.
+    expect(quote.payNowCents).toBeGreaterThan(665_000);
+    expect(quote.payNowCents).toBeLessThanOrEqual(700_000);
     expect(quote.payNowCents % 100).toBe(0);
   });
 
@@ -346,15 +346,15 @@ describe("plan change (26)", () => {
     fake.payLastPreference();
     const confirmed = (await (await owner.client.post("/api/billing/change/confirm", {})).json()) as BillingSummary;
     expect(confirmed.pendingChange).toBeNull();
-    expect(confirmed.subscription).toMatchObject({ plan: "pro", amountCents: 999_000 });
-    expect(fake.preapprovals.get(preapprovalId)!.amountCents).toBe(999_000);
+    expect(confirmed.subscription).toMatchObject({ plan: "pro", amountCents: 1_399_000 });
+    expect(fake.preapprovals.get(preapprovalId)!.amountCents).toBe(1_399_000);
     expect(await plan(owner)).toBe("pro");
 
     // A repeated confirmation or webhook changes nothing.
     await owner.client.post("/api/billing/change/confirm", {});
     const paymentId = [...fake.oneTime.keys()].at(-1)!;
     expect((await notify(fake, "payment", paymentId)).status).toBe(200);
-    expect((await summary(owner)).subscription).toMatchObject({ plan: "pro", amountCents: 999_000 });
+    expect((await summary(owner)).subscription).toMatchObject({ plan: "pro", amountCents: 1_399_000 });
   });
 
   it("applies the upgrade from the payment webhook", async () => {
@@ -373,19 +373,19 @@ describe("plan change (26)", () => {
 
     expect(((await (await owner.client.post("/api/billing/change", { plan: "basic" })).json()) as { kind: string }).kind).toBe("scheduled");
     expect(await plan(owner)).toBe("pro");
-    expect((await summary(owner)).subscription).toMatchObject({ plan: "pro", nextPlan: "basic", amountCents: 599_000 });
-    expect(fake.preapprovals.get(preapprovalId)!.amountCents).toBe(599_000);
+    expect((await summary(owner)).subscription).toMatchObject({ plan: "pro", nextPlan: "basic", amountCents: 699_000 });
+    expect(fake.preapprovals.get(preapprovalId)!.amountCents).toBe(699_000);
 
     const kept = (await (await owner.client.post("/api/billing/change/keep", {})).json()) as BillingSummary;
-    expect(kept.subscription).toMatchObject({ plan: "pro", nextPlan: null, amountCents: 999_000 });
-    expect(fake.preapprovals.get(preapprovalId)!.amountCents).toBe(999_000);
+    expect(kept.subscription).toMatchObject({ plan: "pro", nextPlan: null, amountCents: 1_399_000 });
+    expect(fake.preapprovals.get(preapprovalId)!.amountCents).toBe(1_399_000);
   });
 
   it("applies the scheduled downgrade with the next approved charge", async () => {
     const { owner, fake } = await ownerWithMp();
     const { preapprovalId } = await subscribe(owner, fake, { plan: "pro", cycle: "monthly" });
     await owner.client.post("/api/billing/change", { plan: "basic" });
-    fake.payments.set("next-1", { id: "next-1", preapprovalId, paymentStatus: "approved", amountCents: 599_000, date: new Date() });
+    fake.payments.set("next-1", { id: "next-1", preapprovalId, paymentStatus: "approved", amountCents: 699_000, date: new Date() });
     await notify(fake, "subscription_authorized_payment", "next-1");
     expect(await plan(owner)).toBe("basic");
     expect((await summary(owner)).subscription).toMatchObject({ plan: "basic", nextPlan: null });

@@ -101,15 +101,18 @@ export interface MonthlyPrice {
   annualMonthlyCents: number;
 }
 
-/** Explicit prices of each plan, in ARS cents. */
+/**
+ * Explicit prices of each plan, in ARS cents. The annual price doubles the estimated cost of its locales
+ * (after the Mercado Pago fee); the monthly one is about 15% above it.
+ */
 export const PLAN_PRICES: Readonly<Record<PlanId, MonthlyPrice>> = {
   free: { monthlyCents: 0, annualMonthlyCents: 0 },
-  basic: { monthlyCents: 599_000, annualMonthlyCents: 480_000 },
-  pro: { monthlyCents: 999_000, annualMonthlyCents: 800_000 },
+  basic: { monthlyCents: 699_000, annualMonthlyCents: 609_000 },
+  pro: { monthlyCents: 1_399_000, annualMonthlyCents: 1_219_000 },
 };
 
 /** Price of each locale beyond the included ones (Pro only), in ARS cents. */
-export const EXTRA_LOCAL_PRICE: Readonly<MonthlyPrice> = { monthlyCents: 499_000, annualMonthlyCents: 400_000 };
+export const EXTRA_LOCAL_PRICE: Readonly<MonthlyPrice> = { monthlyCents: 699_000, annualMonthlyCents: 609_000 };
 
 /** Online orders left at which the owner starts seeing a warning (plans with a monthly cap). */
 export const ORDERS_WARNING_REMAINING = 10;
