@@ -2,7 +2,7 @@
 
 `apps/whatsapp` needs a machine that is always on. This is the whole move: nothing in the app changes, only two secrets of the API.
 
-Staging runs this way since 2027-01-02, on a DonWeb Cloud Server in Argentina. Argentina was chosen because the numbers are Argentine: linking them from another country may look suspicious to WhatsApp (community reports, nothing official). Any provider with Ubuntu 24.04 works the same.
+Production runs this way since 2027-01-02 (`production-1`, `wa.salecomanda.com`), after staging used the same server for its tests. Staging is back to `pnpm whatsapp:staging` on a computer ($0, only while it is open). The server is a DonWeb Cloud Server in Argentina. Argentina was chosen because the numbers are Argentine: linking them from another country may look suspicious to WhatsApp (community reports, nothing official). Any provider with Ubuntu 24.04 works the same.
 
 ## Cost
 
