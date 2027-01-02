@@ -1,18 +1,18 @@
-# WhatsApp by QR on a server (DigitalOcean)
+# WhatsApp by QR on a server (DonWeb)
 
 `apps/whatsapp` needs a machine that is always on. This is the whole move: nothing in the app changes, only two secrets of the API.
 
-Not tested on a real server yet: no server was bought.
+Staging runs this way since 2027-01-02, on a DonWeb Cloud Server in Argentina. Argentina was chosen because the numbers are Argentine: linking them from another country may look suspicious to WhatsApp (community reports, nothing official). Any provider with Ubuntu 24.04 works the same.
 
 ## Cost
 
 | What | Price |
 |---|---|
-| Droplet, Basic 1 GB (Ubuntu 24.04) | about USD 6/month, seen 2026-12-31. Confirm it on the create screen. **Ask the owner before creating it** |
+| DonWeb Cloud Server, 1 vCPU, 1 GB, 10 GB (minimal Ubuntu 24.04) | $8.034 the first month, VAT included; list price $11.477/month. Paying 12 months together: $61.977. Seen 2027-01-02. **Ask the owner before buying or renewing** |
 | Cloudflare Tunnel | $0 |
-| Backups and snapshots | Extra cost: leave them off. They would also hold copies of the linked accounts |
+| Backups | The weekly one is included; Premium ones cost extra. They hold copies of the linked accounts |
 
-Set a billing alert in DigitalOcean (Settings > Billing). A powered-off Droplet is still charged; only destroying it stops the cost.
+The server is prepaid: if it is not renewed it can be cut off, and every linked number stops.
 
 Staging and production need separate services (own secret, own sessions). Use one server for each.
 
@@ -20,11 +20,20 @@ Staging and production need separate services (own secret, own sessions). Use on
 
 Example for staging. For production change `staging` to `production` and the host names.
 
-1. Create the Droplet with your SSH key. In its firewall allow only SSH (22) inbound: the service opens no port.
+1. Create the server with your SSH key. DonWeb uses another SSH port, so give it a short name in `~/.ssh/config` and use that name below:
+
+   ```
+   Host sale-comanda-wa
+     HostName <ip>
+     Port <ssh port>
+     User root
+   ```
+
+   On the server allow only SSH inbound (the service opens no port): `ufw default deny incoming; ufw limit <ssh port>/tcp; ufw enable; systemctl enable --now ufw` (without the last one DonWeb's image drops the rules on reboot). A wrong port locks you out; the provider's VNC console still works.
 2. Prepare the server:
 
    ```bash
-   ssh root@IP "bash -s" < apps/whatsapp/deploy/setup.sh
+   ssh sale-comanda-wa "bash -s" < apps/whatsapp/deploy/setup.sh
    ```
 
 3. Create `/etc/sale-comanda-whatsapp.env` on the server (`chmod 600`). For staging, take the secret and the server id from `apps/whatsapp/.env.staging`; for production, a new secret (`openssl rand -hex 32`):
@@ -41,7 +50,7 @@ Example for staging. For production change `staging` to `production` and the hos
 4. Install the service:
 
    ```bash
-   pnpm deploy:whatsapp root@IP
+   pnpm deploy:whatsapp sale-comanda-wa
    ```
 
 5. In Cloudflare (Zero Trust > Networks > Tunnels) create a tunnel, run on the server the `cloudflared service install <token>` command it shows, and add the public host name `wa-staging.salecomanda.com` -> `http://localhost:8790`. Check `https://wa-staging.salecomanda.com/health`.
@@ -64,9 +73,9 @@ Simplest: each local scans again. To avoid it, keep the same `SERVER_ID`, stop t
 
 | Task | Command |
 |---|---|
-| Update | `pnpm deploy:whatsapp root@IP` (reconnects in seconds, nobody scans again) |
+| Update | `pnpm deploy:whatsapp sale-comanda-wa` (reconnects in seconds, nobody scans again) |
 | Logs | `journalctl -u sale-comanda-whatsapp -f` |
 | Restart | `systemctl restart sale-comanda-whatsapp` |
 | Memory | `systemctl status sale-comanda-whatsapp` |
 
-Measure the memory with real numbers linked before raising `MAX_SESSIONS` and `capacity`. At 80 % of the capacity the API logs an error. For more locals, resize the Droplet or add another server to `WHATSAPP_QR_SERVERS`: new locals go to the one with most room.
+Measure the memory with real numbers linked before raising `MAX_SESSIONS` and `capacity`. At 80 % of the capacity the API logs an error. For more locals, resize the server or add another server to `WHATSAPP_QR_SERVERS`: new locals go to the one with most room.
