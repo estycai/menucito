@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { formatLocalDateTime, notificationText } from "@menucito/shared";
+import { SkeletonList } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import {
   canSeeBell,
@@ -22,7 +23,7 @@ export function NotificationBell({ variant }: { variant: "sidebar" | "topbar" })
   const access = useAccess();
   const { data: restaurant } = useMyRestaurant();
   const visible = canSeeBell(access) && planHas(restaurant?.account.plan ?? "", "customers");
-  const { data, isError } = useNotifications(visible);
+  const { data, isError, isLoading } = useNotifications(visible);
   const markRead = useMarkNotificationsRead();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -102,7 +103,9 @@ export function NotificationBell({ variant }: { variant: "sidebar" | "topbar" })
           )}
         >
           <h2 className="m-0 px-3 py-1.5 text-sm font-extrabold">Notificaciones</h2>
-          {notifications.length === 0 ? (
+          {isLoading ? (
+            <SkeletonList label="Cargando las notificaciones" rows={3} className="p-1" />
+          ) : notifications.length === 0 ? (
             <p className="m-0 px-3 py-4 text-sm text-muted">
               {isError ? "No pudimos cargar las notificaciones." : "No hay nada para revisar."}
             </p>

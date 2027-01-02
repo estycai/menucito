@@ -3,6 +3,7 @@ import { HeatmapLayer } from "@deck.gl/aggregation-layers";
 import { GoogleMapsOverlay } from "@deck.gl/google-maps";
 import type { CustomerHeatmapPoint, LatLng } from "@menucito/shared";
 import { Notice } from "@/components/AuthLayout";
+import { SkeletonBlock } from "@/components/ui/skeleton";
 import { useMapsLibraries, type MapsLibraries } from "@/lib/google-maps";
 
 interface HeatmapCanvasProps {
@@ -18,7 +19,7 @@ export default function CustomersHeatmapCanvas(props: HeatmapCanvasProps) {
   const { libs, failed } = useMapsLibraries();
   if (failed) return <Notice tone="error">No pudimos cargar el mapa. Revisá tu conexión y recargá la página.</Notice>;
   if (!libs) {
-    return <div className="h-[420px] animate-pulse rounded-2xl bg-tab lg:h-[600px]" aria-label="Cargando mapa" role="status" />;
+    return <SkeletonBlock label="Cargando mapa" className="h-[420px] lg:h-[600px]" />;
   }
   return <Canvas libs={libs} {...props} />;
 }

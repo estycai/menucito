@@ -28,7 +28,7 @@ describe("addLocaleAction", () => {
 
 describe("extra locale confirmation", () => {
   it("shows the new monthly charge with one more extra locale", () => {
-    expect(extraLocaleConfirmText(0)).toMatch(/^Tu plan pasa a \$\s?14\.980 por mes desde el próximo cobro\.$/);
+    expect(extraLocaleConfirmText(0)).toMatch(/^Tu plan pasa a \$\s?20\.980 por mes desde el próximo cobro\.$/);
   });
 });
 

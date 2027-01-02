@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { formatArs, formatCashDifference, formatLocalDateTime } from "@menucito/shared";
 import { QueryError } from "@/components/QueryError";
 import { Button } from "@/components/ui/button";
+import { SkeletonTable } from "@/components/ui/skeleton";
 import { CASH_UI_MESSAGES, useCashHistory } from "@/lib/cash";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { cn } from "@/lib/utils";
@@ -31,8 +32,8 @@ export function CashHistoryPage() {
 
       {query.isError ? (
         <QueryError message={CASH_UI_MESSAGES.historyFailed} onRetry={() => void query.refetch()} />
-      ) : query.isLoading || !data ? (
-        <div className="rounded-2xl border border-line bg-white p-8 text-center text-muted">Cargando el historial...</div>
+      ) : query.isLoading || query.isPlaceholderData || !data ? (
+        <SkeletonTable label="Cargando el historial" columns={7} />
       ) : data.sessions.length === 0 ? (
         <div className="rounded-2xl border border-line bg-white p-8 text-center text-muted">
           Todavía no cerraste ninguna caja.

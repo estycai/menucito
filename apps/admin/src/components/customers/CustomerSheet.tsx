@@ -27,6 +27,7 @@ import { PaymentStatusBadge } from "@/components/orders/PaymentStatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SkeletonCards, SkeletonList } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import {
   useCreateCustomerTag,
@@ -192,7 +193,7 @@ export function CustomerSheet({ customerId, onClose }: { customerId: string; onC
           </div>
 
           {detail.isLoading ? (
-            <div className="rounded-2xl border border-line bg-white p-8 text-center text-muted">Cargando el cliente…</div>
+            <SkeletonCards label="Cargando el cliente" cards={2} fields={2} />
           ) : detail.isError || !customer ? (
             <Notice tone="error">No pudimos cargar el cliente. Cerrá y probá de nuevo.</Notice>
           ) : editing ? (
@@ -283,7 +284,7 @@ export function CustomerSheet({ customerId, onClose }: { customerId: string; onC
                   total={orders.data?.total ?? customer.orders}
                   page={page}
                   pageSize={orders.data?.pageSize ?? 10}
-                  loading={orders.isLoading}
+                  loading={orders.isLoading || orders.isPlaceholderData}
                   canViewOrders={canViewOrders}
                   onSelect={setOrderId}
                   onPage={setPage}
@@ -481,8 +482,8 @@ function CustomerOrders({
   onSelect: (id: string) => void;
   onPage: (page: number) => void;
 }) {
-  if (loading && !rows) {
-    return <div className="rounded-2xl border border-line bg-white p-8 text-center text-muted">Cargando pedidos…</div>;
+  if (loading) {
+    return <SkeletonList label="Cargando pedidos" />;
   }
   if (!rows || rows.length === 0) {
     return <div className="rounded-2xl border border-line bg-white p-8 text-center text-muted">Todavía no tiene pedidos.</div>;

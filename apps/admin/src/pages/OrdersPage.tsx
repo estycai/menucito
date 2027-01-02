@@ -12,6 +12,7 @@ import { NewOrderDialog } from "@/components/orders/new-order/NewOrderDialog";
 import { OrdersListView } from "@/components/orders/OrdersListView";
 import { OrdersMapView } from "@/components/orders/OrdersMapView";
 import { Button } from "@/components/ui/button";
+import { SkeletonList } from "@/components/ui/skeleton";
 import {
   ACTIVE_ORDERS_FILTERS,
   DELIVERED_TODAY_FILTERS,
@@ -283,7 +284,8 @@ export function OrdersPage() {
             />
           )}
 
-          {showIndividual && (
+          {showIndividual && activeQuery.isLoading && <SkeletonList label="Cargando pedidos" rows={5} />}
+          {showIndividual && !activeQuery.isLoading && (
             <OrdersListView
               orders={filteredActiveOrders ?? []}
               deliveryEnabled={Boolean(restaurant?.delivery)}
@@ -298,6 +300,7 @@ export function OrdersPage() {
               orders={filteredActiveOrders}
               deliveredOrders={filteredDeliveredOrders}
               isLoading={activeQuery.isLoading}
+              deliveredLoading={deliveredQuery.isLoading}
               isError={activeQuery.isError}
               deliveredError={deliveredQuery.isError}
               isRefetching={activeQuery.isRefetching || deliveredQuery.isRefetching}

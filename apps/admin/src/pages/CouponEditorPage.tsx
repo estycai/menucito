@@ -21,6 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { SkeletonCards, SkeletonList } from "@/components/ui/skeleton";
 import {
   findCrossLocaleProductMatches,
   formatCouponDates,
@@ -49,7 +50,7 @@ export function CouponEditorPage() {
   const detailQuery = useCouponDetail(id);
 
   if (optionsQuery.isLoading || (isEdit && detailQuery.isLoading)) {
-    return <div className="py-12 text-center text-sm text-muted">Cargando…</div>;
+    return <SkeletonCards label="Cargando cupón" cards={3} className="mx-auto w-full max-w-[1040px]" />;
   }
   if (optionsQuery.isError || !optionsQuery.data || (isEdit && (detailQuery.isError || !detailQuery.data))) {
     return (
@@ -641,7 +642,9 @@ function CouponEditorForm({
                     </div>
                   )}
                   <div className="flex max-h-64 flex-col gap-3 overflow-y-auto rounded-xl border border-line p-3">
-                    {customersByLocale.length === 0 ? (
+                    {customersQuery.isLoading || customersQuery.isPlaceholderData ? (
+                      <SkeletonList label="Buscando clientes" rows={3} />
+                    ) : customersByLocale.length === 0 ? (
                       <p className="m-0 text-xs text-muted">No encontramos clientes.</p>
                     ) : (
                       customersByLocale.map(([locId, group]) => (

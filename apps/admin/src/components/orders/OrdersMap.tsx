@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { Link } from "react-router";
 import { ORDER_STATUS_LABELS, type LatLng } from "@menucito/shared";
 import { Notice } from "@/components/AuthLayout";
+import { SkeletonBlock } from "@/components/ui/skeleton";
 import { GOOGLE_MAPS_KEY } from "@/lib/config";
 import { useMapsLibraries, type MapsLibraries } from "@/lib/google-maps";
 import { ORDER_STATUS_MARKER_COLORS, type MappedOrder } from "@/lib/orders-map";
@@ -36,7 +37,7 @@ function LoadedMap(props: OrdersMapProps & { store: LatLng }) {
   const { libs, failed } = useMapsLibraries();
   if (failed) return <Notice tone="error">No pudimos cargar el mapa. Revisá tu conexión y recargá la página.</Notice>;
   if (!libs) {
-    return <div className="h-[360px] animate-pulse rounded-xl bg-tab lg:h-[560px]" aria-label="Cargando mapa" role="status" />;
+    return <SkeletonBlock label="Cargando mapa" className="h-[360px] lg:h-[560px]" />;
   }
   return <MapCanvas libs={libs} {...props} />;
 }

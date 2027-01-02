@@ -1,6 +1,7 @@
 import { PLAN_LIMITS, formatArs, planName, type BillingChangeQuote, type PaidPlanId } from "@menucito/shared";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Modal } from "@/components/Modal";
+import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
 import { useChangePlanBilling, useChangeQuote } from "@/lib/billing";
 
 /** "15 de enero", with the year only when it is not this year. */
@@ -37,7 +38,15 @@ export function ChangePlanDialog({ plan, usedLocales, onClose }: ChangePlanDialo
   if (!quote.data) {
     return (
       <Modal title={title} size="sm" onClose={onClose}>
-        <p className="m-0 text-[15px]">{quote.isError ? quote.error.message || "No pudimos calcular el cambio. Probá de nuevo." : "Calculando…"}</p>
+        {quote.isError ? (
+          <p className="m-0 text-[15px]">{quote.error.message || "No pudimos calcular el cambio. Probá de nuevo."}</p>
+        ) : (
+          <SkeletonRegion label="Calculando el cambio" className="flex flex-col gap-3">
+            <Skeleton className="h-6 w-1/2" />
+            <Skeleton />
+            <Skeleton className="w-4/5" />
+          </SkeletonRegion>
+        )}
       </Modal>
     );
   }

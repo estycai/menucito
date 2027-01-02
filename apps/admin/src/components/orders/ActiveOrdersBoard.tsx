@@ -18,6 +18,7 @@ import { QueryError } from "@/components/QueryError";
 import { BoardColumn } from "@/components/orders/BoardColumn";
 import { CourierPickerDialog } from "@/components/orders/CourierPickerDialog";
 import { OrderCardContent } from "@/components/orders/OrderCard";
+import { BoardSkeleton } from "@/components/orders/BoardSkeleton";
 import {
   BOARD_COLUMNS,
   BOARD_KEYBOARD_CODES,
@@ -49,6 +50,8 @@ interface ActiveOrdersBoardProps {
   /** Orders delivered today, for the "Entregados" column; `undefined` until they load. */
   deliveredOrders: OrderSummary[] | undefined;
   isLoading: boolean;
+  /** Only the "Entregados" column is still loading. */
+  deliveredLoading: boolean;
   isError: boolean;
   /** The delivered list failed: the board still works, with a notice. */
   deliveredError: boolean;
@@ -65,6 +68,7 @@ export function ActiveOrdersBoard({
   orders,
   deliveredOrders = [],
   isLoading,
+  deliveredLoading,
   isError,
   deliveredError,
   isRefetching,
@@ -106,7 +110,7 @@ export function ActiveOrdersBoard({
   );
 
   if (isLoading) {
-    return <div className="p-8 text-center text-muted">Cargando pedidos…</div>;
+    return <BoardSkeleton />;
   }
 
   if (!orders) {
@@ -119,7 +123,7 @@ export function ActiveOrdersBoard({
     <QueryError compact message={ORDERS_UI_MESSAGES.listRefreshFailed} onRetry={onRefresh} retrying={isRefetching} />
   );
 
-  if (orders.length === 0 && deliveredOrders.length === 0) {
+  if (orders.length === 0 && deliveredOrders.length === 0 && !deliveredLoading) {
     return (
       <div className="flex flex-col gap-4">
         {staleNotice}
@@ -206,6 +210,7 @@ export function ActiveOrdersBoard({
                 key={column.status}
                 column={column}
                 orders={column.isFinal ? deliveredOrders : orders.filter((o) => o.status === column.status)}
+                loading={Boolean(column.isFinal) && deliveredLoading}
                 canMove={canMove || canAssign}
                 dragState={!activeOrder ? "idle" : validTargets.includes(column.status) ? "valid" : "invalid"}
                 savingIds={savingIds}

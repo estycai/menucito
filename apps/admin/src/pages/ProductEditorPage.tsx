@@ -22,6 +22,7 @@ import { ProductPhotoUploader } from "@/components/ProductPhotoUploader";
 import { ProductProSections } from "@/components/ProductProSections";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { SkeletonCards } from "@/components/ui/skeleton";
 import { useAddonGroups } from "@/lib/addon-groups";
 import {
   useCatalog,
@@ -97,7 +98,7 @@ export function ProductEditorPage() {
   if (!catalog.data || (id && !product.data)) {
     return (
       <EditorShell title={id ? "Editar producto" : "Nuevo producto"}>
-        <p className="m-0 text-muted">Cargando...</p>
+        <SkeletonCards label="Cargando el producto" cards={2} fields={3} />
       </EditorShell>
     );
   }
@@ -359,6 +360,7 @@ function ProductForm({
               setVariantErrors({});
             }}
             addonGroups={addonGroupsQuery.data ?? []}
+            addonGroupsLoading={addonGroupsQuery.isLoading}
             selectedAddonGroupIds={addonGroupIds}
             onAddonGroupIdsChange={setAddonGroupIds}
           />

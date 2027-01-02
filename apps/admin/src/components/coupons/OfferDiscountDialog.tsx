@@ -15,6 +15,7 @@ import { QueryError } from "@/components/QueryError";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SkeletonList } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { useBackdropClose } from "@/lib/backdrop-close";
 import {
@@ -233,10 +234,8 @@ export function OfferDiscountDialog({ customers, onClose, onOffered }: OfferDisc
               }}
             />
 
-            {couponsQuery.isLoading ? (
-              <div className="rounded-2xl border border-line bg-white p-6 text-center text-sm text-muted">
-                Cargando cupones…
-              </div>
+            {couponsQuery.isLoading || couponsQuery.isPlaceholderData ? (
+              <SkeletonList label="Cargando cupones" />
             ) : couponsQuery.isError ? (
               <QueryError message="No pudimos cargar los cupones." onRetry={() => void couponsQuery.refetch()} />
             ) : coupons.length === 0 ? (

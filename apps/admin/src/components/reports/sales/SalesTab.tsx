@@ -12,6 +12,7 @@ import {
 import { ReportBlock } from "@/components/reports/ReportBlock";
 import { ReportEmpty, ReportNoBlocks } from "@/components/reports/ReportEmpty";
 import { ReportTable, type ReportColumn } from "@/components/reports/ReportTable";
+import { SkeletonBlock } from "@/components/ui/skeleton";
 import { canExport, canSeeAmounts } from "@/lib/report-access";
 import { normalizeSearch } from "@/lib/report-search";
 import { cn } from "@/lib/utils";
@@ -101,7 +102,7 @@ function TopBlock({ top, amounts }: { top: SalesTopBlock; amounts: boolean }) {
       {data.length === 0 ? (
         <p className="m-0 text-sm text-muted">No hay productos vendidos en el período.</p>
       ) : (
-        <Suspense fallback={<div className="h-[260px] animate-pulse rounded-xl bg-bg" aria-hidden="true" />}>
+        <Suspense fallback={<SkeletonBlock label="Cargando el gráfico" className="h-[260px]" />}>
           <TopChart data={data} money={effective === "revenue"} />
         </Suspense>
       )}

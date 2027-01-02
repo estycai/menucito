@@ -10,6 +10,7 @@ import {
   type PlanId,
 } from "@menucito/shared";
 import { Button } from "@/components/ui/button";
+import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
 import { planFeatures, planName, planTagline } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 
@@ -24,12 +25,14 @@ interface PlanCardProps {
   onSubscribe?: (plan: PlanId, cycle: BillingCycle) => void;
   /** Label of the disabled button when `onSubscribe` is missing (default: payment coming soon). */
   unavailableLabel?: string;
+  /** The subscription is still loading, so what the button does is not known yet. */
+  loading?: boolean;
   /** Extra content under the feature list, e.g. the test-only switch. */
   children?: ReactNode;
 }
 
 /** One plan of the "Plan y pagos" screen: name, price for the chosen cycle, what it includes and its action. */
-export function PlanCard({ plan, cycle, isCurrent, onSubscribe, unavailableLabel, children }: PlanCardProps) {
+export function PlanCard({ plan, cycle, isCurrent, onSubscribe, unavailableLabel, loading = false, children }: PlanCardProps) {
   const isPaid = planChargeCents(plan, "monthly") > 0;
   const annual = isPaid && cycle === "annual";
   const monthlyEquivalent = formatArs(planMonthlyEquivalentCents(plan, cycle));
@@ -88,6 +91,10 @@ export function PlanCard({ plan, cycle, isCurrent, onSubscribe, unavailableLabel
         <Button variant="outline" disabled>
           Tu plan actual
         </Button>
+      ) : isPaid && loading ? (
+        <SkeletonRegion label="Cargando tu suscripción">
+          <Skeleton className="h-11" />
+        </SkeletonRegion>
       ) : (
         isPaid && (
           <Button disabled={!onSubscribe} onClick={() => onSubscribe?.(plan, cycle)}>

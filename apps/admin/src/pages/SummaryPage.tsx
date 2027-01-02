@@ -3,6 +3,7 @@ import { formatCustomerPhone } from "@menucito/shared";
 import { Link } from "react-router";
 import { Notice } from "@/components/AuthLayout";
 import { MenuQr } from "@/components/MenuQr";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { useCashCurrent } from "@/lib/cash";
 import { useCatalog } from "@/lib/catalog";
@@ -39,18 +40,19 @@ export function SummaryPage() {
   const canSeeQr = can("qr.view");
   const totals = useLifetimeTotals(can("summary.view"));
   const canCloseCash = can("cash.close");
-  const { data: catalog } = useCatalog(canSeeMenu);
+  const { data: catalog, isLoading: catalogLoading } = useCatalog(canSeeMenu);
   const cash = useCashCurrent(canSeeCash);
   if (!restaurant) return null;
 
   const menuHref = publicMenuHref(PUBLIC_BASE, restaurant.slug);
   const firstName =session?.user.name?.trim().split(/\s+/)[0];
-  // While the catalog loads, or if it fails, the tiles show "—" instead of an invented number.
+  // A skeleton while it loads and "—" if it fails, never an invented number.
+  const missing = (loading: boolean) => (loading ? <Skeleton className="my-1.5 h-7 w-20" /> : "—");
   const usage = catalog?.usage;
-  const products = usage ? (usage.maxProducts === null ? `${usage.products}` : `${usage.products} de ${usage.maxProducts}`) : "—";
-  const categories = catalog ? `${catalog.categories.length}` : "—";
-  const orderCount = totals.data ? `${totals.data.orders}` : "—";
-  const customerCount = totals.data ? `${totals.data.customers}` : "—";
+  const products = usage ? (usage.maxProducts === null ? `${usage.products}` : `${usage.products} de ${usage.maxProducts}`) : missing(catalogLoading);
+  const categories = catalog ? `${catalog.categories.length}` : missing(catalogLoading);
+  const orderCount = totals.data ? `${totals.data.orders}` : missing(totals.isLoading);
+  const customerCount = totals.data ? `${totals.data.customers}` : missing(totals.isLoading);
 
   return (
     <div className="mx-auto flex w-full max-w-[720px] flex-col gap-5">

@@ -7,6 +7,7 @@ import { QueryError } from "@/components/QueryError";
 import { NewOrderCartStep } from "@/components/orders/new-order/NewOrderCartStep";
 import { NewOrderDetailsStep } from "@/components/orders/new-order/NewOrderDetailsStep";
 import { Button } from "@/components/ui/button";
+import { SkeletonCards } from "@/components/ui/skeleton";
 import { useBackdropClose } from "@/lib/backdrop-close";
 import {
   buildManualOrderBody,
@@ -182,7 +183,7 @@ export function NewOrderDialog({ slug, onClose }: { slug: string | null; onClose
           </div>
 
           {menu.isLoading ? (
-            <div className="py-16 text-center text-muted">Cargando catálogo…</div>
+            <SkeletonCards label="Cargando catálogo" cards={2} fields={2} />
           ) : menu.isError || !menu.data ? (
             <QueryError
               message="No pudimos cargar el catálogo. Probá de nuevo."

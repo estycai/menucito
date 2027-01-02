@@ -10,6 +10,7 @@ import {
 import { QueryError } from "@/components/QueryError";
 import { OrderCard } from "@/components/orders/OrderCard";
 import { OrdersMap } from "@/components/orders/OrdersMap";
+import { SkeletonBlock } from "@/components/ui/skeleton";
 import { BOARD_COLUMNS } from "@/lib/board-dnd";
 import {
   DEFAULT_MAP_FILTERS,
@@ -59,7 +60,7 @@ export function OrdersMapView({
   const locationQuery = useStoreLocation(can("store.view"));
 
   if (isLoading || locationQuery.isLoading) {
-    return <div className="p-8 text-center text-muted">Cargando pedidos…</div>;
+    return <SkeletonBlock label="Cargando pedidos" className="h-[360px] lg:h-[560px]" />;
   }
 
   if (!orders) {

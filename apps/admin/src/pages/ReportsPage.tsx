@@ -11,6 +11,7 @@ import { SalesTab } from "@/components/reports/sales/SalesTab";
 import { ReportFilters } from "@/components/reports/ReportFilters";
 import { ReportTabs } from "@/components/reports/ReportTabs";
 import { Button } from "@/components/ui/button";
+import { ReportSkeleton } from "@/components/reports/ReportSkeleton";
 import { useAccess } from "@/lib/access";
 import { ApiError, useMyRestaurant } from "@/lib/restaurant";
 import { filtersFromSearch, searchWithFilters, searchWithTab, tabFromSearch, withDefaultRange } from "@/lib/report-filters";
@@ -116,7 +117,7 @@ export function ReportsPage() {
               <QueryError message="No pudimos cargar los reportes." onRetry={() => void report.refetch()} retrying={report.isRefetching} />
             )
           ) : report.isPending || !report.data ? (
-            <ReportSkeleton />
+            <ReportSkeleton label="Cargando los reportes" />
           ) : active === "stats.tab.billing" && billing.data ? (
             <BillingTab data={billing.data} access={access!} onLast7Days={onLast7Days} canSeeDate={canSeeDate} />
           ) : active === "stats.tab.sales" && sales.data ? (
@@ -137,20 +138,6 @@ export function ReportsPage() {
           ) : null}
         </>
       )}
-    </div>
-  );
-}
-
-function ReportSkeleton() {
-  return (
-    <div className="flex flex-col gap-4" aria-label="Cargando los reportes">
-      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3">
-        {Array.from({ length: 6 }, (_, index) => (
-          <div key={index} className="h-28 animate-pulse rounded-2xl bg-line-soft" />
-        ))}
-      </div>
-      <div className="h-72 animate-pulse rounded-2xl bg-line-soft" />
-      <div className="h-56 animate-pulse rounded-2xl bg-line-soft" />
     </div>
   );
 }

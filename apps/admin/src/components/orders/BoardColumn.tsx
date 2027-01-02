@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
+import { SkeletonRegion } from "@/components/ui/skeleton";
+import { OrderCardSkeletons } from "@/components/orders/BoardSkeleton";
 import type { BoardColumnConfig } from "@/lib/board-dnd";
 import type { OrderSummary } from "@menucito/shared";
 import {
@@ -23,6 +25,7 @@ export function BoardColumn({
   dragState,
   savingIds,
   onSelectOrder,
+  loading = false,
   footer,
 }: {
   column: BoardColumnConfig;
@@ -32,6 +35,7 @@ export function BoardColumn({
   dragState: ColumnDragState;
   savingIds: Array<string | undefined>;
   onSelectOrder: (id: string) => void;
+  loading?: boolean;
   footer?: ReactNode;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: status });
@@ -48,10 +52,14 @@ export function BoardColumn({
     >
       <div className="flex items-center justify-between">
         <h2 className="m-0 text-base font-extrabold">{label}</h2>
-        <span className="rounded-full bg-line px-2.5 py-0.5 text-xs font-bold">{orders.length}</span>
+        <span className="rounded-full bg-line px-2.5 py-0.5 text-xs font-bold">{loading ? "…" : orders.length}</span>
       </div>
 
-      {orders.length === 0 ? (
+      {loading ? (
+        <SkeletonRegion label={`Cargando ${label.toLowerCase()}`} className="flex flex-col gap-3">
+          <OrderCardSkeletons />
+        </SkeletonRegion>
+      ) : orders.length === 0 ? (
         <p className="m-0 rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">
           {emptyMessage}
         </p>

@@ -6,6 +6,7 @@ import { QueryError } from "@/components/QueryError";
 import { SectionCard } from "@/components/SectionCard";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { SkeletonCards } from "@/components/ui/skeleton";
 import {
   checkSettings,
   sectionValues,
@@ -28,7 +29,9 @@ export function StoreSettingsGate({ children }: { children: (settings: StoreSett
   if (!settings) {
     return isError ? (
       <QueryError message={SETTINGS_LOAD_MESSAGES.loadFailed} onRetry={() => void refetch()} retrying={isRefetching} />
-    ) : null;
+    ) : (
+      <SkeletonCards label="Cargando la configuración" cards={2} fields={1} />
+    );
   }
 
   return children(settings);

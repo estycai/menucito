@@ -20,6 +20,7 @@ import {
 } from "@menucito/shared";
 import { Notice } from "@/components/AuthLayout";
 import { QueryError } from "@/components/QueryError";
+import { Skeleton, SkeletonList } from "@/components/ui/skeleton";
 import { cashErrorMessage, useCashCurrent, useSettleOrders, useUnsettleOrder } from "@/lib/cash";
 import { CourierPickerDialog } from "@/components/orders/CourierPickerDialog";
 import { EditOrderItemsDialog } from "@/components/orders/EditOrderItemsDialog";
@@ -143,9 +144,13 @@ export function OrderDetailDialog({ orderId, onClose }: { orderId: string; onClo
         <div className="flex items-start justify-between gap-4 border-b border-line pb-3">
           <div>
             <h2 id={titleId} className="m-0 font-display text-xl font-extrabold">
-              {order ? `Pedido #${order.number}` : loadFailed ? "Pedido" : "Cargando…"}
+              {order ? `Pedido #${order.number}` : "Pedido"}
             </h2>
-            {order && <span className="text-xs text-muted">{formatLocalDateTime(order.createdAt)}</span>}
+            {order ? (
+              <span className="text-xs text-muted">{formatLocalDateTime(order.createdAt)}</span>
+            ) : (
+              !loadFailed && <Skeleton className="mt-1.5 h-3 w-32" />
+            )}
           </div>
           <button
             type="button"
@@ -166,7 +171,7 @@ export function OrderDetailDialog({ orderId, onClose }: { orderId: string; onClo
             retrying={isRefetching}
           />
         ) : isLoading || !order ? (
-          <div className="py-8 text-center text-muted">Cargando detalles del pedido…</div>
+          <SkeletonList label="Cargando detalles del pedido" rows={5} />
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2">

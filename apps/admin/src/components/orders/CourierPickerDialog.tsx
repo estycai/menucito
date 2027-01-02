@@ -6,6 +6,7 @@ import { Modal } from "@/components/Modal";
 import { QueryError } from "@/components/QueryError";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SkeletonList } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { ApiError } from "@/lib/restaurant";
 import { assignFailureMessage, courierName, inProgressText, useCouriers } from "@/lib/couriers";
@@ -82,7 +83,7 @@ export function CourierPickerDialog({
         {errorMsg && <Notice tone="error">{errorMsg}</Notice>}
 
         {couriersQuery.isLoading ? (
-          <div className="py-6 text-center text-muted">Cargando repartidores...</div>
+          <SkeletonList label="Cargando repartidores" rows={3} />
         ) : couriersQuery.isError ? (
           <QueryError
             message={COURIERS_LOAD_FAILED}

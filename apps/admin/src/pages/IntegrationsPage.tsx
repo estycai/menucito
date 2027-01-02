@@ -10,6 +10,7 @@ import { QueryError } from "@/components/QueryError";
 import { SectionCard } from "@/components/SectionCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SkeletonList } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { META_APP_ID, META_ES_CONFIG_ID } from "@/lib/config";
 import { ApiError } from "@/lib/restaurant";
@@ -161,7 +162,7 @@ export function IntegrationsPage() {
           {unavailableByBuild || unavailableByApi ? (
             <Notice tone="warning">{CONNECTION_MESSAGES.unavailable}</Notice>
           ) : integration.isLoading ? (
-            <div className="py-6 text-center text-muted">Cargando WhatsApp…</div>
+            <SkeletonList label="Cargando WhatsApp" rows={2} />
           ) : integration.isError ? (
             <QueryError
               message="No pudimos cargar WhatsApp."

@@ -24,6 +24,8 @@ import { SalesTab } from "@/components/reports/sales/SalesTab";
 import { ReportFilters as ReportFiltersBar } from "@/components/reports/ReportFilters";
 import { ReportTabs } from "@/components/reports/ReportTabs";
 import { Switch } from "@/components/ui/switch";
+import { SkeletonCards } from "@/components/ui/skeleton";
+import { ReportSkeleton } from "@/components/reports/ReportSkeleton";
 import { useMyRestaurant } from "@/lib/restaurant";
 import {
   clipBillingReport,
@@ -202,7 +204,7 @@ export function ReportConfigPage() {
   if (rolesQuery.isPending) {
     return (
       <PageShell>
-        <p className="m-0 text-muted">Cargando roles...</p>
+        <SkeletonCards label="Cargando roles" cards={2} fields={3} />
       </PageShell>
     );
   }
@@ -470,7 +472,7 @@ export function ReportConfigPage() {
         ) : report.isError ? (
           <QueryError message="No pudimos cargar la vista previa." onRetry={() => void report.refetch()} retrying={report.isRefetching} />
         ) : report.isPending || !report.data ? (
-          <div className="h-64 animate-pulse rounded-2xl bg-line-soft" aria-label="Cargando la vista previa" />
+          <ReportSkeleton label="Cargando la vista previa" />
         ) : previewBilling && billingQuery.data ? (
           <BillingTab data={clipBillingReport(billingQuery.data, simulated)} access={simulated} canSeeDate={previewCanSeeDate} onLast7Days={() => setPreviewFilters({ ...previewFilters, ...presetRange("7d", new Date()) })} />
         ) : previewSales && salesQuery.data ? (

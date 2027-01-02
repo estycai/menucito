@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { hasCoordinates, type DeliveryZone, type LatLng, type LatLngTuple } from "@menucito/shared";
 import { ProLock } from "@/components/ProLock";
 import { QueryError } from "@/components/QueryError";
+import { Skeleton, SkeletonCards } from "@/components/ui/skeleton";
 import { planHas, requiredPlanFor } from "@/lib/plans";
 import { ShippingCostCard, StoreSettingsGate } from "@/components/StoreSettingsCards";
 import { ApiError, useMyRestaurant } from "@/lib/restaurant";
@@ -34,7 +35,12 @@ export function DeliveryZonesTab() {
         }}
         retrying={location.isRefetching || zones.isRefetching}
       />
-    ) : null;
+    ) : (
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+        <SkeletonCards label="Cargando las zonas de entrega" cards={2} fields={2} className="min-w-0 lg:flex-1" />
+        <Skeleton className="h-[360px] min-w-0 rounded-2xl lg:h-[560px] lg:flex-1" />
+      </div>
+    );
   }
 
   return <DeliveryZonesEditor location={location.data} savedZones={zones.data.zones} />;

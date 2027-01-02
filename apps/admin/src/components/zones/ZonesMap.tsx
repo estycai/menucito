@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { LatLng, LatLngTuple } from "@menucito/shared";
 import { Notice } from "@/components/AuthLayout";
+import { SkeletonBlock } from "@/components/ui/skeleton";
 import { GOOGLE_MAPS_KEY } from "@/lib/config";
 import { useMapsLibraries, type MapsLibraries } from "@/lib/google-maps";
 import { circlePath, type ZoneDraft } from "@/lib/zone-form";
@@ -35,7 +36,7 @@ function LoadedMap(props: ZonesMapProps) {
   const { libs, failed } = useMapsLibraries();
   if (failed) return <Notice tone="error">No pudimos cargar el mapa. Revisá tu conexión y recargá la página.</Notice>;
   if (!libs) {
-    return <div className="h-[360px] animate-pulse rounded-xl bg-tab lg:h-[560px]" aria-label="Cargando mapa" role="status" />;
+    return <SkeletonBlock label="Cargando mapa" className="h-[360px] lg:h-[560px]" />;
   }
   return <MapCanvas libs={libs} {...props} />;
 }

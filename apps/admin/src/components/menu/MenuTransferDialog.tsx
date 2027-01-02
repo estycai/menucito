@@ -7,6 +7,7 @@ import { RestaurantAvatar } from "@/components/RestaurantAvatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { SkeletonList } from "@/components/ui/skeleton";
 import {
   formatTargetMenuSummary,
   formatTransferFooterSummary,
@@ -232,7 +233,7 @@ export function MenuTransferDialog({ initialMode, activeCategories, onClose }: M
         </div>
 
         {targetsQuery.isPending ? (
-          <p className="m-0 py-4 text-sm text-muted">Cargando tus locales…</p>
+          <SkeletonList label="Cargando tus locales" />
         ) : targetsQuery.isError ? (
           <Notice tone="error">No pudimos cargar los locales disponibles. Cerrá y probá de nuevo.</Notice>
         ) : selectableTargets.length === 0 ? (

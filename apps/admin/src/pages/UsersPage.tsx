@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { Outlet } from "react-router";
 import { PlansLink } from "@/components/PlansLink";
+import { SkeletonTable } from "@/components/ui/skeleton";
 import { MEMBERS_LIMIT_MESSAGE, isMembersLimit } from "@/lib/members";
 import { toast } from "sonner";
 import { MEMBER_PAGE_SIZE, type Member, type Role } from "@menucito/shared";
@@ -143,8 +144,8 @@ export function UsersMembersTab() {
         </Notice>
       )}
 
-      {members.isPending ? (
-        <p className="m-0 text-muted">Cargando usuarios...</p>
+      {members.isPending || members.isPlaceholderData ? (
+        <SkeletonTable label="Cargando usuarios" columns={5} />
       ) : members.isError && !list ? (
         <QueryError message="No pudimos cargar los usuarios." onRetry={() => void members.refetch()} retrying={members.isRefetching} />
       ) : list ? (
@@ -290,7 +291,7 @@ export function UsersRolesTab() {
       {actionError && <Notice tone="error">{actionError}</Notice>}
 
       {roles.isPending ? (
-        <p className="m-0 text-muted">Cargando roles...</p>
+        <SkeletonTable label="Cargando roles" columns={4} rows={4} />
       ) : roles.isError && !roles.data ? (
         <QueryError message="No pudimos cargar los roles." onRetry={() => void roles.refetch()} retrying={roles.isRefetching} />
       ) : roles.data ? (

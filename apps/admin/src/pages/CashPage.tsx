@@ -21,6 +21,7 @@ import { NewMovementDialog } from "@/components/cash/NewMovementDialog";
 import { SettleDialog } from "@/components/cash/SettleDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SkeletonCards } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import {
   CASH_UI_MESSAGES,
@@ -73,7 +74,7 @@ export function CashPage() {
       {query.isError ? (
         <QueryError message={CASH_UI_MESSAGES.loadFailed} onRetry={() => void query.refetch()} />
       ) : query.isLoading || !current ? (
-        <div className="rounded-2xl border border-line bg-white p-8 text-center text-muted">Cargando la caja...</div>
+        <SkeletonCards label="Cargando la caja" cards={2} fields={3} />
       ) : !current.session ? (
         <ClosedCash current={current} canOpen={can("cash.open")} canHistory={can("cash.history")} />
       ) : (

@@ -163,7 +163,7 @@ export function PlanPage() {
             else onSubscribe = (paid) => setChangingTo(paid as PaidPlanId);
           }
           return (
-            <PlanCard key={plan} plan={plan} cycle={cycle} isCurrent={isCurrent} onSubscribe={onSubscribe} unavailableLabel={label}>
+            <PlanCard key={plan} plan={plan} cycle={cycle} isCurrent={isCurrent} onSubscribe={onSubscribe} unavailableLabel={label} loading={billing.isLoading}>
               {PLAN_SWITCH_ENABLED && !isCurrent && (
                 <SwitchPlan
                   plan={plan}

@@ -13,6 +13,7 @@ import { Notice } from "@/components/AuthLayout";
 import { QueryError } from "@/components/QueryError";
 import { SectionCard } from "@/components/SectionCard";
 import { Button } from "@/components/ui/button";
+import { SkeletonList } from "@/components/ui/skeleton";
 import { useStoreHours, useSaveStoreHours } from "@/lib/hours";
 import {
   addSlot,
@@ -64,7 +65,9 @@ export function HoursTab() {
         }}
         retrying={hours.isRefetching || settings.isRefetching}
       />
-    ) : null;
+    ) : (
+      <SkeletonList label="Cargando los horarios" rows={7} className="max-w-[860px]" />
+    );
   }
 
   return (

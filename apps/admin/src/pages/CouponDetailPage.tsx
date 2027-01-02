@@ -18,6 +18,7 @@ import { SendCouponDialog } from "@/components/coupons/SendCouponDialog";
 import { QueryError } from "@/components/QueryError";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SkeletonCards, SkeletonList } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatCouponDates, useCouponDetail, useCouponOrders, useDeleteCoupon, useUpdateCoupon } from "@/lib/coupons";
 import { ApiError, useMyRestaurant } from "@/lib/restaurant";
@@ -104,7 +105,7 @@ export function CouponDetailPage() {
   }
 
   if (detailQuery.isLoading) {
-    return <div className="py-12 text-center text-sm text-muted">Cargando cupón…</div>;
+    return <SkeletonCards label="Cargando cupón" cards={3} className="mx-auto w-full max-w-[1040px]" />;
   }
   if (detailQuery.isError || !coupon) {
     return (
@@ -340,8 +341,8 @@ export function CouponDetailPage() {
       {/* Orders */}
       <section className="flex flex-col gap-3 rounded-2xl border border-line bg-white p-5">
         <h2 className="m-0 font-display text-base font-extrabold">Pedidos</h2>
-        {ordersQuery.isLoading ? (
-          <p className="m-0 text-sm text-muted">Cargando pedidos…</p>
+        {ordersQuery.isLoading || ordersQuery.isPlaceholderData ? (
+          <SkeletonList label="Cargando pedidos" />
         ) : !ordersData || ordersData.items.length === 0 ? (
           <p className="m-0 text-sm text-muted">Todavía ningún pedido usó este cupón.</p>
         ) : (

@@ -8,6 +8,7 @@ import {
 import { ExportButton } from "@/components/reports/ExportButton";
 import { ReportEmpty, ReportNoBlocks } from "@/components/reports/ReportEmpty";
 import { KpiCard } from "@/components/reports/KpiCard";
+import { SkeletonBlock } from "@/components/ui/skeleton";
 import { canExport, canSeeAmounts } from "@/lib/report-access";
 import {
   buildTrendSeries,
@@ -264,7 +265,7 @@ function TrendBlock({ data, amounts }: { data: EvolutionReport; amounts: boolean
         )}
       </div>
 
-      <Suspense fallback={<div className="h-[280px] animate-pulse rounded-xl bg-bg" aria-hidden="true" />}>
+      <Suspense fallback={<SkeletonBlock label="Cargando el gráfico" className="h-[280px]" />}>
         <TrendChart
           labels={series.labels}
           current={series.current}
@@ -394,7 +395,7 @@ function PaymentMethodsBlock({ data, amounts, exportable }: { data: EvolutionRep
     >
       <div className={cn("grid gap-4", amounts ? "md:grid-cols-[220px_1fr]" : "")}>
         {amounts && (
-          <Suspense fallback={<div className="h-[220px] animate-pulse rounded-xl bg-bg" aria-hidden="true" />}>
+          <Suspense fallback={<SkeletonBlock label="Cargando el gráfico" className="h-[220px]" />}>
             <DonutChart data={donut} money />
           </Suspense>
         )}

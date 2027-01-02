@@ -8,6 +8,7 @@ import {
 } from "@menucito/shared";
 import { QueryError } from "@/components/QueryError";
 import { Button } from "@/components/ui/button";
+import { SkeletonCards } from "@/components/ui/skeleton";
 import { CASH_UI_MESSAGES, useCashSession } from "@/lib/cash";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { useMyRestaurant } from "@/lib/restaurant";
@@ -31,7 +32,7 @@ export function CashPrintPage() {
     );
   }
   if (query.isLoading || !detail) {
-    return <div className="p-8 text-center text-muted">Cargando el arqueo...</div>;
+    return <SkeletonCards label="Cargando el arqueo" cards={2} fields={4} className="mx-auto max-w-[794px] p-8" />;
   }
 
   const session = detail.session;

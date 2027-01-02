@@ -4,6 +4,7 @@ import { hasCoordinates } from "@menucito/shared";
 import { Notice } from "@/components/AuthLayout";
 import { QueryError } from "@/components/QueryError";
 import { Button } from "@/components/ui/button";
+import { SkeletonBlock } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { useCatalog } from "@/lib/catalog";
 import { GOOGLE_MAPS_KEY } from "@/lib/config";
@@ -99,11 +100,11 @@ export function CustomersMapPage() {
       ) : heatmap.isError ? (
         <QueryError message="No pudimos cargar el mapa de clientes." onRetry={() => void heatmap.refetch()} />
       ) : heatmap.isLoading || !data ? (
-        <div className="h-[420px] animate-pulse rounded-2xl bg-tab lg:h-[600px]" aria-label="Cargando mapa" role="status" />
+        <SkeletonBlock label="Cargando mapa" className="h-[420px] lg:h-[600px]" />
       ) : (
         <>
           <Suspense
-            fallback={<div className="h-[420px] animate-pulse rounded-2xl bg-tab lg:h-[600px]" aria-label="Cargando mapa" role="status" />}
+            fallback={<SkeletonBlock label="Cargando mapa" className="h-[420px] lg:h-[600px]" />}
           >
             <CustomersHeatmapCanvas store={store} points={points} />
           </Suspense>

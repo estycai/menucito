@@ -14,6 +14,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Notice } from "@/components/AuthLayout";
 import { QueryError } from "@/components/QueryError";
 import { Button } from "@/components/ui/button";
+import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
 import { useBackdropClose } from "@/lib/backdrop-close";
 import { useOrderMessages, useSaveOrderMessages } from "@/lib/order-messages";
 import { ApiError } from "@/lib/restaurant";
@@ -204,11 +205,11 @@ export function OrderSettingsSheet({ onClose }: { onClose: () => void }) {
           </div>
 
           {query.isLoading ? (
-            <div className="flex flex-col gap-3" aria-busy="true">
-              {SLOTS.map((slot, index) => (
-                <div key={index} className="h-24 animate-pulse rounded-xl bg-bg" />
+            <SkeletonRegion label="Cargando los mensajes" className="flex flex-col gap-3">
+              {SLOTS.map((_, index) => (
+                <Skeleton key={index} className="h-24 rounded-xl" />
               ))}
-            </div>
+            </SkeletonRegion>
           ) : query.isError ? (
             <QueryError
               message="No pudimos cargar los mensajes. Probá de nuevo."

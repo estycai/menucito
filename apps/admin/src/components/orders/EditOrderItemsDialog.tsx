@@ -15,6 +15,7 @@ import { QueryError } from "@/components/QueryError";
 import { ManualProductDialog, type ManualProductSelection } from "@/components/orders/new-order/ManualProductDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SkeletonList } from "@/components/ui/skeleton";
 import { useBackdropClose } from "@/lib/backdrop-close";
 import {
   addEditLine,
@@ -197,7 +198,7 @@ export function EditOrderItemsDialog({ order, onClose }: { order: OrderDetail; o
               {menu.isError ? (
                 <QueryError message="No pudimos cargar el catálogo." onRetry={() => void menu.refetch()} />
               ) : !menu.data ? (
-                <p className="m-0 text-sm text-muted">Cargando catálogo…</p>
+                <SkeletonList label="Cargando catálogo" rows={6} />
               ) : groups.length === 0 ? (
                 <p className="m-0 py-6 text-center text-sm text-muted">No hay productos con ese nombre.</p>
               ) : (

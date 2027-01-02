@@ -11,6 +11,7 @@ import { Notice } from "@/components/AuthLayout";
 import { QueryError } from "@/components/QueryError";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
 import { useBackdropClose } from "@/lib/backdrop-close";
 import { couponMenuLink, useCouponMessage, useMarkCouponOpened } from "@/lib/coupons";
 import { ApiError, useMyRestaurant } from "@/lib/restaurant";
@@ -212,12 +213,18 @@ export function SendCouponDialog({ recipients, onClose }: SendCouponDialogProps)
 
                 <label className="flex flex-col gap-1.5 text-xs font-bold text-muted">
                   Mensaje (los retoques valen solo para este envío)
-                  <textarea
-                    rows={7}
-                    value={currentText}
-                    onChange={(e) => setDrafts((prev) => ({ ...prev, [currentKey]: e.target.value }))}
-                    className="w-full resize-y rounded-xl border border-line bg-bg/40 p-3 text-sm font-normal text-ink outline-none focus:border-primary"
-                  />
+                  {messageQuery.isLoading ? (
+                    <SkeletonRegion label="Cargando tu mensaje">
+                      <Skeleton className="h-40 rounded-xl" />
+                    </SkeletonRegion>
+                  ) : (
+                    <textarea
+                      rows={7}
+                      value={currentText}
+                      onChange={(e) => setDrafts((prev) => ({ ...prev, [currentKey]: e.target.value }))}
+                      className="w-full resize-y rounded-xl border border-line bg-bg/40 p-3 text-sm font-normal text-ink outline-none focus:border-primary"
+                    />
+                  )}
                 </label>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">

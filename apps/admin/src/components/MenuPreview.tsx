@@ -1,5 +1,6 @@
 import { useMemo, type CSSProperties } from "react";
 import { formatArs, themeCssVars, themeFromColors, type Product, type Restaurant } from "@menucito/shared";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { AppearanceDraft } from "@/lib/appearance";
 import { useCatalog } from "@/lib/catalog";
 import { initials } from "@/lib/initials";
@@ -36,7 +37,7 @@ interface MenuPreviewProps {
  * real menu and only reads data already in the query cache: typing never triggers a request.
  */
 export function MenuPreview({ restaurant, draft }: MenuPreviewProps) {
-  const { data: catalog } = useCatalog();
+  const { data: catalog, isLoading } = useCatalog();
   const { background, primary } = draft.colors;
   const style = useMemo(
     () => cssVarsStyle(themeCssVars(themeFromColors({ background, primary }))),
@@ -76,59 +77,70 @@ export function MenuPreview({ restaurant, draft }: MenuPreviewProps) {
         {draft.description && <span className="text-[11px] leading-[1.4] text-muted">{draft.description}</span>}
       </div>
 
-      <div className="pt-3">
-        <div className="flex items-center gap-1.5 px-3.5 pb-1.5">
-          <span className="text-[13px] leading-none text-link">★</span>
-          <span className="truncate font-menu-display text-sm font-extrabold">{featured.name}</span>
+      {isLoading ? (
+        <div className="flex flex-col gap-3 px-3.5 pt-4">
+          <Skeleton className="w-1/3" />
+          <Skeleton className="h-[120px] rounded-[12px]" />
+          <Skeleton className="h-7 w-2/3 rounded-full" />
+          <Skeleton className="h-16 rounded-[12px]" />
         </div>
-        <div className="flex gap-2 overflow-hidden px-3.5">
-          {featured.products.slice(0, 3).map((product) => (
-            <div key={product.id} className="w-[150px] shrink-0 overflow-hidden rounded-[12px] border border-line bg-[var(--color-surface)]">
-              {product.imageUrl ? (
-                <img src={product.imageUrl} alt="" className="block h-[70px] w-full object-cover" />
-              ) : (
-                <div className="h-[70px] bg-[var(--color-cover)]" />
-              )}
-              <div className="flex flex-col px-[9px] pt-1.5 pb-2">
-                <span className="truncate text-[11px] font-bold">{product.name}</span>
-                {product.description && <span className="line-clamp-2 text-[10px] leading-[1.35] text-muted">{product.description}</span>}
-                <span className="text-xs font-bold text-link">{formatArs(product.priceCents)}</span>
-              </div>
+      ) : (
+        <>
+          <div className="pt-3">
+            <div className="flex items-center gap-1.5 px-3.5 pb-1.5">
+              <span className="text-[13px] leading-none text-link">★</span>
+              <span className="truncate font-menu-display text-sm font-extrabold">{featured.name}</span>
             </div>
-          ))}
-        </div>
-      </div>
-
-      <div className="flex gap-1.5 overflow-hidden px-3.5 pt-2.5">
-        {chips.map((name, index) => (
-          <span
-            key={`${index}-${name}`}
-            className={
-              index === 0
-                ? "shrink-0 rounded-full bg-primary px-3 py-[7px] text-[11px] font-bold text-[var(--color-on-primary)]"
-                : "shrink-0 rounded-full border border-line bg-[var(--color-surface)] px-3 py-[7px] text-[11px]"
-            }
-          >
-            {name}
-          </span>
-        ))}
-      </div>
-
-      <div className="flex flex-col gap-1.5 px-3.5 pt-2">
-        <span className="truncate font-menu-display text-sm font-extrabold">{chips[0]}</span>
-        <div className="flex gap-2 rounded-[12px] border border-line bg-[var(--color-surface)] p-2">
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="truncate text-[11px] font-bold">{firstProduct.name}</span>
-            {firstProduct.description && <span className="line-clamp-2 text-[10px] text-muted">{firstProduct.description}</span>}
-            <span className="text-xs font-bold text-link">{formatArs(firstProduct.priceCents)}</span>
+            <div className="flex gap-2 overflow-hidden px-3.5">
+              {featured.products.slice(0, 3).map((product) => (
+                <div key={product.id} className="w-[150px] shrink-0 overflow-hidden rounded-[12px] border border-line bg-[var(--color-surface)]">
+                  {product.imageUrl ? (
+                    <img src={product.imageUrl} alt="" className="block h-[70px] w-full object-cover" />
+                  ) : (
+                    <div className="h-[70px] bg-[var(--color-cover)]" />
+                  )}
+                  <div className="flex flex-col px-[9px] pt-1.5 pb-2">
+                    <span className="truncate text-[11px] font-bold">{product.name}</span>
+                    {product.description && <span className="line-clamp-2 text-[10px] leading-[1.35] text-muted">{product.description}</span>}
+                    <span className="text-xs font-bold text-link">{formatArs(product.priceCents)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
-          {firstProduct.imageUrl ? (
-            <img src={firstProduct.imageUrl} alt="" className="size-11 shrink-0 rounded-[8px] object-cover" />
-          ) : (
-            <div className="size-11 shrink-0 rounded-[8px] bg-[var(--color-cover)]" />
-          )}
-        </div>
-      </div>
+
+          <div className="flex gap-1.5 overflow-hidden px-3.5 pt-2.5">
+            {chips.map((name, index) => (
+              <span
+                key={`${index}-${name}`}
+                className={
+                  index === 0
+                    ? "shrink-0 rounded-full bg-primary px-3 py-[7px] text-[11px] font-bold text-[var(--color-on-primary)]"
+                    : "shrink-0 rounded-full border border-line bg-[var(--color-surface)] px-3 py-[7px] text-[11px]"
+                }
+              >
+                {name}
+              </span>
+            ))}
+          </div>
+
+          <div className="flex flex-col gap-1.5 px-3.5 pt-2">
+            <span className="truncate font-menu-display text-sm font-extrabold">{chips[0]}</span>
+            <div className="flex gap-2 rounded-[12px] border border-line bg-[var(--color-surface)] p-2">
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="truncate text-[11px] font-bold">{firstProduct.name}</span>
+                {firstProduct.description && <span className="line-clamp-2 text-[10px] text-muted">{firstProduct.description}</span>}
+                <span className="text-xs font-bold text-link">{formatArs(firstProduct.priceCents)}</span>
+              </div>
+              {firstProduct.imageUrl ? (
+                <img src={firstProduct.imageUrl} alt="" className="size-11 shrink-0 rounded-[8px] object-cover" />
+              ) : (
+                <div className="size-11 shrink-0 rounded-[8px] bg-[var(--color-cover)]" />
+              )}
+            </div>
+          </div>
+        </>
+      )}
 
       <div className="absolute inset-x-0 bottom-0 border-t border-line bg-bg px-3.5 pt-2 pb-3">
         <div className="flex min-h-[38px] items-center justify-between rounded-[10px] bg-primary px-3 text-xs font-bold text-[var(--color-on-primary)]">

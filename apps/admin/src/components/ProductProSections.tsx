@@ -1,6 +1,7 @@
 import { ADDON_GROUPS_MAX_PER_PRODUCT, formatArs, planLimitsFor, type AddonGroup, type Product } from "@menucito/shared";
 import { ProLock } from "@/components/ProLock";
 import { VariantsEditor } from "@/components/VariantsEditor";
+import { SkeletonList } from "@/components/ui/skeleton";
 import { formatAddonGroupSummary } from "@/lib/addon-groups";
 import type { DraftVariant, VariantFieldErrors } from "@/lib/variant-form";
 
@@ -16,6 +17,7 @@ export function ProductProSections({
   variantErrors,
   onVariantsChange,
   addonGroups,
+  addonGroupsLoading,
   selectedAddonGroupIds,
   onAddonGroupIdsChange,
 }: {
@@ -25,6 +27,7 @@ export function ProductProSections({
   variantErrors: Record<string, VariantFieldErrors>;
   onVariantsChange: (next: DraftVariant[]) => void;
   addonGroups: readonly AddonGroup[];
+  addonGroupsLoading: boolean;
   selectedAddonGroupIds: readonly string[];
   onAddonGroupIdsChange: (next: string[]) => void;
 }) {
@@ -64,7 +67,9 @@ export function ProductProSections({
               Elegí qué grupos de adicionales se muestran en este producto.
             </p>
           </div>
-          {addonGroups.length === 0 ? (
+          {addonGroupsLoading ? (
+            <SkeletonList label="Cargando adicionales" rows={2} />
+          ) : addonGroups.length === 0 ? (
             <p className="m-0 text-sm text-muted">
               Todavía no creaste grupos de adicionales. Crealos desde el botón «Adicionales» en Mi menú.
             </p>

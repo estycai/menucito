@@ -6,6 +6,7 @@ import { Modal } from "@/components/Modal";
 import { RestaurantAvatar } from "@/components/RestaurantAvatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SkeletonList } from "@/components/ui/skeleton";
 import { formatProductTargetNote, useCopyProductTo, useTransferTargets } from "@/lib/catalog";
 import { ApiError } from "@/lib/restaurant";
 import { cn } from "@/lib/utils";
@@ -82,7 +83,7 @@ export function CopyProductDialog({ product, categoryName, onClose }: CopyProduc
         </div>
 
         {targetsQuery.isPending ? (
-          <p className="m-0 py-4 text-sm text-muted">Cargando destinos…</p>
+          <SkeletonList label="Cargando destinos" rows={3} />
         ) : targetsQuery.isError ? (
           <Notice tone="error">No pudimos cargar tus otros locales. Cerrá y probá de nuevo.</Notice>
         ) : selectableTargets.length === 0 ? (

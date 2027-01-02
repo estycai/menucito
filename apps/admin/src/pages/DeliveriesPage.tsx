@@ -4,6 +4,7 @@ import { Notice } from "@/components/AuthLayout";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { QueryError } from "@/components/QueryError";
 import { Button } from "@/components/ui/button";
+import { Skeleton, SkeletonList } from "@/components/ui/skeleton";
 import {
   DELIVERIES_UI_MESSAGES,
   directionsUrl,
@@ -123,9 +124,9 @@ export function DeliveriesPage() {
           <QueryError message={DELIVERIES_UI_MESSAGES.summaryLoadFailed} onRetry={() => void summaryQuery.refetch()} />
         ) : (
           <div className="grid grid-cols-3 gap-2">
-            <SummaryNumber label="Entregados" value={summary ? String(summary.delivered) : "—"} />
-            <SummaryNumber label="Envíos" value={summary ? formatArs(summary.shippingCents) : "—"} />
-            <SummaryNumber label="Propinas" value={summary ? formatArs(summary.tipCents) : "—"} tone="success" />
+            <SummaryNumber label="Entregados" value={summary ? String(summary.delivered) : null} />
+            <SummaryNumber label="Envíos" value={summary ? formatArs(summary.shippingCents) : null} />
+            <SummaryNumber label="Propinas" value={summary ? formatArs(summary.tipCents) : null} tone="success" />
           </div>
         )}
       </section>
@@ -151,7 +152,7 @@ export function DeliveriesPage() {
       {deliveriesQuery.isRefetchError && deliveries.length > 0 && (
         <QueryError message={DELIVERIES_UI_MESSAGES.listRefreshFailed} onRetry={() => void deliveriesQuery.refetch()} compact />
       )}
-      {deliveriesQuery.isLoading && <p className="m-0 text-sm text-muted">Cargando tus repartos...</p>}
+      {deliveriesQuery.isLoading && <SkeletonList label="Cargando tus repartos" rows={3} />}
 
       {routeUrl && (
         <a
@@ -253,11 +254,14 @@ function PresetButton({
   );
 }
 
-function SummaryNumber({ label, value, tone }: { label: string; value: string; tone?: "success" }) {
+/** `value` is `null` while it loads. */
+function SummaryNumber({ label, value, tone }: { label: string; value: string | null; tone?: "success" }) {
   return (
     <span className="flex flex-col gap-0.5">
       <span className="text-xs text-muted">{label}</span>
-      <span className={cn("font-display text-xl font-extrabold", tone === "success" && "text-success")}>{value}</span>
+      <span className={cn("font-display text-xl font-extrabold", tone === "success" && "text-success")}>
+        {value ?? <Skeleton className="my-1 h-5 w-16" />}
+      </span>
     </span>
   );
 }

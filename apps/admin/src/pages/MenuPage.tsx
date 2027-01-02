@@ -18,6 +18,7 @@ import { MenuTransferDialog, type MenuTransferMode } from "@/components/menu/Men
 import { ReorderButtons } from "@/components/ReorderButtons";
 import { Button } from "@/components/ui/button";
 import { ActionsMenu, type ActionsMenuItem } from "@/components/users/ActionsMenu";
+import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
 import {
   useCatalog,
   useCreateCategory,
@@ -139,7 +140,7 @@ export function MenuPage() {
       {atLimit && <Notice tone="error">Llegaste al límite de productos del plan {planName(restaurant.plan)}.</Notice>}
 
       {isPending ? (
-        <p className="m-0 text-muted">Cargando tu menú...</p>
+        <MenuSkeleton />
       ) : isError ? (
         <Notice tone="error">No pudimos cargar tu menú. Recargá la página para intentar de nuevo.</Notice>
       ) : (
@@ -561,5 +562,30 @@ function AvailabilityBadge({ available }: { available: boolean }) {
     >
       {available ? "Disponible" : "Agotado"}
     </span>
+  );
+}
+
+/** Categories on the side and the products of one of them, like the loaded page. */
+function MenuSkeleton() {
+  return (
+    <SkeletonRegion label="Cargando tu menú" className="flex flex-col gap-5 md:flex-row md:items-start">
+      <div className="flex gap-2 overflow-hidden md:w-[260px] md:shrink-0 md:flex-col md:rounded-2xl md:border md:border-line md:bg-white md:p-3">
+        {[0, 1, 2, 3, 4].map((item) => (
+          <Skeleton key={item} className="h-11 w-28 shrink-0 rounded-full md:w-full md:rounded-md" />
+        ))}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-2 rounded-2xl border border-line bg-white p-4 sm:p-6">
+        <Skeleton className="mb-2 h-7 w-1/3" />
+        {[0, 1, 2, 3, 4].map((item) => (
+          <div key={item} className="flex items-center gap-3 rounded-xl border border-line p-3">
+            <Skeleton className="size-14 shrink-0 rounded-xl" />
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              <Skeleton className="w-2/5" />
+              <Skeleton className="h-3 w-3/4" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </SkeletonRegion>
   );
 }

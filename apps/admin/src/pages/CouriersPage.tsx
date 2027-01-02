@@ -12,6 +12,7 @@ import { CourierChangeDialog } from "@/components/cash/CourierChangeDialog";
 import { NewMovementDialog } from "@/components/cash/NewMovementDialog";
 import { Notice } from "@/components/AuthLayout";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton, SkeletonTable } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { useCashCurrent } from "@/lib/cash";
 import {
@@ -53,6 +54,8 @@ export function CouriersPage() {
 
   const summaryQuery = useCourierSummary(range.from, range.to, status);
   const summary = summaryQuery.data;
+  // Another range or status keeps the old numbers in the cache: they are not the answer to what was asked.
+  const loading = summaryQuery.isLoading || summaryQuery.isPlaceholderData;
   const rows = summary ? filterCourierRows(summary.rows, courierId, summary.couriers) : [];
   const totals = courierTotals(rows);
   // Every courier of the local, not only the ones with deliveries in the range: the options of the
@@ -138,16 +141,16 @@ export function CouriersPage() {
       {actionError && <Notice tone="warning">{actionError}</Notice>}
 
       <section className={cn("grid grid-cols-1 gap-4", status === "all" ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3")}>
-        {showDelivered && <TotalCard label="Entregados" value={String(totals.delivered)} loading={summaryQuery.isLoading} />}
-        {showInProgress && <TotalCard label="En camino" value={String(totals.inProgress)} loading={summaryQuery.isLoading} />}
-        <TotalCard label="Envíos" value={formatArs(totals.shippingCents)} loading={summaryQuery.isLoading} />
-        <TotalCard label="Propinas" value={formatArs(totals.tipCents)} tone="success" loading={summaryQuery.isLoading} />
+        {showDelivered && <TotalCard label="Entregados" value={String(totals.delivered)} loading={loading} />}
+        {showInProgress && <TotalCard label="En camino" value={String(totals.inProgress)} loading={loading} />}
+        <TotalCard label="Envíos" value={formatArs(totals.shippingCents)} loading={loading} />
+        <TotalCard label="Propinas" value={formatArs(totals.tipCents)} tone="success" loading={loading} />
       </section>
 
       {summaryQuery.isError ? (
         <QueryError message={COURIERS_UI_MESSAGES.loadFailed} onRetry={() => void summaryQuery.refetch()} />
-      ) : summaryQuery.isLoading ? (
-        <div className="rounded-2xl border border-line bg-white p-8 text-center text-muted">Cargando el resumen...</div>
+      ) : loading ? (
+        <SkeletonTable label="Cargando el resumen" columns={4} rows={4} />
       ) : rows.length === 0 ? (
         <div className="rounded-2xl border border-line bg-white p-8 text-center text-muted">{COURIERS_UI_MESSAGES.empty}</div>
       ) : (
@@ -289,7 +292,7 @@ function TotalCard({
     <div className="flex flex-col gap-1 rounded-2xl border border-line bg-white p-5">
       <span className="text-sm text-muted">{label}</span>
       <span className={cn("font-display text-[32px] font-extrabold", tone === "success" && "text-success")}>
-        {loading ? "—" : value}
+        {loading ? <Skeleton className="my-2 h-8 w-24" /> : value}
       </span>
     </div>
   );

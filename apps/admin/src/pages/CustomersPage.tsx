@@ -23,6 +23,7 @@ import { QueryError } from "@/components/QueryError";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SkeletonTable } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { useCatalog } from "@/lib/catalog";
 import {
@@ -352,8 +353,8 @@ export function CustomersPage() {
         </div>
       ) : query.isError ? (
         <QueryError message="No pudimos cargar los clientes." onRetry={() => void query.refetch()} />
-      ) : query.isLoading || !data ? (
-        <div className="rounded-2xl border border-line bg-white p-8 text-center text-muted">Cargando los clientes…</div>
+      ) : query.isLoading || query.isPlaceholderData || !data ? (
+        <SkeletonTable label="Cargando los clientes" columns={6} rows={8} />
       ) : data.items.length === 0 ? (
         <div className="rounded-2xl border border-line bg-white p-8 text-center text-muted">
           {isInactiveTab

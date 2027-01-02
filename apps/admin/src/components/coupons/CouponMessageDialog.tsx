@@ -12,6 +12,7 @@ import {
 import { Notice } from "@/components/AuthLayout";
 import { QueryError } from "@/components/QueryError";
 import { Button } from "@/components/ui/button";
+import { SkeletonCards } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { useBackdropClose } from "@/lib/backdrop-close";
 import { couponMenuLink, useCouponMessage, useUpdateCouponMessage } from "@/lib/coupons";
@@ -107,9 +108,7 @@ export function CouponMessageDialog({ onClose }: { onClose: () => void }) {
         {error && <Notice tone="error">{error}</Notice>}
 
         {query.isLoading ? (
-          <div className="rounded-2xl border border-line bg-white p-6 text-center text-sm text-muted">
-            Cargando mensaje…
-          </div>
+          <SkeletonCards label="Cargando mensaje" cards={1} fields={3} />
         ) : query.isError ? (
           <QueryError message="No pudimos cargar el mensaje." onRetry={() => void query.refetch()} />
         ) : (

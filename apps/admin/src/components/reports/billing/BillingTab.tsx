@@ -14,6 +14,7 @@ import {
 import { InfoHint } from "@/components/reports/InfoHint";
 import { ReportEmpty, ReportNoBlocks } from "@/components/reports/ReportEmpty";
 import { ReportTable, type ReportColumn } from "@/components/reports/ReportTable";
+import { SkeletonBlock } from "@/components/ui/skeleton";
 import { canExport, canSeeAmounts } from "@/lib/report-access";
 import { formatCount, formatMoney, formatPercent } from "@/lib/reports";
 
@@ -91,7 +92,7 @@ function SummarySection({ title, value, hint, children }: { title: string; value
 }
 
 function DonutFallback() {
-  return <div className="h-[220px] animate-pulse rounded-xl bg-bg" aria-hidden="true" />;
+  return <SkeletonBlock label="Cargando el gráfico" className="h-[220px]" />;
 }
 
 function TotalSummary({ block, amounts }: { block: BillingTotalBlock; amounts: boolean }) {

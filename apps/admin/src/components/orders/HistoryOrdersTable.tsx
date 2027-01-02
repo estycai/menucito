@@ -11,6 +11,7 @@ import { OrderStatusBadge } from "@/components/orders/OrderStatusBadge";
 import { PaymentStatusBadge } from "@/components/orders/PaymentStatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SkeletonTable } from "@/components/ui/skeleton";
 import { ORDERS_UI_MESSAGES } from "@/lib/orders-messages";
 
 interface HistoryOrdersTableProps {
@@ -41,7 +42,7 @@ export function HistoryOrdersTable({
   onSelectOrder,
 }: HistoryOrdersTableProps) {
   if (isLoading) {
-    return <div className="p-8 text-center text-muted">Cargando pedidos…</div>;
+    return <SkeletonTable label="Cargando pedidos" columns={8} rows={8} />;
   }
 
   if (!orders) {

@@ -6,6 +6,7 @@ import { ProLock } from "@/components/ProLock";
 import { AddonGroupEditorDialog } from "@/components/menu/AddonGroupEditorDialog";
 import { OrderAddonGroupsDialog } from "@/components/menu/OrderAddonGroupsDialog";
 import { Button } from "@/components/ui/button";
+import { SkeletonList } from "@/components/ui/skeleton";
 import {
   formatAddonGroupSummary,
   useAddonGroups,
@@ -93,7 +94,7 @@ export function AddonGroupsDialog({ plan, canEdit, categories, onClose }: AddonG
           {error && <Notice tone="error">{error}</Notice>}
 
           {groupsQuery.isPending ? (
-            <p className="m-0 text-sm text-muted">Cargando grupos…</p>
+            <SkeletonList label="Cargando grupos" />
           ) : groupsQuery.isError ? (
             <Notice tone="error">No pudimos cargar los grupos de adicionales.</Notice>
           ) : groups.length === 0 ? (

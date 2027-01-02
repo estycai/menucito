@@ -11,6 +11,7 @@ import { QueryError } from "@/components/QueryError";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SkeletonTable } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatDateKey, useCoupons } from "@/lib/coupons";
 import { useMyRestaurant } from "@/lib/restaurant";
@@ -150,8 +151,8 @@ export function CouponsPage() {
           onRetry={() => void query.refetch()}
           retrying={query.isRefetching}
         />
-      ) : query.isLoading ? (
-        <div className="py-12 text-center text-sm text-muted">Cargando cupones…</div>
+      ) : query.isLoading || query.isPlaceholderData ? (
+        <SkeletonTable label="Cargando cupones" columns={multiLocale ? 6 : 5} />
       ) : !data || data.items.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-line-strong bg-white p-10 text-center">
           <p className="m-0 text-base font-bold text-ink">

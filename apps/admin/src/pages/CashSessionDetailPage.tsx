@@ -8,6 +8,7 @@ import {
 import { QueryError } from "@/components/QueryError";
 import { MovementList } from "@/components/cash/MovementList";
 import { Button } from "@/components/ui/button";
+import { SkeletonCards } from "@/components/ui/skeleton";
 import { CASH_UI_MESSAGES, useCashSession } from "@/lib/cash";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { cn } from "@/lib/utils";
@@ -41,7 +42,7 @@ export function CashSessionDetailPage() {
       {query.isError ? (
         <QueryError message={CASH_UI_MESSAGES.detailFailed} onRetry={() => void query.refetch()} />
       ) : query.isLoading || !detail ? (
-        <div className="rounded-2xl border border-line bg-white p-8 text-center text-muted">Cargando el arqueo...</div>
+        <SkeletonCards label="Cargando el arqueo" cards={3} fields={2} />
       ) : (
         <>
           <section className="grid grid-cols-1 gap-4 rounded-2xl border border-line bg-white p-5 sm:grid-cols-2">
