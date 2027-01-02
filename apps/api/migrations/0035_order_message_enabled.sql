@@ -1,0 +1,1 @@
+ALTER TABLE `order_message_templates` ADD `enabled` integer DEFAULT true NOT NULL;

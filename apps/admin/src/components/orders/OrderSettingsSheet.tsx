@@ -77,13 +77,17 @@ const SLOTS: readonly Slot[] = [
 
 function defaultsFrom(data: OrderMessageTemplateList | undefined): OrderMessageTemplatesInput {
   return {
-    templates: SLOTS.map((slot) => ({
-      fulfillment: slot.fulfillment,
-      targetStatus: slot.targetStatus,
-      body: data?.templates.find(
+    templates: SLOTS.map((slot) => {
+      const stored = data?.templates.find(
         (template) => template.fulfillment === slot.fulfillment && template.targetStatus === slot.targetStatus,
-      )?.body ?? "",
-    })),
+      );
+      return {
+        fulfillment: slot.fulfillment,
+        targetStatus: slot.targetStatus,
+        body: stored?.body ?? "",
+        enabled: stored?.enabled ?? true,
+      };
+    }),
   };
 }
 
@@ -146,6 +150,7 @@ export function OrderSettingsSheet({ onClose }: { onClose: () => void }) {
 
   function insertVariable(token: string) {
     const index = lastFocused.current;
+    if (getValues(`templates.${index}.enabled`) === false) return;
     const name = `templates.${index}.body` as const;
     const textarea = textareas.current[index];
     const value = getValues(name) ?? "";
@@ -226,20 +231,35 @@ export function OrderSettingsSheet({ onClose }: { onClose: () => void }) {
                     </h3>
                     <p className="m-0 mt-1 text-xs text-muted">
                       {fulfillment === "delivery"
-                        ? "No hace falta escribirlos: si dejás uno vacío, se envía el texto en gris."
-                        : "Si lo dejás vacío, se envía el texto en gris (el de Delivery, si lo escribiste)."}
+                        ? "No hace falta escribirlos: si dejás uno vacío, se envía el texto en gris. Destildá «Enviar» en los cambios que no querés avisar."
+                        : "Si lo dejás vacío, se envía el texto en gris (el de Delivery, si lo escribiste). Destildá «Enviar» en los cambios que no querés avisar."}
                     </p>
                   </div>
 
                   {SLOTS.map((slot, index) => {
                     if (slot.fulfillment !== fulfillment) return null;
                     const bodyError = errors.templates?.[index]?.body?.message;
+                    const enabled = templates[index]?.enabled !== false;
                     const field = register(`templates.${index}.body`);
                     return (
-                      <label key={index} className="flex flex-col gap-1.5">
-                        <span className="text-[13px] font-bold text-ink">{slot.label}</span>
+                      <div key={index} className="flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between gap-3">
+                          <label htmlFor={`order-message-${index}`} className="text-[13px] font-bold text-ink">
+                            {slot.label}
+                          </label>
+                          <label className="flex min-h-9 shrink-0 cursor-pointer items-center gap-2 text-xs text-muted">
+                            <input
+                              type="checkbox"
+                              className="m-0 size-4 cursor-pointer accent-primary"
+                              aria-label={`Enviar mensaje: ${slot.label}`}
+                              {...register(`templates.${index}.enabled`)}
+                            />
+                            Enviar
+                          </label>
+                        </div>
                         <textarea
                           {...field}
+                          id={`order-message-${index}`}
                           ref={(element) => {
                             field.ref(element);
                             textareas.current[index] = element;
@@ -247,13 +267,15 @@ export function OrderSettingsSheet({ onClose }: { onClose: () => void }) {
                           onFocus={() => {
                             lastFocused.current = index;
                           }}
+                          // Only the DOM attribute: `register({ disabled })` would drop the saved text.
+                          disabled={!enabled}
                           maxLength={ORDER_MESSAGE_BODY_MAX_LENGTH}
                           rows={3}
-                          placeholder={fallbackFor(slot)}
+                          placeholder={enabled ? fallbackFor(slot) : "No se envía mensaje en este cambio."}
                           aria-invalid={bodyError ? true : undefined}
                           aria-describedby={bodyError ? `order-message-${index}-error` : undefined}
                           className={cn(
-                            "box-border w-full resize-y rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink outline-none focus:border-primary focus:ring-2 focus:ring-primary/20",
+                            "box-border w-full resize-y rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:cursor-not-allowed disabled:resize-none disabled:bg-tab disabled:text-muted",
                             bodyError && "border-danger",
                           )}
                         />
@@ -262,7 +284,7 @@ export function OrderSettingsSheet({ onClose }: { onClose: () => void }) {
                             {bodyError}
                           </p>
                         )}
-                      </label>
+                      </div>
                     );
                   })}
 

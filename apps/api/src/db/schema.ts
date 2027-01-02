@@ -676,6 +676,8 @@ export const orderMessageTemplates = sqliteTable(
     fulfillment: text("fulfillment").notNull(),
     targetStatus: text("target_status").notNull(),
     body: text("body").notNull(),
+    /** Off: the change of status sends nothing and offers no "Avisar". */
+    enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.restaurantId, t.fulfillment, t.targetStatus] })],

@@ -36,6 +36,8 @@ export interface OrderMessageTemplate {
   fulfillment: OrderMessageFulfillment;
   targetStatus: OrderMessageTargetStatus;
   body: string;
+  /** `false`: reaching this status sends nothing for this fulfillment. Missing means `true`. */
+  enabled?: boolean;
 }
 
 export interface OrderMessageTemplateList {
@@ -46,8 +48,9 @@ export const orderMessageTemplateSchema = z
   .object({
     fulfillment: z.enum(ORDER_MESSAGE_FULFILLMENTS, ORDER_MESSAGE_MESSAGES.fulfillmentInvalid),
     targetStatus: z.enum(ORDER_MESSAGE_TARGET_STATUSES, ORDER_MESSAGE_MESSAGES.targetStatusInvalid),
-    // Empty is allowed: the service drops those rows instead of storing them.
+    // Empty is allowed: the service only stores those rows when the message is turned off.
     body: z.string().trim().max(ORDER_MESSAGE_BODY_MAX_LENGTH, ORDER_MESSAGE_MESSAGES.bodyTooLong),
+    enabled: z.boolean().optional(),
   })
   .superRefine((template, ctx) => {
     if (template.fulfillment === "takeaway" && template.targetStatus === "sent") {
@@ -95,7 +98,8 @@ export const DEFAULT_ORDER_MESSAGES: Record<
 
 /**
  * The message to send for `targetStatus`: the one written for the fulfillment, then (for takeaway) the
- * one written for delivery, then the default. `null` only when the status has no notice at all.
+ * one written for delivery, then the default. `null` when the status has no notice or the store turned it
+ * off; each fulfillment has its own switch, so turning delivery off does not silence takeaway.
  */
 export function resolveOrderMessage(
   templates: readonly OrderMessageTemplate[],
@@ -103,6 +107,11 @@ export function resolveOrderMessage(
   targetStatus: OrderMessageTargetStatus,
 ): string | null {
   if (fulfillment === "takeaway" && targetStatus === "sent") return null;
+  const turnedOff = templates.some(
+    (template) =>
+      template.fulfillment === fulfillment && template.targetStatus === targetStatus && template.enabled === false,
+  );
+  if (turnedOff) return null;
 
   const find = (wanted: OrderMessageFulfillment) =>
     templates.find(

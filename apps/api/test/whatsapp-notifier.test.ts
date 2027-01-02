@@ -165,6 +165,22 @@ describe("whatsapp notifier: decision table", () => {
     expect(row?.body).toMatch(new RegExp(`^Hola Juan Pérez, tu pedido #${order.number} de .+ ya está listo para retirar\\.$`));
   });
 
+  it("leaves no notice for a status turned off, and keeps the others", async () => {
+    const { owner, product, fake } = await setup();
+    await connect(owner);
+    const saved = await owner.client.put("/api/order-messages", {
+      templates: [{ fulfillment: "takeaway", targetStatus: "preparing", body: "", enabled: false }],
+    });
+    expect(saved.status).toBe(200);
+    const order = await createOrder(owner, product.id);
+    await openWindow(owner.restaurantId);
+    expect((await owner.client.patch(`/api/orders/${order.id}/status`, { status: "preparing" })).status).toBe(200);
+    expect(await notificationRow(owner.restaurantId, order.id)).toBeNull();
+    expect(fake.sent).toHaveLength(0);
+    expect((await owner.client.patch(`/api/orders/${order.id}/status`, { status: "ready" })).status).toBe(200);
+    expect(await notificationRow(owner.restaurantId, order.id, "ready")).toMatchObject({ status: "sent" });
+  });
+
   it("never sends by itself without permission, but leaves it for a person", async () => {
     const { owner, product, fake } = await setup();
     await connect(owner);

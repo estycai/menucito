@@ -12,12 +12,12 @@ export function createOrderMessagesService(
 
     /**
      * Replaces the whole set. Blank bodies are dropped instead of stored (an empty field falls
-     * back to the default message, or to the delivery one for takeaway).
+     * back to the default message, or to the delivery one for takeaway), unless the message is turned off.
      */
     async replace(restaurantId: string, input: OrderMessageTemplatesInput): Promise<{ templates: OrderMessageTemplate[] }> {
       const templates = input.templates
         .map((template) => ({ ...template, body: template.body.trim() }))
-        .filter((template) => template.body.length > 0);
+        .filter((template) => template.body.length > 0 || template.enabled === false);
       return { templates: await repo.replaceAll(restaurantId, templates, now()) };
     },
   };

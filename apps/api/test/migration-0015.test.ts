@@ -51,6 +51,7 @@ describe("migration 0015_order_message_templates", () => {
       "target_status",
       "body",
       "updated_at",
+      "enabled",
     ]);
     expect(columns.filter((column) => column.pk > 0).map((column) => column.name)).toEqual([
       "restaurant_id",

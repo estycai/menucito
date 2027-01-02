@@ -55,6 +55,20 @@ describe("resolveOrderMessage", () => {
     const withBlank = [...templates, template("takeaway", "preparing", "   ")];
     expect(resolveOrderMessage(withBlank, "takeaway", "preparing")).toBe("Delivery en preparación");
   });
+
+  it("returns null for a message turned off, whatever its text", () => {
+    const off = [{ ...template("delivery", "ready", "Listo"), enabled: false }, { ...template("delivery", "sent", ""), enabled: false }];
+    expect(resolveOrderMessage(off, "delivery", "ready")).toBeNull();
+    expect(resolveOrderMessage(off, "delivery", "sent")).toBeNull();
+  });
+
+  it("keeps the switch of each fulfillment apart", () => {
+    const deliveryOff = [{ ...template("delivery", "ready", "Listo"), enabled: false }];
+    expect(resolveOrderMessage(deliveryOff, "takeaway", "ready")).toBe("Listo");
+    const takeawayOff = [template("delivery", "ready", "Listo"), { ...template("takeaway", "ready", ""), enabled: false }];
+    expect(resolveOrderMessage(takeawayOff, "takeaway", "ready")).toBeNull();
+    expect(resolveOrderMessage(takeawayOff, "delivery", "ready")).toBe("Listo");
+  });
 });
 
 describe("orderMessageTemplatesSchema", () => {

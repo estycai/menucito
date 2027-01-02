@@ -110,7 +110,7 @@ describe("20b: copyFrom when creating a locale", () => {
     expect(
       (
         await owner.client.put("/api/order-messages", {
-          templates: [{ fulfillment: "delivery", targetStatus: "preparing", body: "Marchando {nombre}!" }],
+          templates: [{ fulfillment: "delivery", targetStatus: "preparing", body: "Marchando {nombre}!", enabled: false }],
         })
       ).status,
     ).toBe(200);
@@ -227,7 +227,7 @@ describe("20b: copyFrom when creating a locale", () => {
     });
 
     const msgs2 = (await (await owner.client.request("/api/order-messages", { headers: h2 })).json()) as OrderMessageTemplateList;
-    expect(msgs2.templates).toEqual([{ fulfillment: "delivery", targetStatus: "preparing", body: "Marchando {nombre}!" }]);
+    expect(msgs2.templates).toEqual([{ fulfillment: "delivery", targetStatus: "preparing", body: "Marchando {nombre}!", enabled: false }]);
 
     const zones2 = (await (await owner.client.request("/api/restaurants/me/delivery-zones", { headers: h2 })).json()) as DeliveryZoneList;
     expect(zones2.zones).toHaveLength(1);

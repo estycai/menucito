@@ -23,6 +23,7 @@ export function createOrderMessagesRepository(d1: D1Database): OrderMessagesRepo
       fulfillment: row.fulfillment as OrderMessageTemplate["fulfillment"],
       targetStatus: row.targetStatus as OrderMessageTemplate["targetStatus"],
       body: row.body,
+      enabled: row.enabled,
     }));
   }
 

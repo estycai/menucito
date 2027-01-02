@@ -6,7 +6,7 @@ const template = (
   fulfillment: OrderMessageTemplate["fulfillment"],
   targetStatus: OrderMessageTemplate["targetStatus"],
   body: string,
-): OrderMessageTemplate => ({ fulfillment, targetStatus, body });
+): OrderMessageTemplate => ({ fulfillment, targetStatus, body, enabled: true });
 
 const listTemplates = async (client: Awaited<ReturnType<typeof ownerWithRestaurant>>["client"]) => {
   const res = await client.get("/api/order-messages");
@@ -53,6 +53,16 @@ describe("15a: GET/PUT /api/order-messages", () => {
     });
     expect(res.status).toBe(200);
     expect(await listTemplates(client)).toEqual([template("delivery", "ready", "Listo")]);
+  });
+
+  it("stores a message turned off, with or without text", async () => {
+    const { client } = await ownerWithRestaurant();
+    const off = [
+      { ...template("delivery", "ready", "Listo"), enabled: false },
+      { ...template("takeaway", "ready", ""), enabled: false },
+    ];
+    expect((await client.put("/api/order-messages", { templates: off })).status).toBe(200);
+    expect(await listTemplates(client)).toEqual(off);
   });
 
   it("rejects takeaway + sent, repeated pairs and bodies over 1000 characters", async () => {

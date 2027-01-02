@@ -610,6 +610,7 @@ export function createMenuTransferService({
             fulfillment: msg.fulfillment,
             targetStatus: msg.targetStatus,
             body: msg.body,
+            enabled: msg.enabled,
             updatedAt: at,
           }));
         }
