@@ -1043,7 +1043,8 @@ body.lp {
 
 .foot ul {
   display: flex;
-  gap: 20px;
+  flex-wrap: wrap;
+  gap: 0 20px;
 }
 
 .lp .foot a {
