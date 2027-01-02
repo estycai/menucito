@@ -67,7 +67,7 @@ After that do not run `pnpm whatsapp:staging` again: it points staging back to y
 
 ## Moving the linked numbers
 
-Simplest: each local scans again. To avoid it, keep the same `SERVER_ID`, stop the old service **first** (two copies of a session disconnect each other) and copy the `.db` files of its `DATA_DIR` to `/var/lib/sale-comanda-whatsapp`, owned by `whatsapp`, before starting the new one. Then delete the old copies: each file gives access to a WhatsApp account.
+Simplest: each local scans again. To avoid it, keep the same `SERVER_ID`, stop the old service **first** (two copies of a session disconnect each other) and copy the `.db` files **with their `.db-wal`** (after an unclean stop almost everything is there; not the `-shm`) of its `DATA_DIR` to `/var/lib/sale-comanda-whatsapp`, owned by `whatsapp`, before starting the new one. Then delete the old copies: each file gives access to a WhatsApp account.
 
 ## Day to day
 
