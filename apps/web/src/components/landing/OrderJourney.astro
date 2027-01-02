@@ -1,0 +1,321 @@
+---
+import "../../styles/order-journey.css";
+
+/**
+ * "Cómo funciona": one order followed from the customer's phone to the door, moved by the scroll. The texts are
+ * plain HTML and read as a list without JavaScript or on very short screens; the devices are decoration.
+ */
+const steps = [
+  {
+    label: "Elige",
+    title: "Tu cliente arma el pedido",
+    body: "Abre tu link desde Instagram o desde un QR y elige. No descarga nada ni se registra.",
+  },
+  {
+    label: "Manda",
+    title: "Lo manda con un toque",
+    body: "Con dirección, forma de pago y total. También te lo puede mandar por WhatsApp, ya escrito.",
+  },
+  {
+    label: "Entra",
+    title: "Entra solo a tu panel",
+    body: "Aparece en Nuevos, con un aviso en pantalla. No tenés que copiar nada de un chat.",
+  },
+  {
+    label: "Se prepara",
+    title: "Lo pasás a preparación",
+    body: "Arrastrás la tarjeta y le avisás a tu cliente por WhatsApp que ya lo estás haciendo.",
+    plan: "Avisos desde el plan Común",
+  },
+  {
+    label: "Sale",
+    title: "Sale con el repartidor",
+    body: "Le asignás el pedido y lo ve en su celular: dirección, mapa y cuánto tiene que cobrar.",
+    plan: "Desde el plan Común",
+  },
+  {
+    label: "Llega",
+    title: "Llega y queda cobrado",
+    body: "El repartidor toca Entregado, y en tu panel el pedido queda entregado y pagado.",
+    plan: "Desde el plan Común",
+  },
+];
+
+const menu = [
+  { name: "Milanesa napolitana", price: "$14.900", quantity: 1 },
+  { name: "Empanada de carne", price: "$2.600", quantity: 2 },
+  { name: "Flan mixto", price: "$4.800", quantity: 1 },
+];
+
+const columns = [
+  { label: "Nuevos", status: "new", cards: [] },
+  {
+    label: "En preparación",
+    status: "preparing",
+    cards: [
+      { number: 213, time: "21:28", name: "Lucas P.", how: "Delivery", payment: "Transferencia", total: "$18.700" },
+      { number: 209, time: "21:20", name: "Ana B.", how: "Retiro", payment: "Efectivo", total: "$12.300" },
+    ],
+  },
+  {
+    label: "Listos",
+    status: "ready",
+    cards: [{ number: 212, time: "21:15", name: "Marta G.", how: "Retiro", payment: "Efectivo", total: "$9.800" }],
+  },
+  {
+    label: "Enviados",
+    status: "sent",
+    cards: [
+      { number: 211, time: "21:06", name: "Diego F.", how: "Delivery · Nico", payment: "Efectivo", total: "$31.200" },
+    ],
+  },
+  {
+    label: "Entregados",
+    status: "delivered",
+    cards: [
+      { number: 210, time: "20:52", name: "Carla M.", how: "Delivery · Nico", payment: "Pagado", total: "$22.400" },
+      { number: 208, time: "20:40", name: "Julián T.", how: "Retiro", payment: "Pagado", total: "$16.900" },
+    ],
+  },
+];
+
+const notice = "Hola Sofía, tu pedido #214 de Bodegón La Esquina ya está en preparación.";
+---
+
+<section id="como-funciona" class="oj" data-journey>
+  <script is:inline>
+    // Before the first paint: without it the steps stay as a plain list.
+    document.currentScript.parentElement.classList.add("oj-on");
+  </script>
+  <div class="oj-stage" data-stage>
+    <div class="wrap oj-list">
+      <h2 class="eyebrow oj-heading">Cómo funciona</h2>
+      <div class="oj-nav" role="group" aria-label="Pasos de un pedido">
+        {
+          steps.map((step, index) => (
+            <button type="button" data-go={index} aria-label={`Paso ${index + 1}: ${step.title}`}>
+              <span class="oj-nav-label">{step.label}</span>
+              <span class="oj-bar"><span data-fill /></span>
+            </button>
+          ))
+        }
+      </div>
+      <ol class="oj-texts">
+        {
+          steps.map((step) => (
+            <li class="oj-text" data-text>
+              <h3>{step.title}</h3>
+              <div>
+                <p>{step.body}</p>
+                {step.plan && <span class="oj-plan">{step.plan}</span>}
+              </div>
+            </li>
+          ))
+        }
+      </ol>
+    </div>
+
+    <div class="oj-devices" aria-hidden="true">
+      <div class="oj-panel">
+        <div class="oj-browser"><i></i><i></i><i></i></div>
+        <div class="oj-panel-head"><b>Pedidos</b><span>Bodegón La Esquina</span></div>
+        <div class="oj-board">
+          {
+            columns.map((column) => (
+              <div class={`oj-col oj-${column.status}`}>
+                <div class="oj-col-head">
+                  <span>{column.label}</span>
+                  <span data-count={column.cards.length}>{column.cards.length}</span>
+                </div>
+                <div class="oj-cards" data-push>
+                  {column.cards.map((card) => (
+                    <div class="oj-card">
+                      <div><b class="oj-number">#{card.number}</b><span>{card.time}</span></div>
+                      <span class="oj-name">{card.name}</span>
+                      <span>{card.how}</span>
+                      <div class="oj-card-foot"><span>{card.payment}</span><b>{card.total}</b></div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))
+          }
+          <div class="oj-card oj-moving">
+            <div><b class="oj-number">#214</b><span>21:34</span></div>
+            <span class="oj-name">Sofía R.</span>
+            <span data-how>Delivery</span>
+            <div class="oj-card-foot"><span data-payment>Efectivo</span><b>$26.400</b></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="oj-phone">
+        <div class="oj-screens">
+          <div class="oj-screen oj-menu">
+            <div class="oj-cover"></div>
+            <div class="oj-menu-body">
+              <div><b class="oj-store">Bodegón La Esquina</b><small>Abierto hasta las 23:30</small></div>
+              {
+                menu.map((item) => (
+                  <div class="oj-product" data-product={item.quantity}>
+                    <div><b>{item.name}</b><small>{item.price}</small></div>
+                    <span class="oj-quantity" data-quantity>+</span>
+                  </div>
+                ))
+              }
+            </div>
+            <div class="oj-cart" data-cart><span data-cart-count>Ver pedido</span><span data-cart-total></span></div>
+          </div>
+
+          <div class="oj-screen oj-sent">
+            <span class="oj-check">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                <path d="M5 12l5 5L20 7"></path>
+              </svg>
+            </span>
+            <b class="oj-sent-title">Pedido #214 enviado</b>
+            <div class="oj-summary">
+              <div><span>Entrega</span><span>Delivery</span></div>
+              <div><span>Productos</span><span>$24.900</span></div>
+              <div><span>Envío</span><span>$1.500</span></div>
+              <div class="oj-total"><span>Total</span><span>$26.400</span></div>
+            </div>
+            <small>Tocá el botón para mandarle el pedido al local por WhatsApp.</small>
+            <span class="oj-action">Abrir WhatsApp</span>
+          </div>
+
+          <div class="oj-screen oj-chat">
+            <b class="oj-chat-head">Bodegón La Esquina</b>
+            <div class="oj-message">{notice}<small>21:37</small></div>
+          </div>
+
+          <div class="oj-screen oj-courier">
+            <b class="oj-courier-title">Mis repartos</b>
+            <div class="oj-delivery">
+              <b>#214 · Sofía R.</b>
+              <b>Av. San Juan 2130</b>
+              <div class="oj-cash">
+                <span>Cobrás en efectivo</span>
+                <b>$26.400</b>
+                <small>Abona con $30.000</small>
+                <small>Vuelto $3.600</small>
+              </div>
+              <div class="oj-links"><span>Abrir Maps</span><span>Llamar</span></div>
+              <span class="oj-action oj-deliver">Entregado</span>
+            </div>
+          </div>
+
+          <div class="oj-screen oj-courier oj-done">
+            <b class="oj-courier-title">Mis repartos</b>
+            <div class="oj-delivered">Pedido #214 entregado.</div>
+            <div class="oj-stamp"><span class="stamp">Pagado</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="oj-bubble">{notice}</div>
+      <div class="oj-ticket"><b>PEDIDO #214</b><hr />4 productos<br />$26.400</div>
+      <div class="wrap oj-captions">
+        <span data-caption>El celular de tu cliente</span><span class="oj-caption-panel">Tu panel, en la compu</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { JOURNEY_STEPS, journeyFrame, type JourneyFrame } from "../../lib/order-journey";
+
+  const CAPTIONS: Record<JourneyFrame["caption"], string> = {
+    customer: "El celular de tu cliente",
+    panel: "Tu panel, en la compu",
+    courier: "El celular del repartidor",
+  };
+  const CARTS = [
+    ["", ""],
+    ["Ver pedido · 1", "$14.900"],
+    ["Ver pedido · 3", "$20.100"],
+    ["Ver pedido · 4", "$24.900"],
+  ] as const;
+
+  function start(section: HTMLElement, stage: HTMLElement) {
+    const all = (selector: string) => [...section.querySelectorAll<HTMLElement>(selector)];
+    const one = (selector: string) => section.querySelector<HTMLElement>(selector);
+    const buttons = all("[data-go]");
+    const fills = all("[data-fill]");
+    const texts = all("[data-text]");
+    const counts = all("[data-count]");
+    const pushes = all("[data-push]");
+    const products = all("[data-product]");
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+    const setText = (element: Element | null, text: string) => {
+      if (element && element.textContent !== text) element.textContent = text;
+    };
+    /** Scroll length of one step: the section is as tall as the stage plus all of them. */
+    const stepLength = () => (section.offsetHeight - stage.offsetHeight) / JOURNEY_STEPS;
+    const stickyTop = () => parseFloat(getComputedStyle(stage).top) || 0;
+
+    function draw() {
+      const length = stepLength();
+      const frame = journeyFrame({
+        width: document.documentElement.clientWidth,
+        stageHeight: stage.offsetHeight,
+        progress: length > 0 ? (stickyTop() - section.getBoundingClientRect().top) / length : 0,
+        reducedMotion: reducedMotion.matches,
+      });
+      for (const [name, value] of Object.entries(frame.vars)) stage.style.setProperty(`--oj-${name}`, value.toFixed(3));
+      frame.texts.forEach((text, index) => {
+        texts[index]?.style.setProperty("--oj-o", text.opacity.toFixed(3));
+        texts[index]?.style.setProperty("--oj-y", text.offset.toFixed(2));
+        fills[index]?.style.setProperty("transform", `scaleX(${text.fill.toFixed(3)})`);
+        if (index === frame.step) buttons[index]?.setAttribute("aria-current", "step");
+        else buttons[index]?.removeAttribute("aria-current");
+      });
+      pushes.forEach((push, index) => {
+        push.style.transform = `translateY(${(frame.columnPush[index] ?? 0).toFixed(2)}px)`;
+        const count = counts[index];
+        setText(count ?? null, String(Number(count?.dataset.count) + (frame.column === index ? 1 : 0)));
+      });
+      products.forEach((product, index) => {
+        const added = frame.added > index;
+        product.classList.toggle("is-added", added);
+        setText(product.querySelector("[data-quantity]"), added ? (product.dataset.product ?? "") : "+");
+      });
+      one("[data-cart]")?.classList.toggle("is-empty", frame.added === 0);
+      const cart = CARTS[frame.added];
+      if (cart && frame.added > 0) {
+        setText(one("[data-cart-count]"), cart[0]);
+        setText(one("[data-cart-total]"), cart[1]);
+      }
+      setText(one("[data-how]"), frame.assigned ? "Delivery · Nico" : "Delivery");
+      const payment = one("[data-payment]");
+      setText(payment, frame.paid ? "Pagado" : "Efectivo");
+      payment?.classList.toggle("is-paid", frame.paid);
+      setText(one("[data-caption]"), CAPTIONS[frame.caption]);
+    }
+
+    let pending = 0;
+    const schedule = () => {
+      pending ||= requestAnimationFrame(() => {
+        pending = 0;
+        draw();
+      });
+    };
+
+    buttons.forEach((button, index) =>
+      button.addEventListener("click", () => {
+        const sectionTop = section.getBoundingClientRect().top + window.scrollY - stickyTop();
+        // Past the movement of the step, where it rests.
+        window.scrollTo({ top: sectionTop + stepLength() * (index === 0 ? 0 : index + 0.6) });
+      }),
+    );
+    window.addEventListener("scroll", schedule, { passive: true });
+    reducedMotion.addEventListener("change", schedule);
+    new ResizeObserver(schedule).observe(section);
+    draw();
+  }
+
+  const section = document.querySelector<HTMLElement>("[data-journey]");
+  const stage = section?.querySelector<HTMLElement>("[data-stage]");
+  if (section && stage) start(section, stage);
+</script>
