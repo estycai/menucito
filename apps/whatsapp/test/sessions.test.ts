@@ -49,7 +49,7 @@ describe("linking", () => {
     const t = setup();
     await t.sessions.start("a");
     t.last().options.handlers.onQr("2@abc");
-    await flush();
+    await vi.waitFor(() => expect(t.sessions.view("a").state).toBe("qr"));
     t.last().options.handlers.onClose({ statusCode: 408, willRetry: false, paired: false });
     await flush();
     expect(t.sessions.view("a")).toMatchObject({ state: "stopped", error: "expired" });
