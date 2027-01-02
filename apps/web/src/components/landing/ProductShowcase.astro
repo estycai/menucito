@@ -1,0 +1,133 @@
+---
+import { formatArs, formatCashDifference } from "@menucito/shared";
+import "../../styles/product-showcase.css";
+
+/** What the journey does not show: delivery zones, the cash close and coupons, each with its screen. */
+const zones = [
+  { name: "Centro", color: "#2433c2", price: 150_000, minimum: 800_000 },
+  { name: "Barrio Norte", color: "#0f766e", price: 220_000, minimum: 1_200_000 },
+  { name: "Ruta", color: "#b45309", price: 350_000, minimum: 2_000_000 },
+];
+
+const cashes = [
+  { title: "Caja efectivo", expected: 18_640_000, countedLabel: "Contado", counted: 18_690_000 },
+  { title: "Caja transferencia", expected: 14_230_000, countedLabel: "Saldo real", counted: 14_230_000 },
+];
+
+const customers = [
+  { name: "Martín L.", last: "Pidió hace 41 días", opened: true },
+  { name: "Carla M.", last: "Pidió hace 36 días", opened: true },
+  { name: "Diego F.", last: "Pidió hace 33 días", opened: false },
+];
+---
+
+<div class="shows">
+  <article class="show">
+    <div class="show-copy">
+      <span class="tag">Delivery</span>
+      <h3>Cada zona con su precio</h3>
+      <p>Dibujás las zonas en el mapa. Tu cliente pone la dirección y ve cuánto paga de envío antes de pedir.</p>
+      <ul class="checks">
+        <li>Precio fijo o por kilómetro</li>
+        <li>Mínimo de compra por zona</li>
+        <li>Si no llegás hasta ahí, se lo avisa</li>
+      </ul>
+      <span class="show-plan">Desde el plan Común. En Gratis, un costo fijo.</span>
+    </div>
+    <figure class="show-screen" role="img" aria-label="Mapa con tres zonas de envío y el precio de cada una">
+      <div class="show-map">
+        <svg viewBox="0 0 480 250" preserveAspectRatio="xMidYMid slice">
+          <rect width="480" height="250" fill="#e6e8ef"></rect>
+          <g stroke="#fff" stroke-width="7" fill="none">
+            <path d="M-10 50H490M-10 105H490M-10 160H490M-10 215H490M50-10V260M120-10V260M190-10V260M260-10V260M330-10V260M400-10V260M455-10V260"></path>
+            <path d="M-10 236L490 22" stroke-width="12"></path>
+          </g>
+          <path d="M40 30L330 14L452 92L424 222L150 238L36 168Z" fill="#b45309" fill-opacity=".14" stroke="#b45309" stroke-width="2.5"></path>
+          <path d="M90 62L300 40L384 104L352 196L164 206L88 146Z" fill="#0f766e" fill-opacity=".18" stroke="#0f766e" stroke-width="2.5"></path>
+          <circle cx="222" cy="126" r="58" fill="#2433c2" fill-opacity=".22" stroke="#2433c2" stroke-width="2.5"></circle>
+          <path d="M222 126L254 105" stroke="#121528" stroke-width="3" stroke-dasharray="5 5"></path>
+          <circle cx="222" cy="126" r="9" fill="#121528" stroke="#fff" stroke-width="3"></circle>
+          <path d="M254 106c-9-11-13-17-13-24a13 13 0 0 1 26 0c0 7-4 13-13 24Z" fill="#c9213a" stroke="#fff" stroke-width="2.5"></path>
+        </svg>
+        <div class="show-quote">
+          <span>Av. San Juan 2130</span>
+          <b>Envío {formatArs(150_000)}</b>
+        </div>
+      </div>
+      <ul class="show-zones">
+        {
+          zones.map((zone) => (
+            <li>
+              <i style={`background: ${zone.color}`} />
+              <b>{zone.name}</b>
+              <span>mínimo {formatArs(zone.minimum)}</span>
+              <b class="show-amount">{formatArs(zone.price)}</b>
+            </li>
+          ))
+        }
+      </ul>
+    </figure>
+  </article>
+
+  <article class="show flip">
+    <div class="show-copy">
+      <span class="tag">Caja</span>
+      <h3>Cerrás y sabés si falta plata</h3>
+      <p>Las ventas entran solas a la caja. Al cerrar contás lo que hay, y ves la diferencia al peso.</p>
+      <ul class="checks">
+        <li>Efectivo y transferencia por separado</li>
+        <li>Ingresos y gastos del turno</li>
+        <li>Lo que rinde cada repartidor</li>
+      </ul>
+      <span class="show-plan">Desde el plan Común</span>
+    </div>
+    <figure class="show-screen show-cash" role="img" aria-label="Cierre de caja con la diferencia de efectivo y de transferencia">
+      <div class="show-head"><b>Caja cerrada</b><span>Cerró Vale · 23:52</span></div>
+      <div class="show-boxes">
+        {
+          cashes.map((cash) => (
+            <div class="show-box">
+              <b>{cash.title}</b>
+              <div><span>Esperado</span><span>{formatArs(cash.expected)}</span></div>
+              <div><span>{cash.countedLabel}</span><span>{formatArs(cash.counted)}</span></div>
+              <strong class:list={{ over: cash.counted > cash.expected }}>
+                {formatCashDifference(cash.counted - cash.expected)}
+              </strong>
+            </div>
+          ))
+        }
+      </div>
+    </figure>
+  </article>
+
+  <article class="show">
+    <div class="show-copy">
+      <span class="tag">Cupones</span>
+      <h3>Traé de vuelta al que dejó de pedir</h3>
+      <p>Ves quién no pide hace un mes, elegís el descuento y le escribís desde tu WhatsApp, con el mensaje ya armado.</p>
+      <ul class="checks">
+        <li>Porcentaje o monto fijo</li>
+        <li>Para todos o para un cliente</li>
+        <li>Con vencimiento y límite de usos</li>
+      </ul>
+      <span class="show-plan">En el plan Pro</span>
+    </div>
+    <figure class="show-screen" role="img" aria-label="Clientes que dejaron de pedir y el mensaje de WhatsApp con su cupón">
+      <div class="show-head"><b>Enviar por WhatsApp</b><span>2 de 3 chats abiertos</span></div>
+      <ul class="show-customers">
+        {
+          customers.map((customer) => (
+            <li>
+              <div><b>{customer.name}</b><span>{customer.last}</span></div>
+              <span class:list={["show-badge", { done: customer.opened }]}>{customer.opened ? "Abierto hoy" : "Sin enviar"}</span>
+            </li>
+          ))
+        }
+      </ul>
+      <p class="show-message">
+        ¡Hola Diego! Hace un tiempo que no te vemos por Bodegón La Esquina. Te regalamos 20% de descuento con el código{" "}
+        <b>VOLVE-20</b>, válido hasta el 31/01.
+      </p>
+    </figure>
+  </article>
+</div>

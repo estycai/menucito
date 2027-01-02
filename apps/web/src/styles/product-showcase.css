@@ -1,0 +1,252 @@
+/* Rows of "Qué incluye": a short text and the screen it talks about. Only the landing uses it. */
+.shows {
+  display: grid;
+  gap: clamp(56px, 8vw, 104px);
+  margin-bottom: clamp(56px, 8vw, 96px);
+}
+
+.show {
+  display: grid;
+  gap: 28px;
+  align-items: center;
+}
+
+.show-copy {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+}
+
+.lp .show h3 {
+  font-size: clamp(27px, 3.2vw, 38px);
+  font-stretch: 125%;
+  font-weight: 800;
+  line-height: 1.06;
+  letter-spacing: -0.01em;
+}
+
+.show-copy p {
+  color: #3a3f57;
+  max-width: 46ch;
+}
+
+.show-plan {
+  justify-self: start;
+  padding: 2px 8px;
+  border-radius: 3px;
+  background: #eef0fc;
+  color: var(--birome-ink);
+  font-family: var(--f-mono);
+  font-size: 12px;
+}
+
+.show-screen {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  background: var(--papel);
+  border: 1px solid #b4bacb;
+  border-radius: 10px;
+  box-shadow: 0 24px 50px -24px rgba(18, 21, 40, 0.35);
+  font-size: 15px;
+}
+
+.show-map {
+  position: relative;
+}
+
+.show-map svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.show-quote {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  padding: 10px 14px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 10px 20px -10px rgba(18, 21, 40, 0.4);
+  line-height: 1.35;
+}
+
+.show-quote span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.show-zones {
+  display: grid;
+  background: var(--white);
+}
+
+.show-zones li {
+  display: flex;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 11px 16px;
+  border-top: 1px solid var(--line);
+}
+
+.show-zones i {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+
+.show-zones span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.show-amount {
+  margin-left: auto;
+}
+
+.show-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 16px;
+  padding: 14px 18px;
+  background: var(--white);
+  border-bottom: 1px solid var(--line);
+}
+
+.show-head b {
+  font-family: var(--f-display);
+  font-stretch: 125%;
+  font-weight: 800;
+  font-size: 18px;
+}
+
+.show-head span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.show-boxes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px;
+  padding: 18px;
+}
+
+.show-box {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.show-box div {
+  display: flex;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+
+.show-box div span:first-child {
+  color: var(--muted);
+}
+
+.show-box strong {
+  margin-top: 4px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--papel);
+  color: var(--muted);
+  text-align: center;
+}
+
+.show-box .over {
+  border-color: #a7d9b8;
+  background: #dcfce7;
+  color: #166534;
+}
+
+.show-customers li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 18px;
+  background: var(--white);
+  border-bottom: 1px solid var(--line);
+  line-height: 1.35;
+}
+
+.show-customers div {
+  display: grid;
+}
+
+.show-customers div span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.show-badge {
+  flex: none;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--plate);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.show-badge.done {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.lp .show-message {
+  max-width: 380px;
+  margin: 18px;
+  padding: 12px 16px;
+  background: #dcfce7;
+  border: 1px solid #a7d9b8;
+  border-radius: 14px 4px 14px 14px;
+  line-height: 1.45;
+}
+
+@media (min-width: 860px) {
+  .show {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    gap: clamp(40px, 6vw, 80px);
+  }
+
+  .show.flip {
+    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+  }
+
+  .flip .show-copy {
+    order: 2;
+  }
+}
+
+/* The screens rise as they enter; browsers without scroll timelines simply show them. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .show-screen {
+      animation: show-in linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 70%;
+    }
+
+    @keyframes show-in {
+      from {
+        opacity: 0.3;
+        transform: translateY(48px);
+      }
+    }
+  }
+}

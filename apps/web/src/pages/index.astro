@@ -10,6 +10,7 @@ import {
 } from "@menucito/shared";
 import BrandLogo from "../components/landing/BrandLogo.astro";
 import OrderJourney from "../components/landing/OrderJourney.astro";
+import ProductShowcase from "../components/landing/ProductShowcase.astro";
 import LandingLayout from "../layouts/LandingLayout.astro";
 
 // Prerendered at build time: the landing works without the API and without client JavaScript.
@@ -75,31 +76,19 @@ const features = [
     tag: "Carta",
     title: "Tu carta en un link",
     body: "Fotos, categorías, el destacado del día y tus horarios. ¿Se terminó el vacío? Lo marcás Agotado.",
+    plan: "En todos los planes",
   },
   {
-    tag: "Pedidos",
-    title: "Un tablero, no un chat",
-    body: "Nuevo, en preparación, listo, enviado. Los pedidos del mostrador y del teléfono también se cargan a mano.",
-  },
-  {
-    tag: "Delivery",
-    title: "Envío por zonas",
-    body: "Costo fijo o zonas dibujadas en el mapa, con mínimo de compra. El cliente ve cuánto paga antes de pedir.",
-  },
-  {
-    tag: "Caja",
-    title: "Caja y arqueos",
-    body: "Efectivo y transferencia por separado: apertura, movimientos, cierre y la diferencia al peso.",
-  },
-  {
-    tag: "Reparto",
-    title: "Repartidores con su lista",
-    body: "Asignás el pedido y el repartidor lo ve en el celular. Al volver, rinde la plata y queda en la caja.",
+    tag: "Mostrador",
+    title: "También los del teléfono",
+    body: "Los pedidos del mostrador y los que te llaman se cargan a mano y van al mismo tablero.",
+    plan: "En todos los planes",
   },
   {
     tag: "Equipo",
     title: "Cada uno ve lo suyo",
     body: "Usuarios con roles: la cocina ve pedidos, la caja ve la caja. Vos ves todo.",
+    plan: "Desde el plan Común",
   },
 ];
 
@@ -208,6 +197,7 @@ const band = "Empanadas · Milanesas · Pizza al molde · Minutas · Pastas case
           <h2>Lo que pasa en el mostrador, en un solo lugar.</h2>
           <p class="lead">De la carta al cierre de caja. Pensado para un viernes a las 21, no para una demo.</p>
         </div>
+        <ProductShowcase />
         <ul class="features">
           {
             features.map((feature) => (
@@ -215,6 +205,7 @@ const band = "Empanadas · Milanesas · Pizza al molde · Minutas · Pastas case
                 <span class="tag">{feature.tag}</span>
                 <h3>{feature.title}</h3>
                 <p>{feature.body}</p>
+                <span class="show-plan">{feature.plan}</span>
               </li>
             ))
           }
