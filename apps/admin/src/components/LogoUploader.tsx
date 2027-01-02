@@ -1,6 +1,7 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import type { Restaurant } from "@menucito/shared";
 import { Notice } from "@/components/AuthLayout";
+import { ImageDropHint, ImageDropzone } from "@/components/ImageDropzone";
 import { RestaurantAvatar } from "@/components/RestaurantAvatar";
 import { Button } from "@/components/ui/button";
 import { ImageEncodeError, LOGO_ACCEPT, normalizeLogo } from "@/lib/image";
@@ -32,12 +33,14 @@ export function LogoUploader({ restaurant }: { restaurant: Restaurant }) {
 
   const busy = processing || upload.isPending || remove.isPending;
 
-  async function onFileChange(event: ChangeEvent<HTMLInputElement>) {
+  function onFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     // Reset so choosing the same file again still fires `change`.
     event.target.value = "";
-    if (!file) return;
+    if (file) void onFile(file);
+  }
 
+  async function onFile(file: File) {
     setError(null);
     setProcessing(true);
     try {
@@ -59,7 +62,14 @@ export function LogoUploader({ restaurant }: { restaurant: Restaurant }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-4">
+      <ImageDropzone
+        label="Logo"
+        dropText="Soltá el logo para cargarlo"
+        busy={busy}
+        paste="zone"
+        onFile={(file) => void onFile(file)}
+        className="flex flex-wrap items-center gap-4"
+      >
         <RestaurantAvatar name={restaurant.name} logoUrl={restaurant.logoUrl} className={busy ? "opacity-60" : undefined} />
         <div className="flex flex-wrap gap-2">
           <Button
@@ -70,7 +80,7 @@ export function LogoUploader({ restaurant }: { restaurant: Restaurant }) {
             loading={processing || upload.isPending}
             onClick={() => inputRef.current?.click()}
           >
-            Cambiar logo
+            {restaurant.logoUrl ? "Cambiar logo" : "Elegir logo"}
           </Button>
           {restaurant.logoUrl && (
             <Button type="button" variant="ghost" className="min-h-11 text-sm text-muted" disabled={busy} loading={remove.isPending} onClick={onRemove}>
@@ -86,7 +96,8 @@ export function LogoUploader({ restaurant }: { restaurant: Restaurant }) {
           aria-label="Elegir logo"
           onChange={onFileChange}
         />
-      </div>
+        <ImageDropHint>Arrastrá el logo acá, o hacé clic en el recuadro y pegalo con Ctrl + V.</ImageDropHint>
+      </ImageDropzone>
       <p className="m-0 text-[13px] text-muted" aria-live="polite">
         {status ?? "PNG, JPG, WebP, GIF o SVG. Lo ajustamos a 512x512."}
       </p>

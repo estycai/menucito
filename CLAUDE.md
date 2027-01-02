@@ -50,7 +50,7 @@ Defined ONLY in `packages/shared/src/plans.ts`. Read flags through `planLimitsFo
 `deliveryMode` is `flat` or `zones` (`quoteDelivery` in shared `delivery.ts`). Zones mode needs store lat/lng. The API server key calls Places API (New) autocomplete/details and Geocoding v3 only (`apps/api/src/google-maps.ts`); an empty key returns 503 `MAPS_UNAVAILABLE`. Browsers use `@googlemaps/js-api-loader` pinned to 2.1.3 in both frontends; keep them on the same version. It is prebundled in `apps/web/astro.config.mjs` (`optimizeDeps.include`) because the dynamic import 404s in dev otherwise.
 
 ### Media
-Uploads go THROUGH the Worker (no presigned URLs). The browser normalizes to WebP (logo 512x512, cover 1200x400, product 800x800); the Worker validates <=1MB and the RIFF/WEBP signature. Served by public `GET /api/media/*`.
+Uploads go THROUGH the Worker (no presigned URLs). The browser normalizes to WebP (logo 512x512, cover 1200x400, product 800x800); the Worker validates <=1MB and the RIFF/WEBP signature. Served by public `GET /api/media/*`. The admin uploaders sit in `ImageDropzone` (drop or paste): a product photo takes a paste from anywhere on the page, logo and cover only while their box has the focus; inside a disabled fieldset (read-only members) it does nothing.
 
 ## Conventions and gotchas
 

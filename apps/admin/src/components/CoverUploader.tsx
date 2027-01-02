@@ -1,6 +1,7 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import type { Restaurant } from "@menucito/shared";
 import { Notice } from "@/components/AuthLayout";
+import { ImageDropHint, ImageDropzone } from "@/components/ImageDropzone";
 import { Button } from "@/components/ui/button";
 import { ImageEncodeError, PRODUCT_PHOTO_ACCEPT, normalizeCover } from "@/lib/image";
 import { ApiError, useRemoveCover, useUploadCover } from "@/lib/restaurant";
@@ -32,12 +33,14 @@ export function CoverUploader({ restaurant }: { restaurant: Restaurant }) {
 
   const busy = processing || upload.isPending || remove.isPending;
 
-  async function onFileChange(event: ChangeEvent<HTMLInputElement>) {
+  function onFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     // Reset so choosing the same file again still fires `change`.
     event.target.value = "";
-    if (!file) return;
+    if (file) void onFile(file);
+  }
 
+  async function onFile(file: File) {
     setError(null);
     setProcessing(true);
     try {
@@ -58,7 +61,14 @@ export function CoverUploader({ restaurant }: { restaurant: Restaurant }) {
   const status = processing || upload.isPending ? "Subiendo..." : remove.isPending ? "Quitando..." : null;
 
   return (
-    <div className="flex flex-col gap-2">
+    <ImageDropzone
+      label="Foto de portada"
+      dropText="Soltá la portada para cargarla"
+      busy={busy}
+      paste="zone"
+      onFile={(file) => void onFile(file)}
+      className="flex flex-col gap-2"
+    >
       <span className="text-[13px] font-bold">Foto de portada</span>
       {restaurant.coverUrl ? (
         <img
@@ -101,10 +111,11 @@ export function CoverUploader({ restaurant }: { restaurant: Restaurant }) {
         aria-label="Elegir portada"
         onChange={onFileChange}
       />
+      <ImageDropHint>Arrastrá la portada acá, o hacé clic en el recuadro y pegala con Ctrl + V.</ImageDropHint>
       <p className="m-0 text-xs leading-[1.4] text-muted" aria-live="polite">
         {status ?? "Recomendado: 1200 × 400 px, JPG o PNG. Se recorta al centro y se comprime sola."}
       </p>
       {error && <Notice tone="error">{error}</Notice>}
-    </div>
+    </ImageDropzone>
   );
 }
