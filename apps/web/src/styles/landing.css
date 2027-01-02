@@ -751,8 +751,7 @@ body.lp {
 /* Plans */
 .plans {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 360px));
-  justify-content: center;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 24px;
   align-items: stretch;
 }
@@ -808,6 +807,7 @@ body.lp {
 }
 
 .plan-price .per {
+  white-space: nowrap;
   font-family: var(--f-mono);
   color: var(--muted);
 }
@@ -856,9 +856,16 @@ body.lp {
   color: var(--muted);
 }
 
-@media (max-width: 760px) {
+@media (min-width: 901px) and (max-width: 1060px) {
+  .plan-price .amount {
+    font-size: 32px;
+  }
+}
+
+@media (max-width: 900px) {
   .plans {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 480px);
+    justify-content: center;
     gap: 36px;
   }
 }
