@@ -15,7 +15,7 @@ export function MemberInactive() {
         <h1 className="m-0 text-[17px] leading-snug font-bold">
           Tu usuario está desactivado. Hablá con el dueño del local.
         </h1>
-        <Button type="button" variant="outline" disabled={signOut.isPending} onClick={() => signOut.mutate()} className="px-6">
+        <Button type="button" variant="outline" disabled={signOut.isPending} loading={signOut.isPending} onClick={() => signOut.mutate()} className="px-6">
           Cerrar sesión
         </Button>
       </div>

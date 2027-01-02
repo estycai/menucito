@@ -459,7 +459,7 @@ export function MenuTransferDialog({ initialMode, activeCategories, onClose }: M
             <Button type="button" variant="outline" disabled={isBusy} onClick={onClose} className="px-5">
               Cancelar
             </Button>
-            <Button type="submit" disabled={!canSubmit} className="min-h-12 rounded-xl px-6 text-[15px]">
+            <Button type="submit" disabled={!canSubmit} loading={isBusy} className="min-h-12 rounded-xl px-6 text-[15px]">
               {isBusy
                 ? mode === "import"
                   ? "Importando…"

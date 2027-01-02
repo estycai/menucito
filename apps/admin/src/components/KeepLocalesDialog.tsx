@@ -72,6 +72,7 @@ export function KeepLocalesDialog({ locales, max, pending = false, error, onConf
         <Button
           type="button"
           disabled={pending || selected.length !== max}
+          loading={pending}
           onClick={() => onConfirm(selected)}
           className="min-h-12 rounded-xl px-5 text-[15px]"
         >

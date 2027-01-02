@@ -143,6 +143,7 @@ export function AddonGroupsDialog({ plan, canEdit, categories, onClose }: AddonG
                         variant="ghost"
                         className="min-h-9 px-2.5 text-xs font-bold"
                         disabled={duplicate.isPending}
+                        loading={duplicate.isPending && duplicate.variables === group.id}
                         onClick={() => handleDuplicate(group)}
                       >
                         Duplicar
@@ -152,6 +153,7 @@ export function AddonGroupsDialog({ plan, canEdit, categories, onClose }: AddonG
                         variant="ghost"
                         className="min-h-9 px-2.5 text-xs font-bold text-danger hover:bg-danger/10"
                         disabled={remove.isPending}
+                        loading={remove.isPending && remove.variables === group.id}
                         onClick={() => handleDelete(group)}
                       >
                         Eliminar

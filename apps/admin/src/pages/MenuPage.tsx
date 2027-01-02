@@ -370,6 +370,7 @@ function CategorySection({
   const reorderCategories = useReorderCategories();
   const reorderProducts = useReorderProducts();
   const toggle = useToggleAvailability();
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
 
   const index = categories.findIndex((c) => c.id === category.id);
   const ids = categories.map((c) => c.id);
@@ -413,7 +414,7 @@ function CategorySection({
               <Button type="button" variant="ghost" className="min-h-11 px-3 text-sm" onClick={() => setRenaming(true)}>
                 Renombrar
               </Button>
-              <Button type="button" variant="ghost" className="min-h-11 px-3 text-sm text-danger" disabled={remove.isPending} onClick={onDelete}>
+              <Button type="button" variant="ghost" className="min-h-11 px-3 text-sm text-danger" disabled={remove.isPending} loading={remove.isPending} onClick={onDelete}>
                 Eliminar
               </Button>
               <ReorderButtons
@@ -448,6 +449,7 @@ function CategorySection({
               isFirst={i === 0}
               isLast={i === category.products.length - 1}
               canEdit={canEdit}
+              busy={duplicatingId === product.id || (removeProduct.isPending && removeProduct.variables === product.id)}
               onMove={(direction) => {
                 setError(null);
                 reorderProducts.mutate(
@@ -464,7 +466,10 @@ function CategorySection({
                 canDuplicate
                   ? () => {
                       setError(null);
-                      void onDuplicateProduct(product).catch(onActionError);
+                      setDuplicatingId(product.id);
+                      void onDuplicateProduct(product)
+                        .catch(onActionError)
+                        .finally(() => setDuplicatingId(null));
                     }
                   : undefined
               }
@@ -486,6 +491,7 @@ function ProductRow({
   isFirst,
   isLast,
   canEdit,
+  busy,
   onMove,
   onToggle,
   onCopyTo,
@@ -495,6 +501,8 @@ function ProductRow({
   product: Product;
   /** Without `menu.edit` the availability is a label and there is no reordering. */
   canEdit: boolean;
+  /** It is being duplicated or deleted from its menu. */
+  busy: boolean;
   isFirst: boolean;
   isLast: boolean;
   onMove: (direction: -1 | 1) => void;
@@ -544,7 +552,7 @@ function ProductRow({
         {canEdit && (
           <div className="flex items-center">
             <ReorderButtons name={product.name} isFirst={isFirst} isLast={isLast} onMove={onMove} />
-            <ActionsMenu label={`Acciones de ${product.name}`} items={menuItems} />
+            <ActionsMenu label={`Acciones de ${product.name}`} items={menuItems} busy={busy} />
           </div>
         )}
       </div>

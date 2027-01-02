@@ -15,6 +15,7 @@ import {
 import { KpiCard } from "@/components/reports/KpiCard";
 import { ReportEmpty, ReportNoBlocks } from "@/components/reports/ReportEmpty";
 import { ReportTable, type ReportColumn } from "@/components/reports/ReportTable";
+import { Spinner } from "@/components/ui/spinner";
 import { canExport, canSeeAmounts, canSeeCashExpected } from "@/lib/report-access";
 import { formatCount, formatMoney } from "@/lib/reports";
 import { cn } from "@/lib/utils";
@@ -104,6 +105,7 @@ function OpenBlock({
               disabled={refreshing}
               className="inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-line bg-white px-4 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-60"
             >
+              {refreshing && <Spinner />}
               {refreshing ? "Actualizando…" : "Actualizar"}
             </button>
           )}

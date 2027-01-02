@@ -82,12 +82,13 @@ export function CoverUploader({ restaurant }: { restaurant: Restaurant }) {
           variant="outline"
           className="min-h-11 rounded-md px-[18px] text-sm"
           disabled={busy}
+          loading={processing || upload.isPending}
           onClick={() => inputRef.current?.click()}
         >
           {restaurant.coverUrl ? "Cambiar portada" : "Elegir portada"}
         </Button>
         {restaurant.coverUrl && (
-          <Button type="button" variant="ghost" className="min-h-11 text-sm text-muted" disabled={busy} onClick={onRemove}>
+          <Button type="button" variant="ghost" className="min-h-11 text-sm text-muted" disabled={busy} loading={remove.isPending} onClick={onRemove}>
             Quitar portada
           </Button>
         )}

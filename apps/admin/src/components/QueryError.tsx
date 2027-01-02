@@ -1,5 +1,6 @@
 import { Notice } from "@/components/AuthLayout";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 
 interface QueryErrorProps {
   message: string;
@@ -25,6 +26,7 @@ export function QueryError({ message, onRetry, retrying = false, compact = false
           onClick={onRetry}
           className="min-h-11 cursor-pointer font-bold text-link underline disabled:cursor-not-allowed disabled:opacity-60"
         >
+          {retrying && <Spinner />}
           Reintentar
         </button>
       </div>
@@ -39,6 +41,7 @@ export function QueryError({ message, onRetry, retrying = false, compact = false
           type="button"
           variant="outline"
           disabled={retrying}
+          loading={retrying}
           onClick={onRetry}
           className="min-h-11 px-4 text-sm font-bold"
         >

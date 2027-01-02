@@ -33,7 +33,7 @@ export function ForgotPasswordPage() {
         <form noValidate onSubmit={handleSubmit((values) => forgot.mutate(values))} className="flex flex-col gap-5">
           <FormField label="Email" type="email" autoComplete="email" error={errors.email?.message} {...register("email")} />
           {forgot.error && <Notice tone="error">{forgot.error.message}</Notice>}
-          <Button type="submit" disabled={forgot.isPending}>
+          <Button type="submit" disabled={forgot.isPending} loading={forgot.isPending}>
             Enviar enlace
           </Button>
         </form>

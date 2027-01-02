@@ -166,6 +166,7 @@ export function OrdersPage() {
               type="button"
               variant="outline"
               disabled={csvExport.isExporting || !historyOrders?.length}
+              loading={csvExport.isExporting}
               onClick={csvExport.exportCsv}
               className="min-h-11 px-4 text-sm font-bold"
             >

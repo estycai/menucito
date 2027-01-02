@@ -67,7 +67,7 @@ export function SubscriptionPanel({ summary }: { summary: BillingSummary }) {
             El {billingDateAr(sub.paidUntil)} pasás a <strong>{planName(sub.nextPlan)}</strong> y empezás a pagar {formatArs(sub.amountCents)}{" "}
             {sub.cycle === "annual" ? "por año" : "por mes"}.
           </p>
-          <Button variant="outline" disabled={keep.isPending} onClick={() => keep.mutate()}>
+          <Button variant="outline" disabled={keep.isPending} loading={keep.isPending} onClick={() => keep.mutate()}>
             {keep.isPending ? "Un momento…" : `Seguir en ${planName(sub.plan)}`}
           </Button>
         </div>
@@ -80,10 +80,10 @@ export function SubscriptionPanel({ summary }: { summary: BillingSummary }) {
           </p>
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => window.location.assign(summary.pendingChange!.initPoint)}>Pagar</Button>
-            <Button variant="outline" disabled={confirmChange.isPending} onClick={() => confirmChange.mutate()}>
+            <Button variant="outline" disabled={confirmChange.isPending} loading={confirmChange.isPending} onClick={() => confirmChange.mutate()}>
               {confirmChange.isPending ? "Buscando tu pago…" : "Ya pagué"}
             </Button>
-            <Button variant="outline" disabled={cancelChange.isPending} onClick={() => cancelChange.mutate()}>
+            <Button variant="outline" disabled={cancelChange.isPending} loading={cancelChange.isPending} onClick={() => cancelChange.mutate()}>
               Descartar
             </Button>
           </div>

@@ -57,7 +57,7 @@ function ResetForm({ token }: { token: string }) {
           {...register("password")}
         />
         {reset.error && <Notice tone="error">{reset.error.message}</Notice>}
-        <Button type="submit" disabled={reset.isPending}>
+        <Button type="submit" disabled={reset.isPending} loading={reset.isPending}>
           Guardar contraseña
         </Button>
       </form>

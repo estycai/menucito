@@ -227,7 +227,7 @@ export function CustomersPage() {
             </Button>
           )}
           {can("customers.export") && (
-            <Button type="button" variant="outline" className="px-4 text-sm font-bold" disabled={exporting} onClick={() => void exportCsv()}>
+            <Button type="button" variant="outline" className="px-4 text-sm font-bold" disabled={exporting} loading={exporting} onClick={() => void exportCsv()}>
               {exporting ? "Exportando…" : "Exportar CSV"}
             </Button>
           )}

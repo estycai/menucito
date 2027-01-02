@@ -273,7 +273,7 @@ export function AddLocaleDialog({
           <Button type="button" variant="outline" disabled={isSubmitting} onClick={onClose} className="px-5">
             Cancelar
           </Button>
-          <Button type="submit" disabled={isSubmitting} className="min-h-12 rounded-xl px-6 text-[15px]">
+          <Button type="submit" disabled={isSubmitting} loading={isSubmitting} className="min-h-12 rounded-xl px-6 text-[15px]">
             {isSubmitting ? "Creando…" : extraLocale ? "Confirmar y crear local" : "Crear local"}
           </Button>
         </div>

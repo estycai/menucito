@@ -236,6 +236,7 @@ export function IntegrationsPage() {
             <Button
               type="button"
               disabled={useAsLocalMutation.isPending || !anyLocalWhatsappFor(connection.displayPhone)}
+              loading={useAsLocalMutation.isPending}
               onClick={() => void handleUseAsLocal()}
               className="min-h-12 rounded-xl px-5 text-[15px]"
             >
@@ -299,6 +300,7 @@ function NotConnectedCard({
         <Button
           type="button"
           disabled={connecting}
+          loading={connecting}
           onClick={onConnect}
           className="min-h-11 self-start px-5 text-sm font-bold"
         >
@@ -380,6 +382,7 @@ function NumbersMatchNotice({
             <Button
               type="button"
               disabled={pending}
+              loading={pending}
               onClick={onUseAsLocal}
               className="min-h-11 self-start px-5 text-sm font-bold"
             >
@@ -464,6 +467,7 @@ function ConnectedCard({
             <Button
               type="button"
               disabled={reconnecting || pending}
+              loading={reconnecting}
               onClick={onReconnect}
               className="min-h-11 px-4 text-sm font-bold"
             >

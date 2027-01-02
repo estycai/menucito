@@ -163,11 +163,12 @@ export function PlanPage() {
             else onSubscribe = (paid) => setChangingTo(paid as PaidPlanId);
           }
           return (
-            <PlanCard key={plan} plan={plan} cycle={cycle} isCurrent={isCurrent} onSubscribe={onSubscribe} unavailableLabel={label} loading={billing.isLoading}>
+            <PlanCard key={plan} plan={plan} cycle={cycle} isCurrent={isCurrent} onSubscribe={onSubscribe} unavailableLabel={label} subscribing={checkout.isPending && checkout.variables?.plan === plan} loading={billing.isLoading}>
               {PLAN_SWITCH_ENABLED && !isCurrent && (
                 <SwitchPlan
                   plan={plan}
                   pending={changePlan.isPending}
+                  switching={changePlan.isPending && changePlan.variables?.plan === plan}
                   failed={changePlan.isError && !overLimitOf(changePlan.error)}
                   onSwitch={() => switchTo(plan)}
                 />
@@ -230,17 +231,19 @@ function CycleToggle({ cycle, onChange }: CycleToggleProps) {
 interface SwitchPlanProps {
   plan: PlanId;
   pending: boolean;
+  /** The change in progress is the one to this plan. */
+  switching: boolean;
   failed: boolean;
   onSwitch: () => void;
 }
 
 /** Test-only notice and button to move to `plan` for free. */
-function SwitchPlan({ plan, pending, failed, onSwitch }: SwitchPlanProps) {
+function SwitchPlan({ plan, pending, switching, failed, onSwitch }: SwitchPlanProps) {
   return (
     <div className="mt-auto flex flex-col gap-3">
       <p className="m-0 text-[13px] text-muted">Modo de prueba: el cambio de plan es gratuito y no se cobra nada.</p>
-      <Button variant="outline" disabled={pending} onClick={onSwitch}>
-        {pending ? "Cambiando…" : `Cambiar a Plan ${planName(plan)}`}
+      <Button variant="outline" disabled={pending} loading={switching} onClick={onSwitch}>
+        {switching ? "Cambiando…" : `Cambiar a Plan ${planName(plan)}`}
       </Button>
       {failed && !pending && (
         <p role="alert" className="m-0 text-[13px] text-danger">

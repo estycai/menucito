@@ -119,7 +119,7 @@ export function OrderAddonGroupsDialog({ groups, onClose }: OrderAddonGroupsDial
           <Button type="button" variant="outline" disabled={reorder.isPending} onClick={onClose} className="px-5">
             Cancelar
           </Button>
-          <Button type="button" disabled={reorder.isPending} onClick={save} className="px-5">
+          <Button type="button" disabled={reorder.isPending} loading={reorder.isPending} onClick={save} className="px-5">
             {reorder.isPending ? "Guardando…" : "Guardar orden"}
           </Button>
         </div>

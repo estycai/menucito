@@ -118,7 +118,7 @@ export function ZoneListCard({
         <div className="min-w-0" aria-live="polite">
           {status?.tone === "success" && <Notice tone="success">{status.text}</Notice>}
         </div>
-        <Button type="button" className="min-h-12 rounded-xl px-[26px] text-[15px]" disabled={!dirty || saving} onClick={onSave}>
+        <Button type="button" className="min-h-12 rounded-xl px-[26px] text-[15px]" disabled={!dirty || saving} loading={saving} onClick={onSave}>
           Guardar cambios
         </Button>
       </div>

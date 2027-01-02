@@ -451,7 +451,7 @@ export function AddonGroupEditorDialog({ group, categories, onClose }: AddonGrou
           <Button type="button" variant="outline" disabled={busy} onClick={onClose} className="px-5">
             Cancelar
           </Button>
-          <Button type="button" disabled={busy} onClick={handleSave} className="px-5">
+          <Button type="button" disabled={busy} loading={busy} onClick={handleSave} className="px-5">
             {busy ? "Guardando…" : "Guardar"}
           </Button>
         </div>

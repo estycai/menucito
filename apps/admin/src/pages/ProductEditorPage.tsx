@@ -375,6 +375,7 @@ function ProductForm({
               variant="ghost"
               className="min-h-12 px-5 text-danger hover:bg-danger/5"
               disabled={busy}
+              loading={deleteProduct.isPending}
               onClick={onDelete}
             >
               Eliminar producto
@@ -384,7 +385,7 @@ function ProductForm({
             <Button type="button" variant="outline" className="px-[22px]" disabled={busy} onClick={() => navigate(backToMenu(defaultCategory))}>
               Cancelar
             </Button>
-            <Button type="submit" form={formId} className="min-h-12 w-full rounded-xl px-[26px] text-[15px] sm:w-auto" disabled={busy || (isNew && atLimit)}>
+            <Button type="submit" form={formId} className="min-h-12 w-full rounded-xl px-[26px] text-[15px] sm:w-auto" disabled={busy || (isNew && atLimit)} loading={isSubmitting}>
               Guardar
             </Button>
           </div>

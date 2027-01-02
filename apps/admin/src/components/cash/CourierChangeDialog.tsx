@@ -79,6 +79,7 @@ export function CourierChangeDialog({
           <Button
             type="button"
             disabled={mutation.isPending || invalid || !courierId}
+            loading={mutation.isPending}
             onClick={() => void save()}
             className="min-h-12 rounded-xl px-5 text-[15px]"
           >

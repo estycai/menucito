@@ -106,6 +106,7 @@ export function EditMovementDialog({ movement, onClose }: { movement: CashMoveme
           <Button
             type="button"
             disabled={mutation.isPending || Boolean(validation)}
+            loading={mutation.isPending}
             onClick={() => void save()}
             className="min-h-12 rounded-xl px-5 text-[15px]"
           >

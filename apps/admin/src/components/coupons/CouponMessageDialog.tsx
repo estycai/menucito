@@ -173,6 +173,7 @@ export function CouponMessageDialog({ onClose }: { onClose: () => void }) {
                 <Button
                   type="button"
                   disabled={update.isPending}
+                  loading={update.isPending}
                   onClick={() => void handleSave()}
                   className="min-h-11 px-5 text-sm font-bold"
                 >

@@ -30,7 +30,7 @@ export function VerifyEmailPage() {
       {resend.error && <Notice tone="error">{resend.error.message}</Notice>}
 
       {email && (
-        <Button type="button" variant="outline" disabled={resend.isPending} onClick={() => resend.mutate(email)}>
+        <Button type="button" variant="outline" disabled={resend.isPending} loading={resend.isPending} onClick={() => resend.mutate(email)}>
           Reenviar email
         </Button>
       )}

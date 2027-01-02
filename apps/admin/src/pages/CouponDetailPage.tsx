@@ -161,6 +161,7 @@ export function CouponDetailPage() {
                 variant="outline"
                 className="min-h-11 px-4 text-sm"
                 disabled={updateMutation.isPending}
+                loading={updateMutation.isPending}
                 onClick={() => void handleToggleActive()}
               >
                 {coupon.active ? "Desactivar" : "Activar"}
@@ -423,6 +424,7 @@ export function CouponDetailPage() {
         <ConfirmDialog
           title={`Borrar ${coupon.code}`}
           confirmLabel="Borrar"
+          pending={deleteMutation.isPending}
           onConfirm={() => void handleDelete()}
           onCancel={() => setConfirmDelete(false)}
         >

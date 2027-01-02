@@ -25,6 +25,8 @@ interface PlanCardProps {
   onSubscribe?: (plan: PlanId, cycle: BillingCycle) => void;
   /** Label of the disabled button when `onSubscribe` is missing (default: payment coming soon). */
   unavailableLabel?: string;
+  /** The purchase of this plan is being opened. */
+  subscribing?: boolean;
   /** The subscription is still loading, so what the button does is not known yet. */
   loading?: boolean;
   /** Extra content under the feature list, e.g. the test-only switch. */
@@ -32,7 +34,7 @@ interface PlanCardProps {
 }
 
 /** One plan of the "Plan y pagos" screen: name, price for the chosen cycle, what it includes and its action. */
-export function PlanCard({ plan, cycle, isCurrent, onSubscribe, unavailableLabel, loading = false, children }: PlanCardProps) {
+export function PlanCard({ plan, cycle, isCurrent, onSubscribe, unavailableLabel, subscribing = false, loading = false, children }: PlanCardProps) {
   const isPaid = planChargeCents(plan, "monthly") > 0;
   const annual = isPaid && cycle === "annual";
   const monthlyEquivalent = formatArs(planMonthlyEquivalentCents(plan, cycle));
@@ -97,7 +99,7 @@ export function PlanCard({ plan, cycle, isCurrent, onSubscribe, unavailableLabel
         </SkeletonRegion>
       ) : (
         isPaid && (
-          <Button disabled={!onSubscribe} onClick={() => onSubscribe?.(plan, cycle)}>
+          <Button disabled={!onSubscribe} loading={subscribing} onClick={() => onSubscribe?.(plan, cycle)}>
             {onSubscribe ? `Pasar a ${planName(plan)}` : (unavailableLabel ?? "Pago disponible pronto")}
           </Button>
         )

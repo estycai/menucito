@@ -93,6 +93,7 @@ export function MemberAccessDialog({ member, role, locales, onClose }: MemberAcc
                         type="button"
                         variant="ghost"
                         disabled={update.isPending}
+                        loading={busy}
                         onClick={() => void toggleLocale(locale, false)}
                         className="min-h-9 px-3 text-sm text-danger"
                       >
@@ -103,6 +104,7 @@ export function MemberAccessDialog({ member, role, locales, onClose }: MemberAcc
                         type="button"
                         variant="outline"
                         disabled={update.isPending}
+                        loading={busy}
                         onClick={() => void toggleLocale(locale, true)}
                         className="min-h-9 px-3 text-sm"
                       >

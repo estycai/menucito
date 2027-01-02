@@ -167,6 +167,7 @@ function HoursEditor({ savedSlots }: { savedSlots: HoursSlot[] }) {
           type="button"
           className="min-h-12 rounded-xl px-[26px] text-[15px]"
           disabled={!dirty || save.isPending}
+          loading={save.isPending}
           onClick={() => void handleSave()}
         >
           Guardar cambios

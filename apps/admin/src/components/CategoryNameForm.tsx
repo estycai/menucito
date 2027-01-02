@@ -70,7 +70,7 @@ export function CategoryNameForm({
         </p>
       )}
       <div className="flex gap-2">
-        <Button type="submit" className="min-h-11 flex-1 rounded-md text-sm" disabled={saving}>
+        <Button type="submit" className="min-h-11 flex-1 rounded-md text-sm" disabled={saving} loading={saving}>
           {submitLabel}
         </Button>
         <Button type="button" variant="outline" className="min-h-11 flex-1 rounded-md text-sm" onClick={onCancel}>

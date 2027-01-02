@@ -124,6 +124,7 @@ export function OrderDetailDialog({ orderId, onClose }: { orderId: string; onClo
     }
   }
 
+  const cancelling = statusMutation.isPending && statusMutation.variables?.status === "cancelled";
   const isPendingAction =
     statusMutation.isPending || paymentMutation.isPending || settleMutation.isPending || unsettleMutation.isPending;
   const loadFailed = isError && !order;
@@ -220,6 +221,7 @@ export function OrderDetailDialog({ orderId, onClose }: { orderId: string; onClo
                 <Button
                   type="button"
                   disabled={isPendingAction}
+                  loading={statusMutation.isPending && !cancelling}
                   onClick={() => handleStatusChange(next)}
                   className="min-h-11 w-full text-sm font-bold"
                 >
@@ -261,6 +263,7 @@ export function OrderDetailDialog({ orderId, onClose }: { orderId: string; onClo
                     type="button"
                     variant="outline"
                     disabled={isPendingAction}
+                    loading={settleMutation.isPending || unsettleMutation.isPending}
                     onClick={() => void handleSettlement()}
                     className="min-h-11 w-full text-sm font-bold"
                   >
@@ -282,6 +285,7 @@ export function OrderDetailDialog({ orderId, onClose }: { orderId: string; onClo
                   type="button"
                   variant="outline"
                   disabled={isPendingAction}
+                  loading={paymentMutation.isPending}
                   onClick={handlePaymentToggle}
                   className="min-h-11 w-full text-sm font-bold"
                 >
@@ -338,6 +342,7 @@ export function OrderDetailDialog({ orderId, onClose }: { orderId: string; onClo
                       <Button
                         type="button"
                         disabled={isPendingAction}
+                        loading={cancelling}
                         onClick={() => handleStatusChange("cancelled")}
                         className="min-h-11 flex-1 bg-danger text-sm font-bold text-white hover:bg-danger/90"
                       >
@@ -459,6 +464,7 @@ function OrderWhatsappNotice({
               type="button"
               variant="outline"
               disabled={retrying}
+              loading={retrying}
               onClick={() => onRetry(current.id)}
               className="min-h-11 px-4 text-sm font-bold"
             >

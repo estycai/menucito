@@ -69,6 +69,7 @@ export function WhatsappQrCard({ integration, canEdit }: { integration: Whatsapp
                 <Button
                   type="button"
                   disabled={pending}
+                  loading={useAsLocal.isPending}
                   onClick={() => useAsLocal.mutate(undefined, { onError })}
                   className="min-h-11 self-start px-5 text-sm font-bold"
                 >

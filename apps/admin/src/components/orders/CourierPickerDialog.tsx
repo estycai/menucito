@@ -146,6 +146,7 @@ export function CourierPickerDialog({
           <Button
             type="button"
             disabled={!selectedId || assignMutation.isPending}
+            loading={assignMutation.isPending}
             onClick={handleAssign}
             className="px-5"
           >

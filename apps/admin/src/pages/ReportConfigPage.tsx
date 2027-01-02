@@ -26,6 +26,7 @@ import { ReportTabs } from "@/components/reports/ReportTabs";
 import { Switch } from "@/components/ui/switch";
 import { SkeletonCards } from "@/components/ui/skeleton";
 import { ReportSkeleton } from "@/components/reports/ReportSkeleton";
+import { Spinner } from "@/components/ui/spinner";
 import { useMyRestaurant } from "@/lib/restaurant";
 import {
   clipBillingReport,
@@ -324,6 +325,7 @@ export function ReportConfigPage() {
             disabled={!dirty || updateRole.isPending}
             className="min-h-11 cursor-pointer rounded-xl bg-primary px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
           >
+            {updateRole.isPending && <Spinner />}
             {updateRole.isPending ? "Guardando…" : "Guardar cambios"}
           </button>
         </div>

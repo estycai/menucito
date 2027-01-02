@@ -225,7 +225,7 @@ export function OnboardingPage() {
           {submitError && <Notice tone="error">{submitError}</Notice>}
 
           <div className="mt-1 flex justify-end">
-            <Button type="submit" className="px-8" disabled={isSubmitting}>
+            <Button type="submit" className="px-8" disabled={isSubmitting} loading={isSubmitting}>
               Continuar
             </Button>
           </div>

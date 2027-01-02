@@ -77,7 +77,7 @@ export function TagPicker({ tags, selectedIds, canEdit, onToggle, onCreate, crea
             placeholder="ej: VIP"
             onChange={(event) => setName(event.target.value)}
           />
-          <Button type="submit" variant="outline" disabled={creating} className="shrink-0 px-4">
+          <Button type="submit" variant="outline" disabled={creating} loading={creating} className="shrink-0 px-4">
             Crear
           </Button>
         </div>

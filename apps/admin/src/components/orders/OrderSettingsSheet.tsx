@@ -321,6 +321,7 @@ export function OrderSettingsSheet({ onClose }: { onClose: () => void }) {
               <Button
                 type="submit"
                 disabled={mutation.isPending || isSubmitting}
+                loading={mutation.isPending}
                 className="min-h-11 w-full text-sm font-bold"
               >
                 {mutation.isPending ? "Guardando…" : "Guardar"}

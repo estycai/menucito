@@ -189,6 +189,7 @@ export function CopyProductDialog({ product, categoryName, onClose }: CopyProduc
           <Button
             type="submit"
             disabled={!selectedTarget || copyProduct.isPending}
+            loading={copyProduct.isPending}
             className="min-h-12 rounded-xl px-6 text-[15px]"
           >
             {copyProduct.isPending

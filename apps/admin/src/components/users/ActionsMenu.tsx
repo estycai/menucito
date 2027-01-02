@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
 export interface ActionsMenuItem {
@@ -13,7 +14,16 @@ export interface ActionsMenuItem {
  * "…" button that opens a small menu of actions. Keyboard: Enter or the arrows open it, the arrows
  * move, Escape closes it and gives the focus back to the button; a click outside closes it too.
  */
-export function ActionsMenu({ label, items }: { label: string; items: readonly ActionsMenuItem[] }) {
+export function ActionsMenu({
+  label,
+  items,
+  busy = false,
+}: {
+  label: string;
+  items: readonly ActionsMenuItem[];
+  /** An action of the menu is in progress: the button turns and does not open. */
+  busy?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -57,6 +67,8 @@ export function ActionsMenu({ label, items }: { label: string; items: readonly A
         ref={buttonRef}
         type="button"
         aria-label={label}
+        disabled={busy}
+        aria-busy={busy || undefined}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -67,13 +79,17 @@ export function ActionsMenu({ label, items }: { label: string; items: readonly A
             setOpen(true);
           }
         }}
-        className="inline-flex size-11 cursor-pointer items-center justify-center rounded-lg text-ink hover:bg-bg focus-visible:outline-2 focus-visible:outline-primary"
+        className="inline-flex size-11 cursor-pointer items-center justify-center rounded-lg text-ink hover:bg-bg focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-progress disabled:opacity-60"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5" fill="currentColor">
-          <circle cx="12" cy="5" r="1.8" />
-          <circle cx="12" cy="12" r="1.8" />
-          <circle cx="12" cy="19" r="1.8" />
-        </svg>
+        {busy ? (
+          <Spinner className="mr-0 size-5" />
+        ) : (
+          <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5" fill="currentColor">
+            <circle cx="12" cy="5" r="1.8" />
+            <circle cx="12" cy="12" r="1.8" />
+            <circle cx="12" cy="19" r="1.8" />
+          </svg>
+        )}
       </button>
       {open && (
         <div

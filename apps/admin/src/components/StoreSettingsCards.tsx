@@ -164,11 +164,20 @@ function useSettingsSection<S extends SettingsSection>(section: S, settings: Sto
     handleSubmit,
     status,
     canSave: Boolean(check.changes) && !check.invalid && !update.isPending,
+    saving: update.isPending,
   };
 }
 
 /** Footer of a settings card: the saved notice and "Guardar cambios", then the save error. */
-function SaveRow({ status, canSave }: { status: "saved" | "error" | "splitDisabled" | null; canSave: boolean }) {
+function SaveRow({
+  status,
+  canSave,
+  saving,
+}: {
+  status: "saved" | "error" | "splitDisabled" | null;
+  canSave: boolean;
+  saving: boolean;
+}) {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
@@ -176,7 +185,7 @@ function SaveRow({ status, canSave }: { status: "saved" | "error" | "splitDisabl
           {status === "saved" && <Notice tone="success">{SETTINGS_CARD_MESSAGES.saved}</Notice>}
           {status === "splitDisabled" && <Notice tone="warning">{SETTINGS_CARD_MESSAGES.splitDisabled}</Notice>}
         </div>
-        <Button type="submit" className="min-h-12 rounded-xl px-[26px] text-[15px]" disabled={!canSave}>
+        <Button type="submit" className="min-h-12 rounded-xl px-[26px] text-[15px]" disabled={!canSave} loading={saving}>
           Guardar cambios
         </Button>
       </div>
@@ -186,7 +195,7 @@ function SaveRow({ status, canSave }: { status: "saved" | "error" | "splitDisabl
 }
 
 export function MinOrderCard({ settings }: { settings: StoreSettings }) {
-  const { draft, check, change, handleSubmit, status, canSave } = useSettingsSection("minOrder", settings);
+  const { draft, check, change, handleSubmit, status, canSave, saving } = useSettingsSection("minOrder", settings);
 
   return (
     <SectionCard title="Pedido mínimo" description="El monto mínimo que tiene que sumar un pedido para que lo puedas recibir.">
@@ -202,14 +211,14 @@ export function MinOrderCard({ settings }: { settings: StoreSettings }) {
             error={check.errors.minOrder}
           />
         </div>
-        <SaveRow status={status} canSave={canSave} />
+        <SaveRow status={status} canSave={canSave} saving={saving} />
       </form>
     </SectionCard>
   );
 }
 
 export function ShippingCostCard({ settings }: { settings: StoreSettings }) {
-  const { draft, check, change, handleSubmit, status, canSave } = useSettingsSection("shipping", settings);
+  const { draft, check, change, handleSubmit, status, canSave, saving } = useSettingsSection("shipping", settings);
 
   return (
     <SectionCard title="Costo de envío" description="Solo se suma en pedidos con envío a domicilio.">
@@ -225,14 +234,14 @@ export function ShippingCostCard({ settings }: { settings: StoreSettings }) {
             error={check.errors.shipping}
           />
         </div>
-        <SaveRow status={status} canSave={canSave} />
+        <SaveRow status={status} canSave={canSave} saving={saving} />
       </form>
     </SectionCard>
   );
 }
 
 export function PaymentMethodsCard({ settings }: { settings: StoreSettings }) {
-  const { draft, check, change, handleSubmit, status, canSave } = useSettingsSection("payments", settings);
+  const { draft, check, change, handleSubmit, status, canSave, saving } = useSettingsSection("payments", settings);
 
   return (
     <SectionCard title="Métodos de pago" description="Tildá los que aceptás. Tus clientes solo ven estos al hacer el pedido.">
@@ -336,7 +345,7 @@ export function PaymentMethodsCard({ settings }: { settings: StoreSettings }) {
           </div>
         </div>
 
-        <SaveRow status={status} canSave={canSave} />
+        <SaveRow status={status} canSave={canSave} saving={saving} />
       </form>
     </SectionCard>
   );

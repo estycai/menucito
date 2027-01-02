@@ -447,6 +447,7 @@ export function NewOrderCartStep({
                 type="button"
                 variant="outline"
                 disabled={checkingCoupon || !couponInput.trim()}
+                loading={checkingCoupon}
                 onClick={() => void handleApplyCoupon()}
                 className="shrink-0 px-4 text-sm"
               >
@@ -511,6 +512,7 @@ export function NewOrderCartStep({
         <Button
           type="button"
           disabled={creating}
+          loading={creating}
           aria-disabled={!canCreate}
           onClick={() => {
             if (!canCreate) {

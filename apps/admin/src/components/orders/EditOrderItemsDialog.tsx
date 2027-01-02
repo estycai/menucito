@@ -347,6 +347,7 @@ export function EditOrderItemsDialog({ order, onClose }: { order: OrderDetail; o
               <Button
                 type="button"
                 disabled={!canSave}
+                loading={save.isPending}
                 onClick={() => {
                   if (summary?.couponRemoved) {
                     setConfirmRemoveCoupon(true);
@@ -533,7 +534,7 @@ function AdjustCashDialog({
           <Button type="button" variant="outline" onClick={onClose} className="min-h-11 flex-1 text-sm font-bold">
             Volver
           </Button>
-          <Button type="button" disabled={saving} onClick={onConfirm} className="min-h-11 flex-1 text-sm font-bold">
+          <Button type="button" disabled={saving} loading={saving} onClick={onConfirm} className="min-h-11 flex-1 text-sm font-bold">
             {saving ? "Guardando…" : "Ajustar caja y guardar"}
           </Button>
         </div>
@@ -593,7 +594,7 @@ function CouponRemovedDialog({
           <Button type="button" variant="outline" onClick={onClose} className="min-h-11 flex-1 text-sm font-bold">
             Seguir editando
           </Button>
-          <Button type="button" disabled={saving} onClick={onConfirm} className="min-h-11 flex-1 text-sm font-bold">
+          <Button type="button" disabled={saving} loading={saving} onClick={onConfirm} className="min-h-11 flex-1 text-sm font-bold">
             {saving ? "Guardando…" : "Guardar sin cupón"}
           </Button>
         </div>

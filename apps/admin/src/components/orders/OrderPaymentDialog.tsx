@@ -182,6 +182,7 @@ export function OrderPaymentDialog({ order, onClose }: { order: OrderDetail; onC
         <Button
           type="button"
           disabled={mutation.isPending || Boolean(validationError)}
+          loading={mutation.isPending}
           onClick={() => void save()}
           className="min-h-11 w-full text-sm font-bold"
         >

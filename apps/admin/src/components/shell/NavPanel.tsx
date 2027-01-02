@@ -5,6 +5,7 @@ import { ProBadge } from "@/components/ProBadge";
 import { NO_SECTIONS_MESSAGE } from "@/components/NoAccess";
 import { LocaleSwitcher } from "@/components/shell/LocaleSwitcher";
 import { PlanExpiryBadge } from "@/components/shell/PlanExpiryBadge";
+import { Spinner } from "@/components/ui/spinner";
 import { activeNavItem, navPlanLock, visibleNavItems } from "@/lib/nav";
 import { planName } from "@/lib/plans";
 import { useMyRestaurant } from "@/lib/restaurant";
@@ -100,6 +101,7 @@ export function NavPanel({
           onClick={() => signOut.mutate()}
           className={cn(itemClass, "text-muted hover:bg-bg disabled:pointer-events-none disabled:opacity-60")}
         >
+          {signOut.isPending && <Spinner />}
           Cerrar sesión
         </button>
       </div>

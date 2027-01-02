@@ -147,6 +147,7 @@ export function CloseCashDialog({
           <Button
             type="button"
             disabled={mutation.isPending || invalid || transferInvalid}
+            loading={mutation.isPending}
             onClick={() => void save()}
             className="min-h-12 rounded-xl bg-danger px-5 text-[15px] hover:bg-danger/90"
           >

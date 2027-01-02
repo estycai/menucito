@@ -153,7 +153,7 @@ export function AppearanceForm({ restaurant, onDraftChange }: AppearanceFormProp
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">{status === "saved" && <Notice tone="success">{MESSAGES.saved}</Notice>}</div>
-          <Button type="submit" className="min-h-12 rounded-xl px-[26px] text-[15px]" disabled={!check.changes || check.invalid || update.isPending}>
+          <Button type="submit" className="min-h-12 rounded-xl px-[26px] text-[15px]" disabled={!check.changes || check.invalid || update.isPending} loading={update.isPending}>
             Guardar cambios
           </Button>
         </div>

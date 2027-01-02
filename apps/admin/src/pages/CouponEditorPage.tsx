@@ -812,7 +812,7 @@ function CouponEditorForm({
 
           {error && <Notice tone="error">{error}</Notice>}
 
-          <Button type="submit" disabled={saving} className="min-h-12 w-full text-sm font-bold">
+          <Button type="submit" disabled={saving} loading={saving} className="min-h-12 w-full text-sm font-bold">
             {saving ? "Guardando…" : isEdit ? "Guardar cambios" : "Crear cupón"}
           </Button>
         </aside>

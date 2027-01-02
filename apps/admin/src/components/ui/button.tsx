@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
+import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
@@ -21,9 +22,27 @@ export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean;
+  /** Its action is in progress: shows a spinner and blocks the button. Not for `asChild`. */
+  loading?: boolean;
 }
 
-export function Button({ className, variant, asChild = false, ...props }: ButtonProps) {
+export function Button({ className, variant, asChild = false, loading = false, disabled, children, ...props }: ButtonProps) {
   const Comp = asChild ? Slot : "button";
-  return <Comp className={cn(buttonVariants({ variant }), className)} {...props} />;
+  return (
+    <Comp
+      className={cn(buttonVariants({ variant }), className)}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+      {...props}
+    >
+      {asChild ? (
+        children
+      ) : (
+        <>
+          {loading && <Spinner />}
+          {children}
+        </>
+      )}
+    </Comp>
+  );
 }

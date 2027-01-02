@@ -165,6 +165,7 @@ export function ImportCustomersDialog({ onClose }: { onClose: () => void }) {
             type="button"
             onClick={() => void start()}
             disabled={!rows || rows.length === 0 || Boolean(progress)}
+            loading={Boolean(progress)}
             className="min-h-11 px-5 text-sm"
           >
             {progress ? "Importando…" : "Importar"}

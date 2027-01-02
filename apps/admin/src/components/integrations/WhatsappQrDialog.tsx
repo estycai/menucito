@@ -129,6 +129,7 @@ export function WhatsappQrDialog({ onClose, onConnected }: { onClose: () => void
               type="button"
               variant="outline"
               disabled={!canAskAgain || starting.isPending}
+              loading={starting.isPending}
               onClick={() => askCode()}
               className="min-h-11 px-5 text-sm font-bold"
             >
@@ -159,7 +160,7 @@ export function WhatsappQrDialog({ onClose, onConnected }: { onClose: () => void
               {phoneError}
             </span>
           )}
-          <Button type="submit" disabled={starting.isPending} className="min-h-11 self-start px-5 text-sm font-bold">
+          <Button type="submit" disabled={starting.isPending} loading={starting.isPending} className="min-h-11 self-start px-5 text-sm font-bold">
             {starting.isPending ? "Pidiendo…" : "Pedir código"}
           </Button>
         </form>

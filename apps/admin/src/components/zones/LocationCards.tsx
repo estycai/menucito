@@ -6,6 +6,7 @@ import { SectionCard } from "@/components/SectionCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { Spinner } from "@/components/ui/spinner";
 import { ApiError } from "@/lib/restaurant";
 import { getPlace, searchPlaces, useUpdateStoreLocation, type StoreLocation } from "@/lib/zones";
 
@@ -37,6 +38,8 @@ export function StoreAddressCard({ location }: { location: StoreLocation }) {
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[] | null>(null);
   const [searching, setSearching] = useState(false);
+  /** The suggestion being loaded, so only its button turns. */
+  const [pickingId, setPickingId] = useState<string | null>(null);
   const [status, setStatus] = useState<AddressStatus>(null);
   const [notes, setNotes] = useState(location.addressNotes ?? "");
   // One UUID per search flow: autocomplete calls and the details of the chosen place share it.
@@ -64,6 +67,7 @@ export function StoreAddressCard({ location }: { location: StoreLocation }) {
   async function handlePick(suggestion: PlaceSuggestion) {
     const token = session.current ?? crypto.randomUUID();
     session.current = null;
+    setPickingId(suggestion.placeId);
     setSearching(true);
     setStatus(null);
     try {
@@ -81,6 +85,7 @@ export function StoreAddressCard({ location }: { location: StoreLocation }) {
     } catch (error) {
       setStatus({ tone: "error", text: messageOf(error, ADDRESS_MESSAGES.saveFailed) });
     } finally {
+      setPickingId(null);
       setSearching(false);
     }
   }
@@ -120,7 +125,7 @@ export function StoreAddressCard({ location }: { location: StoreLocation }) {
             autoComplete="off"
             maxLength={200}
           />
-          <Button type="submit" variant="outline" className="shrink-0 px-5" disabled={busy || !query.trim()}>
+          <Button type="submit" variant="outline" className="shrink-0 px-5" disabled={busy || !query.trim()} loading={searching && pickingId === null}>
             Buscar
           </Button>
         </div>
@@ -136,7 +141,10 @@ export function StoreAddressCard({ location }: { location: StoreLocation }) {
                 onClick={() => void handlePick(suggestion)}
                 className="flex min-h-12 w-full cursor-pointer flex-col items-start gap-0.5 px-3.5 py-2.5 text-left hover:bg-bg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary disabled:cursor-wait"
               >
-                <span className="text-sm font-semibold">{suggestion.mainText}</span>
+                <span className="text-sm font-semibold">
+                  {pickingId === suggestion.placeId && <Spinner />}
+                  {suggestion.mainText}
+                </span>
                 {suggestion.secondaryText && <span className="text-xs text-muted">{suggestion.secondaryText}</span>}
               </button>
             </li>
@@ -157,7 +165,7 @@ export function StoreAddressCard({ location }: { location: StoreLocation }) {
           hint="Opcional. Ayudan a encontrar el local."
         />
         {notesChanged && (
-          <Button type="submit" variant="outline" className="self-end px-5" disabled={busy}>
+          <Button type="submit" variant="outline" className="self-end px-5" disabled={busy} loading={update.isPending && pickingId === null}>
             Guardar instrucciones
           </Button>
         )}

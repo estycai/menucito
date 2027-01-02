@@ -327,6 +327,7 @@ export function OfferDiscountDialog({ customers, onClose, onOffered }: OfferDisc
                             <Button
                               type="button"
                               disabled={!newEndsAt || patchMutation.isPending}
+                              loading={patchMutation.isPending}
                               onClick={() => void handleSaveExpiry(coupon)}
                               className="min-h-10 px-3 text-xs font-bold"
                             >
@@ -398,6 +399,7 @@ export function OfferDiscountDialog({ customers, onClose, onOffered }: OfferDisc
               <Button
                 type="button"
                 disabled={!selectedCoupon || offerMutation.isPending}
+                loading={offerMutation.isPending}
                 onClick={() => void handleSubmitExisting()}
                 className="min-h-11 px-5 text-sm font-bold"
               >
@@ -473,6 +475,7 @@ export function OfferDiscountDialog({ customers, onClose, onOffered }: OfferDisc
               <Button
                 type="button"
                 disabled={specialMutation.isPending}
+                loading={specialMutation.isPending}
                 onClick={() => void handleSubmitSpecial()}
                 className="min-h-11 px-5 text-sm font-bold"
               >

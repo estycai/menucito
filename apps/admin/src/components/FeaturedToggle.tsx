@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/ui/spinner";
 import { useSetFeaturedCategory } from "@/lib/catalog";
 import { cn } from "@/lib/utils";
 
@@ -30,9 +31,13 @@ export function FeaturedToggle({
         featured ? "border-primary/40 bg-nav-active text-link" : "border-line bg-white text-ink",
       )}
     >
-      <span aria-hidden="true" className="text-base leading-none">
-        {featured ? "★" : "☆"}
-      </span>
+      {isPending ? (
+        <Spinner className="mr-0" />
+      ) : (
+        <span aria-hidden="true" className="text-base leading-none">
+          {featured ? "★" : "☆"}
+        </span>
+      )}
       {featured ? "Destacada" : "Destacar"}
     </button>
   );

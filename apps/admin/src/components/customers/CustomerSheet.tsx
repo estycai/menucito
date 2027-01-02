@@ -28,6 +28,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SkeletonCards, SkeletonList } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
 import { useAccess } from "@/lib/access";
 import {
   useCreateCustomerTag,
@@ -353,6 +354,7 @@ export function CustomerSheet({ customerId, onClose }: { customerId: string; onC
                                 onClick={() => removeAddress.mutate({ customerId, addressId: address.id })}
                                 className="shrink-0 cursor-pointer text-xs font-bold text-danger hover:underline disabled:opacity-60"
                               >
+                                {removeAddress.isPending && removeAddress.variables?.addressId === address.id && <Spinner />}
                                 Borrar
                               </button>
                             )}
@@ -630,7 +632,7 @@ function EditForm({
         <Button type="button" variant="outline" onClick={onCancel} className="min-h-11 px-5">
           Cancelar
         </Button>
-        <Button type="button" disabled={pending} onClick={onSave} className="min-h-11 px-5 text-sm">
+        <Button type="button" disabled={pending} loading={pending} onClick={onSave} className="min-h-11 px-5 text-sm">
           {pending ? "Guardando…" : "Guardar cambios"}
         </Button>
       </div>

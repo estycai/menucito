@@ -7,6 +7,7 @@ import { loginSchema, signUpSchema, SUPERADMIN_MESSAGES, type LoginInput, type S
 import { AuthLayout, Notice, PageTitle } from "@/components/AuthLayout";
 import { FormField } from "@/components/FormField";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { AuthError, authClient, authErrorMessage, unwrap } from "@/lib/auth-client";
 import { SESSION_KEY } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -102,7 +103,7 @@ function GoogleButton() {
   });
   return (
     <>
-      <Button type="button" variant="outline" disabled={google.isPending} onClick={() => google.mutate()}>
+      <Button type="button" variant="outline" disabled={google.isPending} loading={google.isPending} onClick={() => google.mutate()}>
         Continuar con Google
       </Button>
       {error && <Notice tone="error">{error}</Notice>}
@@ -168,13 +169,14 @@ function LoginForm() {
               onClick={() => resend.mutate(unverifiedEmail)}
               className="inline-flex min-h-11 cursor-pointer items-center text-sm font-bold text-link"
             >
+              {resend.isPending && <Spinner />}
               Reenviar email de verificación
             </button>
           )}
         </div>
       )}
 
-      <Button type="submit" disabled={login.isPending}>
+      <Button type="submit" disabled={login.isPending} loading={login.isPending}>
         Ingresar
       </Button>
     </form>
@@ -208,7 +210,7 @@ function SignUpForm() {
         {...register("password")}
       />
       {signUp.error && <Notice tone="error">{signUp.error.message}</Notice>}
-      <Button type="submit" disabled={signUp.isPending}>
+      <Button type="submit" disabled={signUp.isPending} loading={signUp.isPending}>
         Crear cuenta
       </Button>
     </form>

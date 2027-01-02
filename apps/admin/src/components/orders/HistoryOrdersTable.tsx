@@ -131,6 +131,7 @@ export function HistoryOrdersTable({
             type="button"
             variant="outline"
             disabled={isLoadingMore}
+            loading={isLoadingMore}
             onClick={onLoadMore}
             className="min-h-11 px-6 text-sm font-bold"
           >

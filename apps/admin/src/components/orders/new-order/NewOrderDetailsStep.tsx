@@ -12,6 +12,7 @@ import { Notice } from "@/components/AuthLayout";
 import { FormField } from "@/components/FormField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
 import { getOrderPlace, searchOrderPlaces } from "@/lib/new-order-api";
 import type { NewOrderFormValues } from "@/lib/new-order";
 import { ApiError } from "@/lib/restaurant";
@@ -51,6 +52,8 @@ export function NewOrderDetailsStep({
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[] | null>(null);
   const [searching, setSearching] = useState(false);
+  /** The suggestion being loaded, so only its button turns. */
+  const [pickingId, setPickingId] = useState<string | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
   const session = useRef<string | null>(null);
 
@@ -81,6 +84,7 @@ export function NewOrderDetailsStep({
   async function handlePick(suggestion: PlaceSuggestion) {
     const token = session.current ?? crypto.randomUUID();
     session.current = null;
+    setPickingId(suggestion.placeId);
     setSearching(true);
     setSearchError(null);
     try {
@@ -101,6 +105,7 @@ export function NewOrderDetailsStep({
     } catch (error) {
       setSearchError(error instanceof ApiError ? error.message : ADDRESS_MESSAGES.searchFailed);
     } finally {
+      setPickingId(null);
       setSearching(false);
     }
   }
@@ -177,6 +182,7 @@ export function NewOrderDetailsStep({
                   type="button"
                   variant="outline"
                   disabled={searching || !query.trim()}
+                  loading={searching && pickingId === null}
                   onClick={(event) => void handleSearch(event)}
                   className="shrink-0 px-4"
                 >
@@ -198,7 +204,10 @@ export function NewOrderDetailsStep({
                         onClick={() => void handlePick(suggestion)}
                         className="flex min-h-12 w-full cursor-pointer flex-col items-start gap-0.5 px-3.5 py-2.5 text-left hover:bg-bg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
                       >
-                        <span className="text-sm font-semibold">{suggestion.mainText}</span>
+                        <span className="text-sm font-semibold">
+                          {pickingId === suggestion.placeId && <Spinner />}
+                          {suggestion.mainText}
+                        </span>
                         {suggestion.secondaryText && (
                           <span className="text-xs text-muted">{suggestion.secondaryText}</span>
                         )}

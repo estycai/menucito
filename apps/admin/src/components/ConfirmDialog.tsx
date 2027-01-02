@@ -39,6 +39,7 @@ export function ConfirmDialog({
         <Button
           type="button"
           disabled={pending}
+          loading={pending}
           onClick={onConfirm}
           className={danger ? "min-h-12 rounded-xl bg-danger px-5 text-[15px] hover:bg-danger/90" : "min-h-12 rounded-xl px-5 text-[15px]"}
         >

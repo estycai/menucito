@@ -267,6 +267,7 @@ function OpenCashForm({
       <Button
         type="button"
         disabled={mutation.isPending || invalid || transferInvalid}
+        loading={mutation.isPending}
         onClick={() => void open()}
         className="min-h-12 self-start rounded-xl px-5 text-[15px]"
       >

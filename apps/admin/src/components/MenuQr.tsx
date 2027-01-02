@@ -60,6 +60,7 @@ export function MenuQr({ href, slug }: MenuQrProps) {
           variant="outline"
           className="min-h-11 px-4 text-sm font-bold"
           disabled={downloading}
+          loading={downloading}
           onClick={() => void download()}
         >
           {downloading ? "Generando…" : "Descargar QR"}

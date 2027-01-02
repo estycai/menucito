@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Spinner } from "@/components/ui/spinner";
 import { authClient, unwrap } from "@/lib/auth-client";
 import { useMyRestaurant } from "@/lib/restaurant";
 import { clearSession } from "@/lib/session";
@@ -62,6 +63,7 @@ export function SupportBanner() {
           onClick={() => exitSupport.mutate()}
           className="cursor-pointer rounded-md border border-[#121528] bg-[#121528] px-3 py-1.5 text-xs font-bold text-white transition hover:opacity-90 disabled:opacity-60"
         >
+          {exitSupport.isPending && <Spinner />}
           {exitSupport.isPending ? "Saliendo…" : "Salir de modo soporte"}
         </button>
       </div>
